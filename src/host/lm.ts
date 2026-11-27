@@ -1,0 +1,295 @@
+import * as vscode from 'vscode';
+import { runDemoPrompt } from '../shared/demoProvider';
+import { HostConfigState, ModelTier } from '../shared/protocol';
+import { DEFAULT_LENS_PRESETS, LensPreset } from '../shared/schema';
+
+export const DEMO_MODEL_FAMILY = 'demo';
+
+export function getExtensionConfig(): vscode.WorkspaceConfiguration {
+  return vscode.workspace.getConfiguration('semanticCanvas');
+}
+
+export function getMaxConcurrentRequests(): number {
+  const raw = Number(getExtensionConfig().get<number>('maxConcurrentRequests', 2));
+  if (!Number.isFinite(raw)) return 2;
+  return Math.max(1, Math.min(8, Math.round(raw)));
+}
+
+export function getLensPresets(): LensPreset[] {
+  const raw = getExtensionConfig().get<LensPreset[]>('lensPresets');
+  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_LENS_PRESETS;
+  const valid = raw.filter(
+    p => p && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.prompt === 'string'
+  );
+  return valid.length > 0 ? valid : DEFAULT_LENS_PRESETS;
+}
+
+export type ResolvedModel =
+  | { kind: 'demo'; label: string }
+  | { kind: 'lm'; model: vscode.LanguageModelChat; label: string };
+
+/**
+ * Picks a language model:
+ * 1. Built-in Demo provider if configured as 'demo'
+ * 2. Configured family preferring Copilot, then any vendor matching that family
+ * 3. Fallback to any Copilot model, then any available vscode.lm vendor
+ */
+export async function pickModel(tier: ModelTier): Promise<ResolvedModel | null> {
+  const cfg = getExtensionConfig();
+  const primary = (cfg.get<string>('modelFamily') || '').trim();
+  const fast = (cfg.get<string>('fastModelFamily') || '').trim();
+  const family = tier === 'fast' && fast ? fast : primary;
+
+  if (family.toLowerCase() === DEMO_MODEL_FAMILY) {
+    return { kind: 'demo', label: 'Demo (built-in offline)' };
+  }
+
+  if (!vscode.lm || typeof vscode.lm.selectChatModels !== 'function') {
+    return null;
+  }
+
+  if (family) {
+    const copilotMatch = await vscode.lm.selectChatModels({ vendor: 'copilot', family });
+    if (copilotMatch.length > 0) {
+      return { kind: 'lm', model: copilotMatch[0], label: formatModelLabel(copilotMatch[0]) };
+    }
+    const anyVendorMatch = await vscode.lm.selectChatModels({ family });
+    if (anyVendorMatch.length > 0) {
+      return { kind: 'lm', model: anyVendorMatch[0], label: formatModelLabel(anyVendorMatch[0]) };
+    }
+  }
+
+  const copilotAny = await vscode.lm.selectChatModels({ vendor: 'copilot' });
+  if (copilotAny.length > 0) {
+    return { kind: 'lm', model: copilotAny[0], label: formatModelLabel(copilotAny[0]) };
+  }
+
+  const anyModels = await vscode.lm.selectChatModels({});
+  if (anyModels.length > 0) {
+    return { kind: 'lm', model: anyModels[0], label: formatModelLabel(anyModels[0]) };
+  }
+
+  return null;
+}
+
+export function formatModelLabel(m: vscode.LanguageModelChat): string {
+  const name = m.name || m.family || m.id;
+  if (m.vendor && m.vendor !== 'copilot') {
+    return `${name} (${m.vendor})`;
+  }
+  return name;
+}
+
+export function extractErrorCode(err: unknown): string {
+  if (vscode.LanguageModelError && err instanceof vscode.LanguageModelError) {
+    return err.code;
+  }
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  return 'error';
+}
+
+export async function completePrompt(
+  prompt: string,
+  tier: ModelTier,
+  token: vscode.CancellationToken
+): Promise<string> {
+  const resolved = await pickModel(tier);
+  if (!resolved) {
+    const err = new Error(
+      'No language model is available. Sign in to GitHub Copilot or switch to the built-in Demo mode.'
+    ) as Error & { code: string };
+    err.code = 'no_model';
+    throw err;
+  }
+
+  if (resolved.kind === 'demo') {
+    if (token.isCancellationRequested) {
+      const err = new Error('Request cancelled.') as Error & { code: string };
+      err.code = 'cancelled';
+      throw err;
+    }
+    return runDemoPrompt(prompt);
+  }
+
+  const messages = [vscode.LanguageModelChatMessage.User(prompt)];
+  const res = await resolved.model.sendRequest(
+    messages,
+    {
+      justification:
+        'Semantic Canvas abstracts, synthesizes, reframes, and organizes your notes with a language model.',
+    },
+    token
+  );
+  let text = '';
+  for await (const chunk of res.text) {
+    if (token.isCancellationRequested) {
+      const err = new Error('Request cancelled.') as Error & { code: string };
+      err.code = 'cancelled';
+      throw err;
+    }
+    text += chunk;
+  }
+  return text;
+}
+
+export async function getHostConfigState(): Promise<HostConfigState> {
+  let modelLabel = '';
+  let modelAvailable = false;
+  let isDemo = false;
+  try {
+    const resolved = await pickModel('smart');
+    if (resolved) {
+      modelLabel = resolved.label;
+      modelAvailable = true;
+      isDemo = resolved.kind === 'demo';
+    }
+  } catch {
+    modelAvailable = false;
+  }
+
+  return {
+    modelLabel,
+    modelAvailable,
+    isDemo,
+    maxConcurrentRequests: getMaxConcurrentRequests(),
+    lensPresets: getLensPresets(),
+  };
+}
+
+export async function selectModelCommand(onUpdated: () => Promise<void>): Promise<void> {
+  let allModels: vscode.LanguageModelChat[] = [];
+  try {
+    allModels = await vscode.lm.selectChatModels({});
+  } catch {
+    allModels = [];
+  }
+
+  // Sort Copilot models first
+  allModels.sort((a, b) => {
+    const aCopilot = a.vendor === 'copilot' ? 0 : 1;
+    const bCopilot = b.vendor === 'copilot' ? 0 : 1;
+    return aCopilot - bCopilot || (a.name || a.family).localeCompare(b.name || b.family);
+  });
+
+  type ModelPickItem = vscode.QuickPickItem & { family: string };
+  const items: ModelPickItem[] = [
+    {
+      label: '$(sparkle) Automatic',
+      description: 'prefer GitHub Copilot, fallback to any available model',
+      family: '',
+    },
+    ...allModels.map(m => ({
+      label: m.name || m.family,
+      description: `${m.vendor || 'lm'} · ${m.family}`,
+      detail: m.maxInputTokens ? `${m.maxInputTokens} input tokens` : undefined,
+      family: m.family,
+    })),
+    {
+      label: '$(beaker) Demo / Offline Mock',
+      description: 'built-in deterministic reasoning (no Copilot required)',
+      family: DEMO_MODEL_FAMILY,
+    },
+  ];
+
+  const picked = await vscode.window.showQuickPick(items, {
+    placeHolder: 'Select language model for Semantic Canvas reasoning',
+  });
+  if (!picked) return;
+
+  await getExtensionConfig().update(
+    'modelFamily',
+    picked.family,
+    vscode.ConfigurationTarget.Global
+  );
+  await onUpdated();
+}
+
+interface QueuedTask {
+  id: number;
+  prompt: string;
+  tier: ModelTier;
+  cts: vscode.CancellationTokenSource;
+  onResult: (msg: { id: number; text?: string; error?: string; code?: string }) => void;
+}
+
+/**
+ * Concurrency-limited request queue with per-request cancellation.
+ */
+export class LlmQueue {
+  private active = 0;
+  private readonly pending: QueuedTask[] = [];
+  private readonly tokens = new Map<number, vscode.CancellationTokenSource>();
+
+  constructor(private readonly log: (line: string) => void) {}
+
+  enqueue(
+    id: number,
+    prompt: string,
+    tier: ModelTier,
+    onResult: (msg: { id: number; text?: string; error?: string; code?: string }) => void
+  ): void {
+    const cts = new vscode.CancellationTokenSource();
+    this.tokens.set(id, cts);
+    this.pending.push({ id, prompt, tier, cts, onResult });
+    this.pump();
+  }
+
+  cancel(id: number): void {
+    const cts = this.tokens.get(id);
+    if (cts) {
+      cts.cancel();
+    }
+    const idx = this.pending.findIndex(t => t.id === id);
+    if (idx >= 0) {
+      const [task] = this.pending.splice(idx, 1);
+      this.tokens.delete(id);
+      task.cts.dispose();
+      task.onResult({ id, error: 'Request cancelled.', code: 'cancelled' });
+    }
+  }
+
+  cancelAll(): void {
+    for (const task of this.pending.splice(0)) {
+      task.cts.cancel();
+      task.cts.dispose();
+    }
+    for (const cts of this.tokens.values()) {
+      cts.cancel();
+    }
+    this.tokens.clear();
+  }
+
+  private pump(): void {
+    const limit = getMaxConcurrentRequests();
+    while (this.active < limit && this.pending.length > 0) {
+      const task = this.pending.shift()!;
+      if (task.cts.token.isCancellationRequested) {
+        this.tokens.delete(task.id);
+        task.cts.dispose();
+        task.onResult({ id: task.id, error: 'Request cancelled.', code: 'cancelled' });
+        continue;
+      }
+      this.active += 1;
+      void this.runTask(task);
+    }
+  }
+
+  private async runTask(task: QueuedTask): Promise<void> {
+    try {
+      const text = await completePrompt(task.prompt, task.tier, task.cts.token);
+      task.onResult({ id: task.id, text });
+    } catch (err) {
+      const code = extractErrorCode(err);
+      const message = err instanceof Error ? err.message : String(err);
+      this.log(`[llm] ${code}: ${message}`);
+      task.onResult({ id: task.id, error: message, code });
+    } finally {
+      this.tokens.delete(task.id);
+      task.cts.dispose();
+      this.active = Math.max(0, this.active - 1);
+      this.pump();
+    }
+  }
+}

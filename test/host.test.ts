@@ -1,0 +1,446 @@
+import assert from 'node:assert/strict';
+import Module from 'node:module';
+import { describe, it } from 'node:test';
+import { DEFAULT_LENS_PRESETS } from '../src/shared/schema';
+
+/* ---------------- fake vscode module ---------------- */
+class LanguageModelError extends Error {
+  code: string;
+  constructor(message: string, code: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+class Range {
+  start: { line: number; character: number };
+  end: { line: number; character: number };
+  constructor(a: number, b: number, c: number, d: number) {
+    this.start = { line: a, character: b };
+    this.end = { line: c, character: d };
+  }
+}
+
+class WorkspaceEdit {
+  ops: { uri: unknown; range: Range; text: string }[] = [];
+  replace(uri: unknown, range: Range, text: string) {
+    this.ops.push({ uri, range, text });
+  }
+}
+
+class CancellationTokenSource {
+  token = { isCancellationRequested: false };
+  cancel() {
+    this.token.isCancellationRequested = true;
+  }
+  dispose() {}
+}
+
+const Uri = {
+  parse: (s: string) => {
+    const m = /^([a-z][a-z0-9+.-]*):(?:\/\/)?(.*)$/i.exec(s) || [];
+    return { scheme: m[1] || 'file', path: '/' + (m[2] || ''), toString: () => s };
+  },
+  joinPath: (b: { scheme: string; path: string }, ...parts: string[]) => ({
+    scheme: b.scheme,
+    path: [b.path, ...parts].join('/'),
+    toString: () => b.scheme + '://' + [b.path, ...parts].join('/'),
+  }),
+};
+
+interface FakeModel {
+  name: string;
+  vendor: string;
+  family: string;
+  id: string;
+  maxInputTokens: number;
+  sendRequest: (
+    msgs: unknown[],
+    opts: { justification?: string },
+    token: { isCancellationRequested: boolean }
+  ) => Promise<{ text: AsyncGenerator<string> }>;
+}
+
+const state = {
+  cfg: {
+    modelFamily: '',
+    fastModelFamily: '',
+    maxImportBytes: 3_000_000,
+    maxConcurrentRequests: 2,
+    lensPresets: DEFAULT_LENS_PRESETS,
+  } as Record<string, unknown>,
+  models: [] as FakeModel[],
+  selectCalls: [] as Record<string, unknown>[],
+  provider: null as { id: string; p: { resolveCustomTextEditor: (doc: unknown, panel: unknown) => Promise<void> } } | null,
+  commands: {} as Record<string, (...args: unknown[]) => Promise<void>>,
+  external: [] as string[],
+  applied: [] as WorkspaceEdit[],
+  shown: [] as { uri: unknown; opts: unknown }[],
+  openedMarkdown: [] as { language: string; content: string }[],
+  warnings: [] as string[],
+  activeTextEditor: undefined as unknown,
+  changeHandlers: [] as ((e: { document: unknown }) => void)[],
+};
+
+function makeModel(
+  family: string,
+  vendor = 'copilot',
+  behaviour?: FakeModel['sendRequest']
+): FakeModel {
+  return {
+    name: family.toUpperCase(),
+    vendor,
+    family,
+    id: `${vendor}:${family}`,
+    maxInputTokens: 32000,
+    sendRequest:
+      behaviour ||
+      (async () => ({
+        text: (async function* () {
+          yield '{"title":"Ok",';
+          yield '"summary":"Done."}';
+        })(),
+      })),
+  };
+}
+
+const vscodeMock = {
+  LanguageModelError,
+  Range,
+  WorkspaceEdit,
+  CancellationTokenSource,
+  Uri,
+  LanguageModelChatMessage: { User: (content: string) => ({ role: 'user', content }) },
+  ProgressLocation: { Notification: 15 },
+  ConfigurationTarget: { Global: 1 },
+  lm: {
+    selectChatModels: async (sel: { vendor?: string; family?: string } = {}) => {
+      state.selectCalls.push(sel);
+      return state.models.filter(
+        m => (!sel.vendor || m.vendor === sel.vendor) && (!sel.family || m.family === sel.family)
+      );
+    },
+  },
+  workspace: {
+    workspaceFolders: [{ uri: Uri.parse('file://ws') }],
+    getConfiguration: () => ({
+      get: (k: string, def?: unknown) => (k in state.cfg ? state.cfg[k] : def),
+      update: async (k: string, v: unknown) => {
+        state.cfg[k] = v;
+      },
+    }),
+    onDidChangeTextDocument: (h: (e: { document: unknown }) => void) => {
+      state.changeHandlers.push(h);
+      return { dispose() {} };
+    },
+    onDidChangeConfiguration: () => ({ dispose() {} }),
+    applyEdit: async (edit: WorkspaceEdit) => {
+      state.applied.push(edit);
+      const op = edit.ops[0] as { uri: { __doc: { text: string } }; text: string };
+      op.uri.__doc.text = op.text;
+      state.changeHandlers.forEach(h => h({ document: op.uri.__doc }));
+      return true;
+    },
+    openTextDocument: async (opts: { language: string; content: string }) => {
+      state.openedMarkdown.push(opts);
+      return opts;
+    },
+    fs: {
+      stat: async () => {
+        throw new Error('nope');
+      },
+      writeFile: async () => {},
+      readFile: async () => new TextEncoder().encode('# Heading\n\nSection body text here.'),
+    },
+  },
+  window: {
+    createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
+    registerCustomEditorProvider: (id: string, p: { resolveCustomTextEditor: (doc: unknown, panel: unknown) => Promise<void> }) => {
+      state.provider = { id, p };
+      return { dispose() {} };
+    },
+    showInputBox: async () => 'https://example.com/article',
+    showQuickPick: async (items: unknown[]) => items[0],
+    showWarningMessage: async (m: string) => {
+      state.warnings.push(m);
+    },
+    showErrorMessage: async (m: string) => {
+      state.warnings.push(m);
+    },
+    showInformationMessage: async (m: string) => {
+      state.warnings.push(m);
+    },
+    showOpenDialog: async () => undefined,
+    showTextDocument: async (uri: unknown, opts: unknown) => {
+      state.shown.push({ uri, opts });
+    },
+    withProgress: async <T>(_o: unknown, fn: () => Promise<T>) => fn(),
+    get activeTextEditor() {
+      return state.activeTextEditor;
+    },
+  },
+  commands: {
+    registerCommand: (id: string, fn: (...args: unknown[]) => Promise<void>) => {
+      state.commands[id] = fn;
+      return { dispose() {} };
+    },
+    executeCommand: async () => {},
+  },
+  env: {
+    openExternal: async (u: { toString(): string }) => {
+      state.external.push(u.toString());
+    },
+    clipboard: { readText: async () => 'clipboard text' },
+  },
+};
+
+const modAny = Module as unknown as { _load: (req: string, ...rest: unknown[]) => unknown };
+const origLoad = modAny._load;
+modAny._load = function (req: string, ...rest: unknown[]) {
+  return req === 'vscode' ? vscodeMock : origLoad.call(this, req, ...rest);
+};
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const ext = require('../src/host/extension') as typeof import('../src/host/extension');
+
+function createFakeEditor(text: string) {
+  const doc = {
+    text,
+    uri: null as unknown as { scheme: string; path: string; toString: () => string; __doc: unknown },
+    get lineCount() {
+      return this.text.split('\n').length;
+    },
+    getText() {
+      return this.text;
+    },
+    validateRange: (r: Range) => r,
+  };
+  doc.uri = {
+    scheme: 'file',
+    path: '/ws/ideas.semcanvas',
+    toString: () => 'file:///ws/ideas.semcanvas',
+    __doc: doc,
+  };
+  const posted: Record<string, unknown>[] = [];
+  let handler!: (msg: unknown) => Promise<void>;
+  const webview = {
+    options: null,
+    html: '',
+    cspSource: 'vscode-resource:',
+    asWebviewUri: (u: { path: string }) => ({ toString: () => 'wv:' + u.path }),
+    postMessage: (m: Record<string, unknown>) => {
+      posted.push(m);
+      return Promise.resolve(true);
+    },
+    onDidReceiveMessage: (h: (msg: unknown) => Promise<void>) => {
+      handler = h;
+      return { dispose() {} };
+    },
+  };
+  const panel = {
+    webview,
+    active: true,
+    reveal() {},
+    onDidChangeViewState: () => ({ dispose() {} }),
+    onDidDispose: () => ({ dispose() {} }),
+  };
+  return { doc, posted, webview, panel, send: (m: unknown) => handler(m) };
+}
+
+describe('extension host', () => {
+  const ctx = {
+    subscriptions: [] as { dispose(): void }[],
+    extensionUri: Uri.parse('file://ext'),
+  };
+  ext.activate(ctx as unknown as import('vscode').ExtensionContext);
+
+  const emptyV2 = JSON.stringify({
+    schemaVersion: 2,
+    canvasId: 'cv_1',
+    cards: [],
+    groups: [],
+    edges: [],
+    history: [],
+  });
+  const ed = createFakeEditor(emptyV2);
+
+  it('registers custom editor and all 6 commands', () => {
+    assert.equal(state.provider?.id, 'semanticCanvas.editor');
+    for (const cmd of [
+      'new',
+      'addSelection',
+      'importFile',
+      'importUrl',
+      'synthesizeToMarkdown',
+      'selectModel',
+    ]) {
+      assert.ok(state.commands[`semanticCanvas.${cmd}`], cmd);
+    }
+  });
+
+  it('builds nonce-based CSP HTML with dist/webview.js and dist/canvas.css', async () => {
+    state.models = [makeModel('gpt-4o')];
+    await state.provider!.p.resolveCustomTextEditor(ed.doc, ed.panel);
+    const html = ed.webview.html;
+    const nonce = /script-src 'nonce-([a-f0-9]+)'/.exec(html);
+    assert.ok(nonce, 'nonce in CSP');
+    assert.ok(html.includes(`<script nonce="${nonce[1]}" src="wv:`));
+    assert.ok(html.includes('webview.js') && html.includes('canvas.css'));
+    assert.ok(!/unsafe-eval/.test(html));
+    assert.ok(!/<script(?![^>]*src=)[^>]*>/.test(html));
+  });
+
+  it('sends document and config (including 8 lens presets) on ready', async () => {
+    ed.posted.length = 0;
+    await ed.send({ type: 'ready' });
+    const loadMsg = ed.posted.find(m => m.type === 'load');
+    const cfgMsg = ed.posted.find(m => m.type === 'config') as {
+      config: { modelLabel: string; lensPresets: unknown[]; maxConcurrentRequests: number };
+    };
+    assert.equal(loadMsg?.text, emptyV2);
+    assert.equal(cfgMsg.config.modelLabel, 'GPT-4O');
+    assert.equal(cfgMsg.config.lensPresets.length, 8);
+    assert.equal(cfgMsg.config.maxConcurrentRequests, 2);
+  });
+
+  it('picks Copilot first, falls back to any vscode.lm vendor, and supports Demo mode', async () => {
+    state.models = [makeModel('gemini-pro', 'google'), makeModel('gpt-4o', 'copilot')];
+    state.cfg.modelFamily = '';
+    const first = await ext._test.pickModel('smart');
+    assert.equal(first?.kind, 'lm');
+    assert.equal(first?.label, 'GPT-4O');
+
+    // Non-copilot fallback when no copilot models exist
+    state.models = [makeModel('gemini-pro', 'google')];
+    const fallback = await ext._test.pickModel('smart');
+    assert.equal(fallback?.kind, 'lm');
+    assert.equal(fallback?.label, 'GEMINI-PRO (google)');
+
+    // Built-in Demo mode
+    state.cfg.modelFamily = 'demo';
+    const demo = await ext._test.pickModel('smart');
+    assert.equal(demo?.kind, 'demo');
+
+    // Reset
+    state.cfg.modelFamily = '';
+    state.models = [makeModel('gpt-4o', 'copilot')];
+  });
+
+  it('streams LLM replies, enforces concurrency queue, and propagates LanguageModelError codes', async () => {
+    ed.posted.length = 0;
+    await ed.send({ type: 'llm', id: 11, prompt: 'hello', tier: 'smart' });
+    await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(ed.posted[0], {
+      type: 'llm',
+      id: 11,
+      text: '{"title":"Ok","summary":"Done."}',
+    });
+
+    state.models = [
+      makeModel('gpt-4o', 'copilot', async () => {
+        throw new LanguageModelError('denied', 'NoPermissions');
+      }),
+    ];
+    ed.posted.length = 0;
+    await ed.send({ type: 'llm', id: 12, prompt: 'hello', tier: 'smart' });
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal((ed.posted[0] as { code?: string }).code, 'NoPermissions');
+
+    state.models = [makeModel('gpt-4o', 'copilot')];
+  });
+
+  it('applies webview edits without echo and pushes external document edits', async () => {
+    ed.posted.length = 0;
+    state.applied.length = 0;
+    const updated = JSON.stringify({
+      schemaVersion: 2,
+      canvasId: 'cv_1',
+      cards: [{ id: 'c_1' }],
+      groups: [],
+      edges: [],
+      history: [],
+    });
+    await ed.send({ type: 'edit', text: updated });
+    assert.equal(state.applied.length, 1);
+    assert.equal(ed.doc.text, updated);
+    assert.ok(!ed.posted.some(m => m.type === 'load'));
+
+    // External change (git checkout / undo)
+    ed.posted.length = 0;
+    ed.doc.text = emptyV2;
+    state.changeHandlers.forEach(h => h({ document: ed.doc }));
+    assert.deepEqual(ed.posted[0], { type: 'load', text: emptyV2 });
+  });
+
+  it('supports addSelection, importFile, fetchPage security, openSource security, and openMarkdown', async () => {
+    state.activeTextEditor = {
+      selection: { isEmpty: false, start: { line: 4 }, end: { line: 6 } },
+      document: {
+        uri: { toString: () => 'file:///ws/docs/spec.md', path: '/ws/docs/spec.md' },
+        getText: () => '  Key architecture note.  ',
+        lineAt: () => ({ range: {} }),
+      },
+    };
+    ed.posted.length = 0;
+    await state.commands['semanticCanvas.addSelection']();
+    const noteMsg = ed.posted.find(m => m.type === 'addNote') as {
+      text: string;
+      src: { type: string; title: string; range: { startLine: number; endLine: number } };
+    };
+    assert.equal(noteMsg.text, 'Key architecture note.');
+    assert.equal(noteMsg.src.type, 'file');
+    assert.equal(noteMsg.src.title, 'spec.md:5-7');
+
+    // URL fetch security checks
+    const realFetch = global.fetch;
+    const fakeResp = (body: string, type = 'text/html', ok = true, status = 200) =>
+      ({
+        ok,
+        status,
+        headers: { get: () => type },
+        body: {
+          getReader() {
+            let done = false;
+            return {
+              read: async () =>
+                done
+                  ? { done: true, value: undefined }
+                  : ((done = true), { done: false, value: new TextEncoder().encode(body) }),
+              cancel: async () => {},
+            };
+          },
+        },
+      }) as unknown as Response;
+
+    global.fetch = (async () => fakeResp('<h1>Hi</h1>')) as typeof fetch;
+    await assert.rejects(ext._test.fetchPage('file:///etc/passwd'), /http and https/);
+    await assert.rejects(ext._test.fetchPage('javascript:alert(1)'), /http and https/);
+    global.fetch = (async () => fakeResp('x', 'application/pdf')) as typeof fetch;
+    await assert.rejects(ext._test.fetchPage('https://example.com/a'), /Unsupported content type/);
+    global.fetch = realFetch;
+
+    // openSource scheme security
+    state.external.length = 0;
+    state.shown.length = 0;
+    await ext._test.openSource({ type: 'url', uri: 'https://example.com/doc' });
+    await ext._test.openSource({ type: 'url', uri: 'javascript:alert(1)' });
+    assert.deepEqual(state.external, ['https://example.com/doc']);
+
+    await ext._test.openSource({
+      type: 'file',
+      uri: 'file:///ws/spec.md',
+      range: { startLine: 2, endLine: 4 },
+    });
+    await ext._test.openSource({
+      type: 'file',
+      uri: 'command:workbench.action.reloadWindow',
+    });
+    assert.equal(state.shown.length, 1);
+
+    // openMarkdown tab
+    state.openedMarkdown.length = 0;
+    await ed.send({ type: 'openMarkdown', content: '# Synthesized\n\nBody.' });
+    assert.equal(state.openedMarkdown.length, 1);
+    assert.equal(state.openedMarkdown[0].language, 'markdown');
+  });
+});

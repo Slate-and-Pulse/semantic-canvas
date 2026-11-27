@@ -1,0 +1,228 @@
+{
+  "name": "semantic-canvas",
+  "displayName": "Semantic Canvas",
+  "description": "A zoomable optical canvas for prose and Markdown where language models abstract, merge, reframe, arrange, and crystallize your ideas.",
+  "version": "0.2.0",
+  "publisher": "semantic-canvas-dev",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "AI",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "copilot",
+    "notes",
+    "markdown",
+    "canvas",
+    "semantic",
+    "summarize",
+    "mind map",
+    "language model"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "semanticCanvas.editor",
+        "displayName": "Semantic Canvas",
+        "selector": [
+          {
+            "filenamePattern": "*.semcanvas"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "languages": [
+      {
+        "id": "json",
+        "extensions": [
+          ".semcanvas"
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "semanticCanvas.new",
+        "title": "New Canvas",
+        "category": "Semantic Canvas"
+      },
+      {
+        "command": "semanticCanvas.addSelection",
+        "title": "Add Selection to Canvas",
+        "category": "Semantic Canvas"
+      },
+      {
+        "command": "semanticCanvas.importFile",
+        "title": "Import File as Sections",
+        "category": "Semantic Canvas"
+      },
+      {
+        "command": "semanticCanvas.importUrl",
+        "title": "Import Web Page or Article from URL",
+        "category": "Semantic Canvas"
+      },
+      {
+        "command": "semanticCanvas.synthesizeToMarkdown",
+        "title": "Synthesize Canvas to Markdown",
+        "category": "Semantic Canvas"
+      },
+      {
+        "command": "semanticCanvas.selectModel",
+        "title": "Select Language Model",
+        "category": "Semantic Canvas"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "semanticCanvas.addSelection",
+          "when": "editorHasSelection",
+          "group": "9_semanticCanvas"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "semanticCanvas.importFile",
+          "when": "resourceExtname =~ /\\.(md|markdown|html|htm|txt)$/",
+          "group": "9_semanticCanvas"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Semantic Canvas",
+      "properties": {
+        "semanticCanvas.modelFamily": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model family used for reasoning (e.g. `gpt-4o`, `claude-sonnet`, or `demo` for the built-in offline demo provider). Leave empty to automatically pick the first available model (preferring GitHub Copilot)."
+        },
+        "semanticCanvas.fastModelFamily": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Optional lighter model family for quick abstractions (titles, clustering, dimension scoring, and spotlight). Falls back to `semanticCanvas.modelFamily`."
+        },
+        "semanticCanvas.maxImportBytes": {
+          "type": "number",
+          "default": 3000000,
+          "minimum": 10000,
+          "description": "Largest file or web page, in bytes, that import will read."
+        },
+        "semanticCanvas.maxConcurrentRequests": {
+          "type": "number",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Maximum number of concurrent language model requests."
+        },
+        "semanticCanvas.lensPresets": {
+          "type": "array",
+          "description": "Configurable analytical lens presets shown in the in-place Lens Carousel picker.",
+          "default": [
+            {
+              "id": "reverse",
+              "label": "Reverse",
+              "prompt": "Produce the strongest opposing, inverted, or contrarian statement to this idea. What is the most compelling argument that the opposite is true?",
+              "bestFor": "Challenging assumptions, exploring inversions, red-teaming"
+            },
+            {
+              "id": "operational_risks",
+              "label": "Operational Risks",
+              "prompt": "What are the operational risks, hidden dependencies, or ways this could fail in practice?",
+              "bestFor": "Project plans, product specs, rollout strategies"
+            },
+            {
+              "id": "non_technical",
+              "label": "Non-Technical Reader",
+              "prompt": "Reframe this from a non-technical reader's view: what is the core takeaway, why does it matter, and what jargon can be cut?",
+              "bestFor": "Executive briefs, stakeholder updates, essays"
+            },
+            {
+              "id": "spec_readiness",
+              "label": "Spec Readiness",
+              "prompt": "Evaluate this as an implementation handoff: what is ambiguous, underspecified, or missing a concrete acceptance criterion?",
+              "bestFor": "Turning brainstorms into software or process specs"
+            },
+            {
+              "id": "skeptical_reviewer",
+              "label": "Skeptical Reviewer",
+              "prompt": "Read this as a skeptical domain expert. Which claims lack evidence, what assumptions are unstated, and what is the strongest objection?",
+              "bestFor": "Research synthesis, RFCs, strategy memos"
+            },
+            {
+              "id": "end_user_friction",
+              "label": "End-User Friction",
+              "prompt": "View this strictly through the end user's experience: what friction does it add or remove, and what is likely to confuse them?",
+              "bestFor": "UX copy, onboarding flows, feature proposals"
+            },
+            {
+              "id": "first_principles",
+              "label": "First-Principles Core",
+              "prompt": "Strip away conventions and framing. What is the simplest irreducible truth or constraint underneath this?",
+              "bestFor": "Clarifying bloated notes or tangled debates"
+            },
+            {
+              "id": "second_order",
+              "label": "Second-Order Effects",
+              "prompt": "Assume this succeeds as described. What unintended consequences or downstream shifts follow 6–12 months later?",
+              "bestFor": "Policy, architecture, and long-term planning"
+            }
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "prompt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "bestFor": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test dist/test/unit.test.js",
+    "test:host": "node --test dist/test/host.test.js",
+    "test:webview": "node test/webview.test.mjs",
+    "test": "npm run build && npm run typecheck && npm run test:unit && npm run test:host && npm run test:webview",
+    "package": "npm run build && npx @vscode/vsce package --allow-missing-repository"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.95.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.25.0",
+    "playwright": "^1.50.0",
+    "typescript": "^5.7.3"
+  }
+}

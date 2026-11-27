@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { runDemoPrompt } from '../src/shared/demoProvider';
+import {
+  applyBack,
+  applyOriginals,
+  applyPinchApart,
+  applyUndoArrangement,
+  createHistoryEntry,
+} from '../src/shared/history';
+import {
+  extractBalancedJson,
+  parseAbstractResult,
+  parseAxisScoresResult,
+  parseBridgeResult,
+  parseDistillGroupResult,
+  parseLensResult,
+  parseMergeResult,
+  parseThemeClustersResult,
+  parseUnfoldResult,
+  unwrapMarkdown,
+} from '../src/shared/parsers';
+import {
+  abstractPrompt,
+  axisScorePrompt,
+  bridgePrompt,
+  customLensPrompt,
+  distillGroupPrompt,
+  mergePrompt,
+  synthesizeMarkdownPrompt,
+  themeClusterPrompt,
+  thumbSvgPrompt,
+  unfoldPrompt,
+} from '../src/shared/prompts';
+import {
+  SCHEMA_VERSION,
+  createCard,
+  createEmptyCanvas,
+  createPart,
+  parseCanvasDocument,
+  serializeCanvas,
+} from '../src/shared/schema';
+import { sanitizeSvg } from '../src/shared/svg';
+
+describe('schema v2 & canonical serialization', () => {
+  it('parses empty text into a valid empty v2 canvas', () => {
+    const res = parseCanvasDocument('');
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.doc.schemaVersion, SCHEMA_VERSION);
+      assert.deepEqual(res.doc.cards, []);
+    }
+  });
+
+  it('rejects legacy v1 canvases with unsupportedVersion', () => {
+    const res = parseCanvasDocument('{"v":1,"cards":[]}');
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.unsupportedVersion, 1);
+      assert.match(res.error, /schemaVersion: 2/);
+    }
+  });
+
+  it('serializes with integer coordinates, sorted card IDs, and strips dangling edges', () => {
+    const doc = createEmptyCanvas('cv_test');
+    doc.cards.push(
+      createCard({ id: 'c_b', x: 10.6, y: 20.4, parts: [createPart('B', null, 'p_b')] }),
+      createCard({
+        id: 'c_a',
+        x: 1.2,
+        y: 2.9,
+        branchCollapsed: true,
+        parts: [createPart('A', null, 'p_a')],
+      })
+    );
+    doc.edges.push(
+      { id: 'e_valid', from: 'c_a', to: 'c_b', kind: 'unfold', style: 'dashed' },
+      { id: 'e_dangling', from: 'c_a', to: 'c_missing', kind: 'unfold', style: 'dashed' }
+    );
+
+    const text = serializeCanvas(doc);
+    assert.ok(text.endsWith('\n'));
+    const parsed = JSON.parse(text);
+    assert.deepEqual(
+      parsed.cards.map((c: { id: string }) => c.id),
+      ['c_a', 'c_b']
+    );
+    assert.equal(parsed.cards[0].x, 1);
+    assert.equal(parsed.cards[0].y, 3);
+    assert.equal(parsed.cards[0].branchCollapsed, true);
+    assert.equal(parsed.cards[1].x, 11);
+    assert.equal(parsed.cards[1].y, 20);
+    assert.equal(parsed.edges.length, 1);
+    assert.equal(parsed.edges[0].id, 'e_valid');
+  });
+});
+
+describe('non-destructive history engine', () => {
+  it('supports Back, Pinch apart, recursive Originals, and Undo arrangement', () => {
+    const doc = createEmptyCanvas('cv_hist');
+    const c1 = createCard({ id: 'c_1', x: 0, y: 0, title: 'One', parts: [createPart('First', null, 'p_1')] });
+    const c2 = createCard({ id: 'c_2', x: 200, y: 0, title: 'Two', parts: [createPart('Second', null, 'p_2')] });
+    const c3 = createCard({ id: 'c_3', x: 400, y: 0, title: 'Three', parts: [createPart('Third', null, 'p_3')] });
+
+    // Merge c1 + c2 -> m1
+    const m1 = createCard({
+      id: 'c_m1',
+      kind: 'merged',
+      x: 100,
+      y: 0,
+      title: 'M1',
+      parts: [...c1.parts, ...c2.parts],
+    });
+    const op1 = createHistoryEntry({
+      op: 'merge',
+      targetIds: [m1.id],
+      createdIds: { cards: [m1.id] },
+      snapshot: { replacedCards: [c1, c2] },
+    });
+
+    // Merge m1 + c3 -> m2
+    const m2 = createCard({
+      id: 'c_m2',
+      kind: 'merged',
+      x: 300,
+      y: 120,
+      title: 'M2',
+      parts: [...m1.parts, ...c3.parts],
+    });
+    const op2 = createHistoryEntry({
+      op: 'merge',
+      targetIds: [m2.id],
+      createdIds: { cards: [m2.id] },
+      snapshot: { replacedCards: [m1, c3] },
+    });
+
+    doc.cards = [m2];
+    doc.history = [op1, op2];
+
+    // Pinch apart m2 -> restores m1 and c3 offset around (300, 120)
+    const pinched = applyPinchApart(doc, m2.id);
+    assert.ok(pinched);
+    assert.deepEqual(
+      pinched.doc.cards.map(c => c.id).sort(),
+      ['c_3', 'c_m1']
+    );
+    assert.notEqual(pinched.doc.cards[0].x, pinched.doc.cards[1].x);
+
+    // Originals on m2 -> recursively unwinds to c1, c2, c3
+    const orig = applyOriginals(doc, m2.id);
+    assert.equal(orig.stepsUndone, 2);
+    assert.deepEqual(
+      orig.doc.cards.map(c => c.id).sort(),
+      ['c_1', 'c_2', 'c_3']
+    );
+
+    // Layout arrangement + Undo arrangement
+    const laidOut = structuredClone(orig.doc);
+    const prevPos = Object.fromEntries(laidOut.cards.map(c => [c.id, { x: c.x, y: c.y }]));
+    laidOut.cards[0].x = 999;
+    laidOut.history.push(
+      createHistoryEntry({
+        op: 'layout',
+        targetIds: laidOut.cards.map(c => c.id),
+        snapshot: { previousPositions: prevPos },
+      })
+    );
+    const undone = applyUndoArrangement(laidOut);
+    assert.ok(undone);
+    assert.equal(undone.cards.find(c => c.id === 'c_1')?.x, 0);
+
+    // Back on single card
+    const backRes = applyBack(doc, m2.id);
+    assert.ok(backRes);
+    assert.deepEqual(
+      backRes.doc.cards.map(c => c.id).sort(),
+      ['c_3', 'c_m1']
+    );
+  });
+});
+
+describe('defensive parsers & SVG sanitization', () => {
+  it('extracts JSON wrapped in prose and fences even with braces inside strings', () => {
+    const raw = 'Sure! Here you go:\n```json\n{"title":"Brace {test}","summary":"Ok."}\n```\nThanks!';
+    const json = extractBalancedJson(raw);
+    assert.deepEqual(JSON.parse(json), { title: 'Brace {test}', summary: 'Ok.' });
+  });
+
+  it('drops hallucinated partIds during merge attribution parsing', () => {
+    const raw = JSON.stringify({
+      title: 'Synth',
+      summary: 'Sentence one. Sentence two.',
+      themes: ['a'],
+      attributions: [
+        { sentenceIndex: 0, partIds: ['p_1', 'p_hallucinated'] },
+        { sentenceIndex: 1, partIds: ['p_fake'] },
+      ],
+    });
+    const parsed = parseMergeResult(raw, ['p_1', 'p_2']);
+    assert.deepEqual(parsed.attributions, [{ sentenceIndex: 0, partIds: ['p_1'] }]);
+  });
+
+  it('unwraps a single outer markdown fence while preserving inner code fences', () => {
+    const md = '```markdown\n# Heading\n\n```ts\nconst x = 1;\n```\n```';
+    assert.equal(unwrapMarkdown(md), '# Heading\n\n```ts\nconst x = 1;\n```');
+  });
+
+  it('sanitizes safe SVG and rejects unsafe vectors', () => {
+    const safe = sanitizeSvg('Here: <svg viewBox="0 0 120 80"><rect width="120" height="80"/></svg>');
+    assert.ok(safe.includes('xmlns="http://www.w3.org/2000/svg"'));
+    assert.throws(() => sanitizeSvg('<svg><script>alert(1)</script></svg>'), /Unsafe SVG/);
+    assert.throws(() => sanitizeSvg('<svg onload="alert(1)"></svg>'), /Unsafe SVG/);
+    assert.throws(() => sanitizeSvg('<svg><foreignObject/></svg>'), /Unsafe SVG/);
+    assert.throws(() => sanitizeSvg('<svg><a href="javascript:alert(1)"/></svg>'), /Unsafe SVG/);
+  });
+});
+
+describe('demoProvider round-trip against all prompt contracts', () => {
+  it('satisfies every parser contract deterministically', () => {
+    const p1 = createPart('Cities grow faster than transport capacity.', null, 'p_1');
+    const p2 = createPart('Remote work cuts commutes and emissions.', null, 'p_2');
+
+    const abs = parseAbstractResult(runDemoPrompt(abstractPrompt(p1)));
+    assert.ok(abs.title && abs.summary);
+
+    const merged = parseMergeResult(runDemoPrompt(mergePrompt([p1, p2], 'compare')), ['p_1', 'p_2']);
+    assert.ok(merged.agreements.length > 0 && merged.divergences.length > 0);
+    assert.ok(merged.attributions.length > 0);
+
+    const parts = parseUnfoldResult(runDemoPrompt(unfoldPrompt([p1], 'parts', 3)), 3);
+    assert.equal(parts.length, 3);
+
+    const lens = parseLensResult(
+      runDemoPrompt(customLensPrompt('What are operational risks?', [{ id: 'c_1', title: 'T', text: p1.text }]))
+    );
+    assert.ok(lens.title && lens.body);
+
+    const bridge = parseBridgeResult(
+      runDemoPrompt(
+        bridgePrompt(
+          { id: 'c_1', title: 'A', text: p1.text },
+          { id: 'c_2', title: 'B', text: p2.text }
+        )
+      )
+    );
+    assert.ok(bridge.relation);
+
+    const distilled = parseDistillGroupResult(
+      runDemoPrompt(
+        distillGroupPrompt('Mobility', [
+          { id: 'c_1', partId: 'p_1', title: 'A', text: p1.text },
+          { id: 'c_2', partId: 'p_2', title: 'B', text: p2.text },
+        ])
+      ),
+      ['p_1', 'p_2']
+    );
+    assert.ok(distilled.attributions.length > 0);
+
+    const clusters = parseThemeClustersResult(
+      runDemoPrompt(
+        themeClusterPrompt([
+          { id: 'c_1', title: 'A', summary: p1.text },
+          { id: 'c_2', title: 'B', summary: p2.text },
+        ])
+      ),
+      ['c_1', 'c_2']
+    );
+    assert.ok(clusters.clusters.length > 0);
+
+    const axis = parseAxisScoresResult(
+      runDemoPrompt(
+        axisScorePrompt(
+          [
+            { id: 'c_1', title: 'A', summary: p1.text },
+            { id: 'c_2', title: 'B', summary: p2.text },
+          ],
+          'Abstract',
+          'Concrete'
+        )
+      ),
+      ['c_1', 'c_2']
+    );
+    assert.equal(axis.scores.length, 2);
+
+    const svg = sanitizeSvg(runDemoPrompt(thumbSvgPrompt('Mobility', p1.text)));
+    assert.ok(svg.startsWith('<svg'));
+
+    const md = unwrapMarkdown(
+      runDemoPrompt(synthesizeMarkdownPrompt('Structured Document', '<card title="A">Body</card>'))
+    );
+    assert.ok(md.includes('# Synthesized Canvas Document'));
+  });
+});

@@ -1,0 +1,29 @@
+import { CardSource, LensPreset } from './schema';
+
+export type ModelTier = 'smart' | 'fast';
+
+export interface HostConfigState {
+  modelLabel: string;
+  modelAvailable: boolean;
+  isDemo: boolean;
+  maxConcurrentRequests: number;
+  lensPresets: LensPreset[];
+}
+
+export type WebviewToHostMessage =
+  | { type: 'ready' }
+  | { type: 'edit'; text: string }
+  | { type: 'llm'; id: number; prompt: string; tier: ModelTier }
+  | { type: 'cancel'; id: number }
+  | { type: 'import' }
+  | { type: 'pickModel' }
+  | { type: 'open'; src: CardSource | string }
+  | { type: 'openMarkdown'; content: string; title?: string };
+
+export type HostToWebviewMessage =
+  | { type: 'load'; text: string }
+  | { type: 'config'; config: HostConfigState }
+  | { type: 'llm'; id: number; text?: string; error?: string; code?: string }
+  | { type: 'addNote'; text: string; src: CardSource | null }
+  | { type: 'importText'; text: string; name: string; src: CardSource | null }
+  | { type: 'triggerSynthesize' };

@@ -1,0 +1,269 @@
+import * as crypto from 'node:crypto';
+import * as vscode from 'vscode';
+import { HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
+import { createEmptyCanvas, serializeCanvas } from '../shared/schema';
+import { openMarkdownDocument } from './export';
+import { WithCanvasFn, importPicker, openSource } from './import';
+import { LlmQueue, getHostConfigState, selectModelCommand } from './lm';
+
+export const VIEW_TYPE = 'semanticCanvas.editor';
+
+export interface ActiveCanvasEntry {
+  webview: vscode.Webview;
+  panel: vscode.WebviewPanel;
+  ready: Promise<void>;
+  document: vscode.TextDocument;
+}
+
+export function createEmptyCanvasText(): string {
+  return serializeCanvas(createEmptyCanvas());
+}
+
+export function buildWebviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
+  const distUri = (file: string) =>
+    webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', file));
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const csp = [
+    "default-src 'none'",
+    `img-src ${webview.cspSource} data:`,
+    `style-src ${webview.cspSource} 'unsafe-inline'`,
+    `script-src 'nonce-${nonce}'`,
+  ].join('; ');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="${distUri('canvas.css')}">
+  <title>Semantic Canvas</title>
+</head>
+<body>
+  <div id="app"></div>
+  <script nonce="${nonce}" src="${distUri('webview.js')}"></script>
+</body>
+</html>`;
+}
+
+export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
+  readonly registry = new Map<string, ActiveCanvasEntry>();
+  private lastActive: ActiveCanvasEntry | null = null;
+
+  constructor(
+    private readonly extensionUri: vscode.Uri,
+    private readonly log: (line: string) => void
+  ) {}
+
+  async resolveCustomTextEditor(
+    document: vscode.TextDocument,
+    panel: vscode.WebviewPanel
+  ): Promise<void> {
+    const webview = panel.webview;
+    webview.options = {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'dist')],
+    };
+    webview.html = buildWebviewHtml(webview, this.extensionUri);
+
+    const key = document.uri.toString();
+    let lastText: string | null = null;
+    let applying = false;
+    let readyResolve!: () => void;
+    const ready = new Promise<void>(resolve => {
+      readyResolve = resolve;
+    });
+
+    const entry: ActiveCanvasEntry = { webview, panel, ready, document };
+    this.registry.set(key, entry);
+    this.lastActive = entry;
+
+    const queue = new LlmQueue(this.log);
+
+    const post = (msg: HostToWebviewMessage) => {
+      void webview.postMessage(msg);
+    };
+
+    const sendDoc = () => {
+      lastText = document.getText();
+      post({ type: 'load', text: lastText });
+    };
+
+    const sendConfig = async () => {
+      const cfg = await getHostConfigState();
+      post({ type: 'config', config: cfg });
+    };
+
+    const applyEdit = async (text: string) => {
+      if (typeof text !== 'string' || text === document.getText()) return;
+      lastText = text;
+      applying = true;
+      try {
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(
+          document.uri,
+          document.validateRange(new vscode.Range(0, 0, document.lineCount, 0)),
+          text
+        );
+        await vscode.workspace.applyEdit(edit);
+      } finally {
+        applying = false;
+      }
+    };
+
+    const subs: vscode.Disposable[] = [
+      vscode.workspace.onDidChangeTextDocument(e => {
+        if (e.document.uri.toString() !== key || applying) return;
+        if (document.getText() === lastText) return;
+        sendDoc();
+      }),
+      vscode.workspace.onDidChangeConfiguration(e => {
+        if (e.affectsConfiguration('semanticCanvas')) {
+          void sendConfig();
+        }
+      }),
+      panel.onDidChangeViewState(() => {
+        if (panel.active) this.lastActive = entry;
+      }),
+    ];
+
+    const withCanvas: WithCanvasFn = fn => this.withCanvas(fn);
+
+    const msgSub = webview.onDidReceiveMessage(async (msg: WebviewToHostMessage) => {
+      try {
+        if (!msg || typeof msg !== 'object') return;
+        switch (msg.type) {
+          case 'ready':
+            sendDoc();
+            await sendConfig();
+            readyResolve();
+            break;
+          case 'edit':
+            await applyEdit(msg.text);
+            break;
+          case 'llm':
+            queue.enqueue(
+              msg.id,
+              String(msg.prompt || ''),
+              msg.tier === 'fast' ? 'fast' : 'smart',
+              result => post({ type: 'llm', ...result })
+            );
+            break;
+          case 'cancel':
+            queue.cancel(msg.id);
+            break;
+          case 'import':
+            await importPicker(withCanvas);
+            break;
+          case 'pickModel':
+            await selectModelCommand(() => this.broadcastConfig());
+            break;
+          case 'open':
+            await openSource(msg.src);
+            break;
+          case 'openMarkdown':
+            await openMarkdownDocument(String(msg.content || ''));
+            break;
+        }
+      } catch (err) {
+        this.log(
+          `[webview message ${msg?.type}] ${err instanceof Error ? err.stack || err.message : String(err)}`
+        );
+      }
+    });
+    subs.push(msgSub);
+
+    panel.onDidDispose(() => {
+      this.registry.delete(key);
+      if (this.lastActive === entry) this.lastActive = null;
+      for (const s of subs) s.dispose();
+      queue.cancelAll();
+    });
+  }
+
+  activeEntry(): ActiveCanvasEntry | null {
+    if (
+      this.lastActive &&
+      this.registry.get(this.lastActive.document.uri.toString()) === this.lastActive
+    ) {
+      return this.lastActive;
+    }
+    return [...this.registry.values()][0] || null;
+  }
+
+  async broadcastConfig(): Promise<void> {
+    const cfg = await getHostConfigState();
+    for (const entry of this.registry.values()) {
+      void entry.webview.postMessage({ type: 'config', config: cfg } satisfies HostToWebviewMessage);
+    }
+  }
+
+  async withCanvas(fn: (post: (msg: unknown) => void) => void | Promise<void>): Promise<void> {
+    let entry = this.activeEntry();
+    if (!entry) {
+      const ws = vscode.workspace.workspaceFolders?.[0];
+      if (!ws) {
+        vscode.window.showWarningMessage(
+          'Open a folder or run "Semantic Canvas: New Canvas" first.'
+        );
+        return;
+      }
+      const uri = vscode.Uri.joinPath(ws.uri, 'canvas.semcanvas');
+      try {
+        await vscode.workspace.fs.stat(uri);
+      } catch {
+        await vscode.workspace.fs.writeFile(
+          uri,
+          new TextEncoder().encode(createEmptyCanvasText())
+        );
+      }
+      await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+      entry = await waitFor(() => this.registry.get(uri.toString()) || null, 8000);
+      if (!entry) {
+        vscode.window.showErrorMessage('Could not open the canvas editor.');
+        return;
+      }
+    } else {
+      entry.panel.reveal(undefined, true);
+    }
+
+    await entry.ready;
+    await fn(msg => void entry!.webview.postMessage(msg));
+  }
+
+  async newCanvasCommand(): Promise<void> {
+    const ws = vscode.workspace.workspaceFolders?.[0];
+    let uri: vscode.Uri | undefined;
+    if (ws) {
+      const name = await vscode.window.showInputBox({
+        prompt: 'Canvas file name',
+        value: 'ideas.semcanvas',
+        validateInput: v => (/\.semcanvas$/.test(v) ? undefined : 'Use the .semcanvas extension'),
+      });
+      if (!name) return;
+      uri = vscode.Uri.joinPath(ws.uri, name);
+    } else {
+      uri = await vscode.window.showSaveDialog({
+        filters: { 'Semantic Canvas': ['semcanvas'] },
+      });
+      if (!uri) return;
+    }
+
+    try {
+      await vscode.workspace.fs.stat(uri);
+    } catch {
+      await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(createEmptyCanvasText()));
+    }
+    await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+  }
+}
+
+async function waitFor<T>(fn: () => T | null, timeoutMs: number): Promise<T | null> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const value = fn();
+    if (value) return value;
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return null;
+}
