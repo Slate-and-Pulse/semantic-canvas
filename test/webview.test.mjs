@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 const distDir = path.resolve('dist');
 const webviewJs = fs.readFileSync(path.join(distDir, 'webview.js'), 'utf8');
 const canvasCss = fs.readFileSync(path.join(distDir, 'canvas.css'), 'utf8');
-const iconPngB64 = fs.readFileSync(path.join(distDir, 'icon.png')).toString('base64');
+const iconPngB64 = fs.readFileSync(path.join(distDir, 'sc_logo.png')).toString('base64');
 const iconDataUri = `data:image/png;base64,${iconPngB64}`;
 
 const PRELUDE = `
