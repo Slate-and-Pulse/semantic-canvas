@@ -39,9 +39,20 @@ export interface CardLensView {
   keyPoints?: string[];
 }
 
+export const SEMANTIC_ACCENTS = [
+  'blue',
+  'teal',
+  'amber',
+  'rose',
+  'purple',
+  'neutral',
+] as const;
+
+export type SemanticAccent = (typeof SEMANTIC_ACCENTS)[number];
+
 export interface CardAttributes {
   role?: string;
-  accent?: string;
+  accent?: SemanticAccent;
   scores?: Record<string, number>;
 }
 
@@ -406,6 +417,29 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
   };
 }
 
+function normalizeAttributes(a: CardAttributes | undefined): CardAttributes | undefined {
+  if (!a || typeof a !== 'object') return undefined;
+  const out: CardAttributes = {};
+  if (typeof a.role === 'string' && a.role.trim()) {
+    out.role = a.role.trim().slice(0, 32);
+  }
+  if (typeof a.accent === 'string' && (SEMANTIC_ACCENTS as readonly string[]).includes(a.accent)) {
+    out.accent = a.accent as SemanticAccent;
+  }
+  if (a.scores && typeof a.scores === 'object' && !Array.isArray(a.scores)) {
+    const cleanScores: Record<string, number> = {};
+    for (const [k, v] of Object.entries(a.scores)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        cleanScores[k.slice(0, 48)] = Number(Math.max(0, Math.min(1, v)).toFixed(3));
+      }
+    }
+    if (Object.keys(cleanScores).length > 0) {
+      out.scores = cleanScores;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function normalizeCard(c: Card): Card {
   const parts: CardPart[] = Array.isArray(c.parts)
     ? c.parts.map(p => ({
@@ -430,7 +464,7 @@ function normalizeCard(c: Card): Card {
     source: c.source ?? null,
     svg: typeof c.svg === 'string' ? c.svg : null,
     lenses: Array.isArray(c.lenses) ? c.lenses : undefined,
-    attributes: c.attributes,
+    attributes: normalizeAttributes(c.attributes),
     branchCollapsed: Boolean(c.branchCollapsed),
     lazy: Boolean(c.lazy),
     heading: typeof c.heading === 'string' ? c.heading : undefined,

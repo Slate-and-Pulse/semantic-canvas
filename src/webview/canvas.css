@@ -189,6 +189,28 @@ body {
   fill: var(--mute);
 }
 
+/* 2D Quadrant Crosshairs & Labels */
+#lk rect.quad-frame {
+  fill: color-mix(in srgb, var(--acc) 3%, transparent);
+  stroke: var(--line);
+  stroke-opacity: 0.65;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+#lk line.quad-axis {
+  stroke: var(--acc);
+  stroke-opacity: 0.52;
+  stroke-width: 1.75;
+  stroke-dasharray: 7 5;
+  vector-effect: non-scaling-stroke;
+}
+
+#lk text.quad-label {
+  fill: var(--acc);
+  opacity: 0.88;
+}
+
 /* Marquee selection box */
 .marquee {
   position: fixed;
@@ -260,6 +282,43 @@ body {
 .card.spotlight-hit {
   border-color: var(--acc);
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--acc) 45%, transparent), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+/* Theme-Aware Semantic Color Accents (harmonized for dark & light VS Code themes) */
+.card[data-accent="blue"] {
+  --card-acc: #4fa8e8;
+}
+.card[data-accent="teal"] {
+  --card-acc: #2fb89a;
+}
+.card[data-accent="amber"] {
+  --card-acc: #e2a235;
+}
+.card[data-accent="rose"] {
+  --card-acc: #e0607e;
+}
+.card[data-accent="purple"] {
+  --card-acc: #9d7be8;
+}
+.card[data-accent="neutral"] {
+  --card-acc: var(--mute);
+}
+
+.card[data-accent] {
+  border-color: color-mix(in srgb, var(--card-acc) 55%, var(--line));
+  background: color-mix(in srgb, var(--card-acc) 7%, var(--card));
+  box-shadow: inset 4px 0 0 var(--card-acc);
+}
+
+.card[data-accent].selected {
+  box-shadow: inset 4px 0 0 var(--card-acc), 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+
+.card[data-accent] .chips i.acc-tag {
+  background: color-mix(in srgb, var(--card-acc) 18%, transparent);
+  border-color: color-mix(in srgb, var(--card-acc) 60%, transparent);
+  color: var(--card-acc);
+  font-weight: 700;
 }
 
 .spotlight-reason {
@@ -1596,6 +1655,123 @@ textarea.hl {
   border: 0;
   background: var(--acc);
   color: var(--bg);
+}
+
+.arrange-bar button.active {
+  border-color: var(--acc);
+  background: var(--accbg);
+  color: var(--acc);
+}
+
+.accent-menu-wrap {
+  position: relative;
+}
+
+.accent-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  z-index: 1120;
+}
+
+.accent-pop-hd {
+  font: 700 11px var(--ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--acc);
+}
+
+.accent-pop-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.accent-pop-presets button {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 99px;
+  padding: 4px 10px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+.accent-pop-custom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.accent-pop-custom input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  font: 12px var(--ui);
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.accent-pop-custom button {
+  flex: 0 0 auto;
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+.accent-pop-custom button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.accent-clear-btn {
+  width: 100%;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--warn);
+}
+
+.quadrant-sheet {
+  width: min(490px, 100%);
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+}
+
+.quad-axis-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quad-axis-caption {
+  font: 600 11.5px var(--ui);
+  color: var(--mute);
 }
 
 /* Floating Multi-Select Contextual Action Bar */

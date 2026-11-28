@@ -80,12 +80,36 @@ export function CardView(props: CardViewProps) {
   const summaryTaRef = useRef<HTMLTextAreaElement | null>(null);
   const [editingPartIdx, setEditingPartIdx] = useState<number | null>(null);
 
+  const abstractScaleBucket = level === 0 ? Math.round(scale * 20) : 0;
+
   useEffect(() => {
     const el = elRef.current;
-    if (!el) return;
+    if (!el || props.isHidden) return;
+    if (level === 2 || props.isEditingSummary) {
+      el.querySelectorAll('textarea').forEach(ta => autoGrow(ta as HTMLTextAreaElement));
+    }
     props.onMeasureHeight(card.id, el.offsetHeight);
-    el.querySelectorAll('textarea').forEach(ta => autoGrow(ta as HTMLTextAreaElement));
-  });
+  }, [
+    abstractScaleBucket,
+    card.attributes?.role,
+    card.id,
+    card.lenses,
+    card.parts,
+    card.summary,
+    card.svg,
+    card.title,
+    card.width,
+    level,
+    props.activeLensIndex,
+    props.activeMenu,
+    props.branchChildCount,
+    props.groupLabel,
+    props.isEditingSummary,
+    props.isHidden,
+    props.onMeasureHeight,
+    props.pendingPreview,
+    props.spotlightReason,
+  ]);
 
   useEffect(() => {
     if (props.isEditingSummary && summaryTaRef.current) {
@@ -172,6 +196,7 @@ export function CardView(props: CardViewProps) {
       class={classes}
       data-id={card.id}
       data-l={level}
+      data-accent={card.attributes?.accent || undefined}
       style={{
         left: `${card.x}px`,
         top: `${card.y}px`,
@@ -499,6 +524,11 @@ export function CardView(props: CardViewProps) {
             )}
             {multi && <i>{card.parts.length} notes</i>}
             {kindChip && <i>{kindChip}</i>}
+            {card.attributes?.role && (
+              <i class="acc-tag" data-accent-tag="1">
+                {card.attributes.role}
+              </i>
+            )}
             {props.groupLabel && !props.isArrangeMode && (
               <i class="chip-action">
                 <span>{props.groupLabel}</span>

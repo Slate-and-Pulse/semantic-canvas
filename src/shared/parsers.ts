@@ -1,4 +1,4 @@
-import { CardPart, SentenceAttribution } from './schema';
+import { CardPart, SEMANTIC_ACCENTS, SemanticAccent, SentenceAttribution } from './schema';
 
 const STOP_WORDS = new Set(
   'the and for with are was were its this that from not but they their them than then can has have had will more most into per when which who how why what also very been being would could should about over under only some such these those there here your you our out all any each other while after before because between'.split(
@@ -381,6 +381,95 @@ export function parseAxisScoresResult(raw: string, validCardIds: string[]): Pars
       }
     }
     return { low, high, scores };
+  });
+}
+
+export interface ParsedQuadrantScores {
+  xLow: string;
+  xHigh: string;
+  yLow: string;
+  yHigh: string;
+  scores: { cardId: string; x: number; y: number }[];
+}
+
+export function parseQuadrantScoresResult(
+  raw: string,
+  validCardIds: string[]
+): ParsedQuadrantScores {
+  const validSet = new Set(validCardIds);
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for quadrant scores.');
+    }
+    const obj = data as Record<string, unknown>;
+    const xLow = asNonEmptyString(obj.xLow, 40) || 'Low X';
+    const xHigh = asNonEmptyString(obj.xHigh, 40) || 'High X';
+    const yLow = asNonEmptyString(obj.yLow, 40) || 'Low Y';
+    const yHigh = asNonEmptyString(obj.yHigh, 40) || 'High Y';
+    const rawScores = Array.isArray(obj.scores) ? obj.scores : [];
+    const seen = new Set<string>();
+    const scores: { cardId: string; x: number; y: number }[] = [];
+    for (const s of rawScores) {
+      if (!s || typeof s !== 'object') continue;
+      const so = s as Record<string, unknown>;
+      const rawId = so.cardId ?? so.id;
+      const cardId = typeof rawId === 'number' ? validCardIds[rawId] : String(rawId ?? '');
+      const x = Number(so.x);
+      const y = Number(so.y);
+      if (cardId && validSet.has(cardId) && !seen.has(cardId) && Number.isFinite(x) && Number.isFinite(y)) {
+        seen.add(cardId);
+        scores.push({
+          cardId,
+          x: Math.max(0, Math.min(1, x)),
+          y: Math.max(0, Math.min(1, y)),
+        });
+      }
+    }
+    return { xLow, xHigh, yLow, yHigh, scores };
+  });
+}
+
+export interface ParsedAccentItem {
+  cardId: string;
+  accent: SemanticAccent;
+  tag: string;
+}
+
+export interface ParsedAccentClassify {
+  criterion: string;
+  items: ParsedAccentItem[];
+}
+
+export function parseAccentClassifyResult(
+  raw: string,
+  validCardIds: string[]
+): ParsedAccentClassify {
+  const validSet = new Set(validCardIds);
+  const accentAllow = new Set<string>(SEMANTIC_ACCENTS);
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for accent classification.');
+    }
+    const obj = data as Record<string, unknown>;
+    const criterion = asNonEmptyString(obj.criterion, 80) || 'Semantic Accent';
+    const rawItems = Array.isArray(obj.items) ? obj.items : [];
+    const seen = new Set<string>();
+    const items: ParsedAccentItem[] = [];
+    for (const item of rawItems) {
+      if (!item || typeof item !== 'object') continue;
+      const io = item as Record<string, unknown>;
+      const rawId = io.cardId ?? io.id;
+      const cardId = typeof rawId === 'number' ? validCardIds[rawId] : String(rawId ?? '');
+      if (!cardId || !validSet.has(cardId) || seen.has(cardId)) continue;
+      seen.add(cardId);
+      const rawAccent = String(io.accent || 'neutral').toLowerCase().trim();
+      const accent: SemanticAccent = accentAllow.has(rawAccent)
+        ? (rawAccent as SemanticAccent)
+        : 'neutral';
+      const tag = asNonEmptyString(io.tag ?? io.role, 28);
+      items.push({ cardId, accent, tag });
+    }
+    return { criterion, items };
   });
 }
 

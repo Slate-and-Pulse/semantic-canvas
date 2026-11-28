@@ -122,6 +122,32 @@ function fakeReply(prompt) {
       merge: ids.length > 1 ? [{ cardIds: [ids[0], ids[1]], reason: 'Complementary claims worth synthesizing.' }] : []
     });
   }
+  if (prompt.includes('Score each card along two independent axes')) {
+    const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
+    const xMatch = prompt.match(/X-axis: "([^"]+)" \\(0\\.0\\) to "([^"]+)" \\(1\\.0\\)/);
+    const yMatch = prompt.match(/Y-axis: "([^"]+)" \\(0\\.0\\) to "([^"]+)" \\(1\\.0\\)/);
+    const pts = [[0.18, 0.84], [0.82, 0.78], [0.22, 0.2], [0.78, 0.18]];
+    return JSON.stringify({
+      xLow: xMatch ? xMatch[1] : 'Low Effort',
+      xHigh: xMatch ? xMatch[2] : 'High Effort',
+      yLow: yMatch ? yMatch[1] : 'Low Impact',
+      yHigh: yMatch ? yMatch[2] : 'High Impact',
+      scores: ids.map((id, i) => ({ cardId: id, x: pts[i % pts.length][0], y: pts[i % pts.length][1] }))
+    });
+  }
+  if (prompt.includes('Classify each card by the semantic criterion')) {
+    const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
+    const critMatch = prompt.match(/semantic criterion "([^"]+)"/);
+    const palette = [
+      { accent: 'teal', tag: 'Low Risk' },
+      { accent: 'amber', tag: 'Medium Risk' },
+      { accent: 'rose', tag: 'High Risk' }
+    ];
+    return JSON.stringify({
+      criterion: critMatch ? critMatch[1] : 'Risk level',
+      items: ids.map((id, i) => ({ cardId: id, accent: palette[i % palette.length].accent, tag: palette[i % palette.length].tag }))
+    });
+  }
   if (prompt.includes('Score each card')) {
     const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
     const specMatch = prompt.match(/spectrum "([^"]+)" \\(0\\.0\\) to "([^"]+)" \\(1\\.0\\)/);
@@ -859,6 +885,147 @@ const defaultConfig = {
       return c?.kind === 'note' && c.parts.length === 1 && !c.mergeMeta && !hasBack;
     }, mergedCardId)
   );
+
+  // ---------------- Phase 4: 2D Quadrants, Semantic Color Accents & Zero-Diff Cancel ----------------
+  await page.waitForTimeout(420); // flush prior debounced edits before measuring Arrange Cancel diff
+  const editsBeforeQuadrant = await page.evaluate(() => window.__out.filter(m => m.type === 'edit').length);
+  const posBeforeQuadrant = await page.evaluate(() =>
+    window.__SC__.getDoc().cards.map(c => ({ id: c.id, x: c.x, y: c.y, attr: c.attributes || null }))
+  );
+
+  await page.click('.mode-switch [data-mode="arrange"]');
+  await page.waitForTimeout(60);
+  await page.click('#arrange-bar [data-arr="quadrant"]');
+  await page.waitForTimeout(60);
+  ok('2D Quadrant sheet opens in Arrange Mode', await page.evaluate(() => Boolean(document.getElementById('quadrant-sheet'))));
+  await page.click('#quadrant-sheet [data-quad-preset="Effort × Impact"]');
+  await page.waitForTimeout(220);
+  ok(
+    '2D Quadrant renders crosshair frame and axis labels',
+    await page.evaluate(() => {
+      const quad = document.querySelector('[data-quadrant-visual="1"]');
+      const xLow = document.querySelector('[data-quad-label="xLow"]')?.textContent;
+      const yHigh = document.querySelector('[data-quad-label="yHigh"]')?.textContent;
+      return Boolean(quad) && xLow === 'Low Effort' && yHigh === 'High Impact';
+    })
+  );
+
+  // Overlay semantic Color Accents in Arrange Mode
+  await page.click('#arrange-bar [data-arr="accent-menu"]');
+  await page.waitForTimeout(50);
+  await page.click('#accent-popover [data-accent-preset="Risk level"]');
+  await page.waitForTimeout(200);
+  ok(
+    'Color Accent overlays theme-aware data-accent and role tags on cards',
+    await page.evaluate(() => {
+      const accented = document.querySelectorAll('.card[data-accent]').length;
+      const tagged = window.__SC__.getDoc().cards.filter(c => c.attributes?.accent && c.attributes?.role).length;
+      return accented >= 2 && tagged >= 2;
+    })
+  );
+
+  // Cancel reverts BOTH 2D quadrant positions AND color accents with ZERO edit messages!
+  await page.click('#arrange-bar [data-arr="cancel"]');
+  await page.waitForTimeout(450);
+  const editsAfterQuadCancel = await page.evaluate(() => window.__out.filter(m => m.type === 'edit').length);
+  const restoredAfterQuadCancel = await page.evaluate((before) => {
+    const cur = window.__SC__.getDoc().cards;
+    const noQuadVisual = !document.querySelector('[data-quadrant-visual="1"]');
+    return (
+      noQuadVisual &&
+      before.every(b => {
+        const c = cur.find(x => x.id === b.id);
+        return c && c.x === b.x && c.y === b.y && JSON.stringify(c.attributes || null) === JSON.stringify(b.attr);
+      })
+    );
+  }, posBeforeQuadrant);
+  ok('Arrange Cancel reverts 2D quadrant + color accents cleanly', restoredAfterQuadCancel);
+  ok('Arrange Cancel emits ZERO .semcanvas edits (zero git diff)', editsAfterQuadCancel === editsBeforeQuadrant);
+
+  // Apply 2D Quadrant + Color Accents, then verify Undo arrangement restores both!
+  await page.click('.mode-switch [data-mode="arrange"]');
+  await page.waitForTimeout(50);
+  await page.click('#arrange-bar [data-arr="quadrant"]');
+  await page.waitForTimeout(50);
+  await page.click('#quadrant-sheet [data-quad-preset="Effort × Impact"]');
+  await page.waitForTimeout(160);
+  await page.click('#arrange-bar [data-arr="accent-menu"]');
+  await page.waitForTimeout(50);
+  await page.click('#accent-popover [data-accent-preset="Risk level"]');
+  await page.waitForTimeout(160);
+  await page.click('#arrange-bar [data-arr="apply"]');
+  await page.waitForTimeout(450);
+  ok(
+    'Apply Layout commits 2D quadrant + color accents to .semcanvas and history',
+    await page.evaluate((prevEdits) => {
+      const d = window.__SC__.getDoc();
+      const edits = window.__out.filter(m => m.type === 'edit').length;
+      const lastLayout = [...d.history].reverse().find(h => h.op === 'layout');
+      return (
+        edits > prevEdits &&
+        d.cards.some(c => Boolean(c.attributes?.accent)) &&
+        Boolean(lastLayout?.snapshot?.previousAttributes)
+      );
+    }, editsBeforeQuadrant)
+  );
+
+  // Undo arrangement restores prior positions and clears newly applied attributes
+  await page.click('#org');
+  await page.waitForTimeout(50);
+  await page.click('#orgm [data-o="undo"]');
+  await page.waitForTimeout(120);
+  ok(
+    'Undo arrangement reverts both quadrant positions and semantic color accents',
+    await page.evaluate((before) => {
+      const cur = window.__SC__.getDoc().cards;
+      return before.every(b => {
+        const c = cur.find(x => x.id === b.id);
+        return c && c.x === b.x && c.y === b.y && JSON.stringify(c.attributes || null) === JSON.stringify(b.attr);
+      });
+    }, posBeforeQuadrant)
+  );
+
+  // ---------------- Phase 5: Large-Canvas Smoke Test (60 cards) ----------------
+  await page.evaluate(() => {
+    const bigCards = Array.from({ length: 60 }, (_, i) => ({
+      id: `c_perf_${i}`,
+      kind: 'note',
+      x: (i % 10) * 290,
+      y: Math.floor(i / 10) * 220,
+      width: 250,
+      groupId: null,
+      title: `Concept ${i + 1}`,
+      summary: `Summary for concept ${i + 1} on a dense spatial canvas.`,
+      summaryPinned: false,
+      status: 'ready',
+      parts: [{ id: `p_perf_${i}`, text: `Detailed body prose for concept ${i + 1}.` }],
+      source: null,
+      svg: null,
+      attributes: i % 3 === 0 ? { accent: 'teal', role: 'Validated' } : undefined,
+    }));
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'load',
+          text: JSON.stringify({
+            schemaVersion: 2,
+            canvasId: 'cv_perf',
+            cards: bigCards,
+            groups: [],
+            edges: [],
+            history: [],
+          }),
+        },
+      })
+    );
+  });
+  await page.waitForTimeout(160);
+  const perfCount = await page.evaluate(() => {
+    window.__SC__.setView({ S: 0.45, PX: 40, PY: 60 });
+    window.__SC__.setView({ S: 0.85, PX: -120, PY: -80 });
+    return document.querySelectorAll('.card').length;
+  });
+  ok('large 60-card canvas renders and pans/zooms cleanly without errors', perfCount === 60);
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));
 

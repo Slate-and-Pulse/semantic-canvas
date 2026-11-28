@@ -11,6 +11,7 @@ import {
 import {
   extractBalancedJson,
   parseAbstractResult,
+  parseAccentClassifyResult,
   parseAxisScoresResult,
   parseBridgeResult,
   parseContradictionScanResult,
@@ -18,6 +19,7 @@ import {
   parseDistillGroupResult,
   parseLensResult,
   parseMergeResult,
+  parseQuadrantScoresResult,
   parseSpotlightResult,
   parseThemeClustersResult,
   parseUnfoldResult,
@@ -25,6 +27,7 @@ import {
 } from '../src/shared/parsers';
 import {
   abstractPrompt,
+  accentClassifyPrompt,
   axisScorePrompt,
   bridgePrompt,
   contradictionScanPrompt,
@@ -32,6 +35,7 @@ import {
   distillDocumentPrompt,
   distillGroupPrompt,
   mergePrompt,
+  quadrantScorePrompt,
   spotlightPrompt,
   synthesizeMarkdownPrompt,
   themeClusterPrompt,
@@ -48,7 +52,11 @@ import {
 } from '../src/shared/schema';
 import { sanitizeSvg } from '../src/shared/svg';
 import { parseDocumentIntoSections } from '../src/webview/importParser';
-import { computeBezierEdge, computeSiblingColumnLayout } from '../src/webview/layout';
+import {
+  computeBezierEdge,
+  computeQuadrantLayout,
+  computeSiblingColumnLayout,
+} from '../src/webview/layout';
 
 describe('schema v2 & canonical serialization', () => {
   it('parses empty text into a valid empty v2 canvas', () => {
@@ -367,5 +375,108 @@ describe('Phase 2 layout & optical import helpers', () => {
     const parsed = parseDocumentIntoSections(bigMd, 'article');
     assert.ok(parsed.sections.length <= 16, `expected <= 16 sections, got ${parsed.sections.length}`);
     assert.ok(parsed.sections.every(s => !/\(\d+\)$/.test(s.title)));
+  });
+});
+
+describe('Phase 4: 2D Quadrants, semantic color accents & attribute undo', () => {
+  it('round-trips quadrantScorePrompt and accentClassifyPrompt through demoProvider and parsers', () => {
+    const briefs = [
+      { id: 'c_1', title: 'Quick Win', summary: 'Small effort with large impact.' },
+      { id: 'c_2', title: 'Big Bet', summary: 'Large effort with transformative upside.' },
+      { id: 'c_3', title: 'Risky Refactor', summary: 'Uncertain migration with high failure risk.' },
+    ];
+    const quad = parseQuadrantScoresResult(
+      runDemoPrompt(quadrantScorePrompt(briefs, 'Low Effort', 'High Effort', 'Low Impact', 'High Impact')),
+      briefs.map(b => b.id)
+    );
+    assert.equal(quad.xLow, 'Low Effort');
+    assert.equal(quad.yHigh, 'High Impact');
+    assert.equal(quad.scores.length, 3);
+    assert.ok(quad.scores.every(s => s.x >= 0 && s.x <= 1 && s.y >= 0 && s.y <= 1));
+
+    const acc = parseAccentClassifyResult(
+      runDemoPrompt(accentClassifyPrompt(briefs, 'Risk level')),
+      briefs.map(b => b.id)
+    );
+    assert.equal(acc.criterion, 'Risk level');
+    assert.equal(acc.items.length, 3);
+    assert.ok(acc.items.every(i => Boolean(i.accent) && Boolean(i.tag)));
+
+    // Invalid accent falls back cleanly to neutral
+    const sanitized = parseAccentClassifyResult(
+      JSON.stringify({
+        criterion: 'Custom',
+        items: [{ cardId: 'c_1', accent: 'neon-pink', tag: 'Novel' }],
+      }),
+      ['c_1']
+    );
+    assert.equal(sanitized.items[0].accent, 'neutral');
+  });
+
+  it('lays out cards across 2D quadrant plane with inverted Y (high score near top) and no overlaps', () => {
+    const cHigh = createCard({ id: 'c_hi', x: 0, y: 0, title: 'High', parts: [createPart('High impact')] });
+    const cLow = createCard({ id: 'c_lo', x: 0, y: 0, title: 'Low', parts: [createPart('Low impact')] });
+    const cSame = createCard({ id: 'c_same', x: 0, y: 0, title: 'Same', parts: [createPart('Also high')] });
+
+    const { positions, quadrant } = computeQuadrantLayout(
+      [
+        { cardId: 'c_hi', x: 0.2, y: 0.9 },
+        { cardId: 'c_same', x: 0.2, y: 0.9 },
+        { cardId: 'c_lo', x: 0.85, y: 0.1 },
+      ],
+      { xLow: 'Low Effort', xHigh: 'High Effort', yLow: 'Low Impact', yHigh: 'High Impact' },
+      [cHigh, cSame, cLow]
+    );
+
+    const pHi = positions.get('c_hi')!;
+    const pSame = positions.get('c_same')!;
+    const pLo = positions.get('c_lo')!;
+    assert.ok(pHi.y < pLo.y, 'high Y score should be above low Y score');
+    assert.ok(pHi.x < pLo.x, 'low X score should be left of high X score');
+    assert.ok(
+      pHi.x !== pSame.x || pHi.y !== pSame.y,
+      'colliding cards in same quadrant must be separated cleanly'
+    );
+    assert.ok(quadrant.x0 < quadrant.midX && quadrant.midX < quadrant.x1);
+    assert.ok(quadrant.y0 < quadrant.midY && quadrant.midY < quadrant.y1);
+  });
+
+  it('persists and reverts card.attributes cleanly via applyUndoArrangement and serializeCanvas', () => {
+    const doc = createEmptyCanvas('cv_attr');
+    const c1 = createCard({ id: 'c_1', x: 10, y: 20, title: 'One', parts: [createPart('Body 1')] });
+    const c2 = createCard({
+      id: 'c_2',
+      x: 300,
+      y: 20,
+      title: 'Two',
+      parts: [createPart('Body 2')],
+      attributes: { accent: 'blue', role: 'Claim' },
+    });
+    doc.cards = [c1, c2];
+
+    const prevPos = { c_1: { x: 10, y: 20 }, c_2: { x: 300, y: 20 } };
+    const prevAttr = { c_1: undefined, c_2: { accent: 'blue' as const, role: 'Claim' } };
+
+    doc.cards[0].x = 500;
+    doc.cards[0].attributes = { accent: 'rose', role: 'High Risk', scores: { effort: 0.8 } };
+    doc.cards[1].attributes = { accent: 'teal', role: 'Low Risk' };
+    doc.history.push(
+      createHistoryEntry({
+        op: 'layout',
+        targetIds: ['c_1', 'c_2'],
+        snapshot: { previousPositions: prevPos, previousAttributes: prevAttr },
+      })
+    );
+
+    const serialized = JSON.parse(serializeCanvas(doc));
+    assert.equal(serialized.cards[0].attributes.accent, 'rose');
+    assert.equal(serialized.cards[0].attributes.scores.effort, 0.8);
+
+    const undone = applyUndoArrangement(doc);
+    assert.ok(undone);
+    assert.equal(undone.cards.find(c => c.id === 'c_1')?.x, 10);
+    assert.equal(undone.cards.find(c => c.id === 'c_1')?.attributes, undefined);
+    assert.equal(undone.cards.find(c => c.id === 'c_2')?.attributes?.accent, 'blue');
+    assert.equal(undone.cards.find(c => c.id === 'c_2')?.attributes?.role, 'Claim');
   });
 });

@@ -2,11 +2,12 @@
 .vscode-test/**
 src/**
 test/**
+dist/test/**
 source_materials/**
 node_modules/**
 .mise.toml
 tsconfig.json
 esbuild.config.mjs
 .gitignore
-*.vsix
-*.map
+**/*.vsix
+**/*.map

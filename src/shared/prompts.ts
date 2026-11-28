@@ -274,6 +274,65 @@ export function axisScorePrompt(
   ].join('\n');
 }
 
+export function quadrantScorePrompt(
+  cards: { id: string; title: string; summary: string }[],
+  xLow: string,
+  xHigh: string,
+  yLow: string,
+  yHigh: string
+): string {
+  const items = cards
+    .map(
+      c =>
+        `<card id="${escAttr(c.id)}" title="${escAttr(c.title)}">${c.summary.slice(0, 220)}</card>`
+    )
+    .join('\n');
+
+  return [
+    'You are the spatial organizing engine for a semantic canvas.',
+    DATA_BOUNDARY_RULE,
+    `Score each card along two independent axes from 0.0 to 1.0:`,
+    `- X-axis: "${xLow}" (0.0) to "${xHigh}" (1.0)`,
+    `- Y-axis: "${yLow}" (0.0) to "${yHigh}" (1.0)`,
+    'Spread scores meaningfully across the 2D space so differences between cards are clear.',
+    items,
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    `  "xLow": "${escAttr(xLow)}",`,
+    `  "xHigh": "${escAttr(xHigh)}",`,
+    `  "yLow": "${escAttr(yLow)}",`,
+    `  "yHigh": "${escAttr(yHigh)}",`,
+    '  "scores": [{ "cardId": "c_1", "x": 0.35, "y": 0.8 }]',
+    '}',
+  ].join('\n');
+}
+
+export function accentClassifyPrompt(
+  cards: { id: string; title: string; summary: string }[],
+  criterion: string
+): string {
+  const items = cards
+    .map(
+      c =>
+        `<card id="${escAttr(c.id)}" title="${escAttr(c.title)}">${c.summary.slice(0, 220)}</card>`
+    )
+    .join('\n');
+
+  return [
+    'You are the visual semantics engine for a spatial note canvas.',
+    DATA_BOUNDARY_RULE,
+    `Classify each card by the semantic criterion "${criterion.trim().slice(0, 80)}".`,
+    'Assign each card a short 1 to 2 word tag (e.g. "High Risk", "Evidence", "Open Question") and one semantic accent color from: blue, teal, amber, rose, purple, neutral.',
+    'Color guidance: teal = positive/low-risk/validated/evidence; blue = core claim/primary/active; amber = caution/medium-risk/assumption/question; rose = high-risk/conflict/blocker/critique; purple = strategy/synthesis/vision; neutral = background/context.',
+    items,
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    `  "criterion": "${escAttr(criterion.trim().slice(0, 80))}",`,
+    '  "items": [{ "cardId": "c_1", "accent": "teal", "tag": "Low Risk" }]',
+    '}',
+  ].join('\n');
+}
+
 export function thumbSvgPrompt(title: string, text: string): string {
   return [
     'Draw a small thumbnail illustration representing this idea as SVG.',

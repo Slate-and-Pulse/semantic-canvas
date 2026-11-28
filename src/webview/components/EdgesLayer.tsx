@@ -1,8 +1,9 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { Card, Edge, Group } from '../../shared/schema';
 import {
   AxisVisual,
+  QuadrantVisual,
   clamp,
   computeBezierEdge,
   computeGroupBBox,
@@ -23,6 +24,7 @@ export interface EdgesLayerProps {
   edges: Edge[];
   suggestions: SuggestionConnector[];
   axis: AxisVisual | null;
+  quadrant: QuadrantVisual | null;
   scale: number;
   hoveredCardId: string | null;
   selectedIds: Set<string>;
@@ -38,6 +40,7 @@ export function EdgesLayer({
   edges,
   suggestions,
   axis,
+  quadrant,
   scale,
   hoveredCardId,
   selectedIds,
@@ -48,19 +51,22 @@ export function EdgesLayer({
 }: EdgesLayerProps) {
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const collapsed = isGroupCollapsed(scale);
-  const byId = new Map(cards.map(c => [c.id, c]));
+  const byId = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards]);
   const fontSize = clamp(16 / scale, 16, 90);
 
   // Group unfolded/stress-tested visible sibling cards by parentCardId to render subtle sibling trays
-  const siblingsByParent = new Map<string, Card[]>();
-  for (const c of cards) {
-    if (hiddenCardIds.has(c.id)) continue;
-    const parentId = c.unfoldMeta?.parentCardId;
-    if (!parentId || !byId.has(parentId)) continue;
-    const list = siblingsByParent.get(parentId) || [];
-    list.push(c);
-    siblingsByParent.set(parentId, list);
-  }
+  const siblingsByParent = useMemo(() => {
+    const map = new Map<string, Card[]>();
+    for (const c of cards) {
+      if (hiddenCardIds.has(c.id)) continue;
+      const parentId = c.unfoldMeta?.parentCardId;
+      if (!parentId || !byId.has(parentId)) continue;
+      const list = map.get(parentId) || [];
+      list.push(c);
+      map.set(parentId, list);
+    }
+    return map;
+  }, [byId, cards, hiddenCardIds]);
 
   return (
     <svg id="lk" width="1" height="1">
@@ -131,6 +137,72 @@ export function EdgesLayer({
             font-size={fontSize.toFixed(1)}
           >
             {axis.high}
+          </text>
+        </g>
+      )}
+
+      {quadrant && (
+        <g data-quadrant-visual="1">
+          <rect
+            class="quad-frame"
+            x={quadrant.x0}
+            y={quadrant.y0}
+            width={Math.max(100, quadrant.x1 - quadrant.x0)}
+            height={Math.max(100, quadrant.y1 - quadrant.y0)}
+            rx={22}
+          />
+          <line
+            class="quad-axis"
+            x1={quadrant.x0}
+            y1={quadrant.midY}
+            x2={quadrant.x1}
+            y2={quadrant.midY}
+          />
+          <line
+            class="quad-axis"
+            x1={quadrant.midX}
+            y1={quadrant.y0}
+            x2={quadrant.midX}
+            y2={quadrant.y1}
+          />
+          <text
+            class="gt quad-label"
+            data-quad-label="xLow"
+            x={quadrant.x0 + 14}
+            y={quadrant.midY - fontSize * 0.45}
+            font-size={fontSize.toFixed(1)}
+          >
+            {quadrant.xLow}
+          </text>
+          <text
+            class="gt quad-label"
+            data-quad-label="xHigh"
+            text-anchor="end"
+            x={quadrant.x1 - 14}
+            y={quadrant.midY - fontSize * 0.45}
+            font-size={fontSize.toFixed(1)}
+          >
+            {quadrant.xHigh}
+          </text>
+          <text
+            class="gt quad-label"
+            data-quad-label="yHigh"
+            text-anchor="middle"
+            x={quadrant.midX}
+            y={quadrant.y0 - fontSize * 0.4}
+            font-size={fontSize.toFixed(1)}
+          >
+            {quadrant.yHigh}
+          </text>
+          <text
+            class="gt quad-label"
+            data-quad-label="yLow"
+            text-anchor="middle"
+            x={quadrant.midX}
+            y={quadrant.y1 + fontSize * 1.05}
+            font-size={fontSize.toFixed(1)}
+          >
+            {quadrant.yLow}
           </text>
         </g>
       )}

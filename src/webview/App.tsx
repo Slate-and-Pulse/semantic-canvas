@@ -10,9 +10,12 @@ import {
   hasLayoutHistory,
 } from '../shared/history';
 import {
+  ParsedAccentClassify,
+  ParsedQuadrantScores,
   ParsedUnfoldItem,
   localFallbackAbstract,
   parseAbstractResult,
+  parseAccentClassifyResult,
   parseAxisScoresResult,
   parseBridgeResult,
   parseContradictionScanResult,
@@ -20,6 +23,7 @@ import {
   parseDistillGroupResult,
   parseLensResult,
   parseMergeResult,
+  parseQuadrantScoresResult,
   parseSpotlightResult,
   parseThemeClustersResult,
   parseUnfoldResult,
@@ -28,6 +32,7 @@ import {
 } from '../shared/parsers';
 import {
   abstractPrompt,
+  accentClassifyPrompt,
   axisScorePrompt,
   bridgePrompt,
   contradictionScanPrompt,
@@ -36,6 +41,7 @@ import {
   distillGroupPrompt,
   groupOverviewPrompt,
   mergePrompt,
+  quadrantScorePrompt,
   spotlightPrompt,
   synthesizeMarkdownPrompt,
   themeClusterPrompt,
@@ -46,6 +52,7 @@ import { HostConfigState, HostToWebviewMessage } from '../shared/protocol';
 import {
   CanvasDocument,
   Card,
+  CardAttributes,
   CardLensView,
   CardSource,
   DEFAULT_LENS_PRESETS,
@@ -78,6 +85,7 @@ import { ExportSheet, SynthesisDestination, SynthesisFormat } from './components
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
+import { QuadrantSheet } from './components/QuadrantSheet';
 import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
 import { SpotlightBar } from './components/SpotlightBar';
@@ -87,11 +95,13 @@ import {
   AxisVisual,
   COLLAPSE_ZOOM_THRESHOLD,
   DEFAULT_CARD_WIDTH,
+  QuadrantVisual,
   clamp,
   computeAxisLayout,
   computeBezierEdge,
   computeFitViewport,
   computeGroupBBox,
+  computeQuadrantLayout,
   computeSiblingColumnLayout,
   computeThemeLayout,
   computeTidyLayout,
@@ -143,7 +153,13 @@ interface MarqueeBox {
 interface ArrangeBaseline {
   positions: Record<string, { x: number; y: number }>;
   groups: Group[];
+  attributes: Record<string, CardAttributes | undefined>;
   axis: AxisVisual | null;
+  quadrant: QuadrantVisual | null;
+}
+
+function buildCardsSignature(cards: { id: string; title: string; summary: string }[]): string {
+  return cards.map(c => `${c.id}:${c.title}:${c.summary.slice(0, 80)}`).join('|');
 }
 
 function formatLlmError(err: unknown): string {
@@ -306,6 +322,14 @@ export function App() {
   const [axis, setAxis] = useState<AxisVisual | null>(null);
   const axisRef = useRef<AxisVisual | null>(axis);
   axisRef.current = axis;
+  const [quadrant, setQuadrant] = useState<QuadrantVisual | null>(null);
+  const quadrantRef = useRef<QuadrantVisual | null>(quadrant);
+  quadrantRef.current = quadrant;
+  const [quadrantSheetOpen, setQuadrantSheetOpen] = useState(false);
+  const [activeAccentCriterion, setActiveAccentCriterion] = useState<string | null>(null);
+  const sessionAttrCacheRef = useRef<Map<string, ParsedQuadrantScores | ParsedAccentClassify>>(
+    new Map()
+  );
   const [pullSel, setPullSel] = useState<PullSelection | null>(null);
 
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
@@ -411,6 +435,8 @@ export function App() {
     setRecentSpawnIds([]);
     setSuggestions([]);
     setAxis(null);
+    setQuadrant(null);
+    setActiveAccentCriterion(null);
     updateDoc(prev => ({
       ...createEmptyCanvas(prev.canvasId),
     }));
@@ -859,7 +885,14 @@ export function App() {
     arrangeBaselineRef.current = {
       positions: Object.fromEntries(docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])),
       groups: structuredClone(docRef.current.groups),
+      attributes: Object.fromEntries(
+        docRef.current.cards.map(c => [
+          c.id,
+          c.attributes ? structuredClone(c.attributes) : undefined,
+        ])
+      ),
       axis: axisRef.current,
+      quadrant: quadrantRef.current,
     };
     setArrangeDirty(false);
     setSelectedIds(new Set());
@@ -888,6 +921,11 @@ export function App() {
               c.y = pos.y;
             }
             c.groupId = cardToGroup.get(c.id) ?? null;
+            if (c.id in base.attributes) {
+              const prevAttr = base.attributes[c.id];
+              if (prevAttr) c.attributes = structuredClone(prevAttr);
+              else delete c.attributes;
+            }
           }
           next.groups = structuredClone(base.groups);
           return next;
@@ -895,6 +933,8 @@ export function App() {
         { persist: false }
       );
       setAxis(base.axis);
+      setQuadrant(base.quadrant);
+      setActiveAccentCriterion(null);
     }
     setArrangeDirty(false);
     setMode('edit');
@@ -911,6 +951,7 @@ export function App() {
         snapshot: {
           previousPositions: base.positions,
           replacedGroups: base.groups,
+          previousAttributes: base.attributes,
         },
       });
       updateDoc(prev => {
@@ -1344,6 +1385,8 @@ export function App() {
         setPendingPreviews({});
         setSuggestions([]);
         setAxis(null);
+        setQuadrant(null);
+        setActiveAccentCriterion(null);
         setSelectedIds(new Set());
         loadingDocRef.current = false;
 
@@ -1498,6 +1541,10 @@ export function App() {
           setCustomAxisOpen(false);
           return;
         }
+        if (quadrantSheetOpen) {
+          setQuadrantSheetOpen(false);
+          return;
+        }
         if (spotlightOpen) {
           setSpotlightOpen(false);
           setSpotlightQuery('');
@@ -1583,6 +1630,7 @@ export function App() {
     pendingImport,
     pendingMerge,
     pendingPreviews,
+    quadrantSheetOpen,
     readerCardId,
     selLensOpen,
     spotlightOpen,
@@ -2140,6 +2188,8 @@ export function App() {
         }
         triggerGlide(reverted.cards.map(c => c.id));
         setAxis(null);
+        setQuadrant(null);
+        setActiveAccentCriterion(null);
         setSuggestions([]);
         updateDoc(() => reverted);
         window.setTimeout(() => fitAll(reverted.cards), 30);
@@ -2229,6 +2279,7 @@ export function App() {
           }));
 
           setAxis(null);
+          setQuadrant(null);
           setSuggestions([]);
           triggerGlide(list.map(c => c.id));
           updateDoc(
@@ -2289,6 +2340,7 @@ export function App() {
         const previousGroups = structuredClone(docRef.current.groups);
 
         setAxis(nextAxis);
+        setQuadrant(null);
         setSuggestions([]);
         triggerGlide(list.map(c => c.id));
         updateDoc(
@@ -2323,6 +2375,233 @@ export function App() {
       }
     },
     [collapsedBranchHiddenIds, fitAll, toast, triggerGlide, updateDoc]
+  );
+
+  const handleArrangeQuadrant = useCallback(
+    async (
+      xLow: string,
+      xHigh: string,
+      yLow: string,
+      yHigh: string,
+      isPreviewOnly = false
+    ) => {
+      setOrgMenuOpen(false);
+      const visibleCards = docRef.current.cards.filter(c => !collapsedBranchHiddenIds.has(c.id));
+      const list = visibleCards.slice(0, 40);
+      if (list.length < 2) {
+        toast('Add at least two cards first.');
+        return;
+      }
+
+      const cardBriefs = list.map(c => ({ id: c.id, title: c.title, summary: c.summary }));
+      const validIds = list.map(c => c.id);
+      const cacheKey = `quad:${xLow.toLowerCase()}|${xHigh.toLowerCase()}|${yLow.toLowerCase()}|${yHigh.toLowerCase()}:${buildCardsSignature(cardBriefs)}`;
+
+      try {
+        let parsed = sessionAttrCacheRef.current.get(cacheKey) as ParsedQuadrantScores | undefined;
+        if (!parsed) {
+          toast('Mapping cards across 2D quadrant…');
+          const prompt = quadrantScorePrompt(cardBriefs, xLow, xHigh, yLow, yHigh);
+          const { promise } = requestLlm(prompt, 'fast');
+          const raw = await promise;
+          parsed = parseQuadrantScoresResult(raw, validIds);
+          sessionAttrCacheRef.current.set(cacheKey, parsed);
+        }
+
+        const { positions, quadrant: nextQuadrant } = computeQuadrantLayout(
+          parsed.scores,
+          {
+            xLow: parsed.xLow,
+            xHigh: parsed.xHigh,
+            yLow: parsed.yLow,
+            yHigh: parsed.yHigh,
+          },
+          list,
+          measuredHeightsRef.current
+        );
+        const scoreById = new Map(parsed.scores.map(s => [s.cardId, s]));
+        const previousPositions = Object.fromEntries(
+          docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])
+        );
+        const previousGroups = structuredClone(docRef.current.groups);
+        const previousAttributes = Object.fromEntries(
+          docRef.current.cards.map(c => [
+            c.id,
+            c.attributes ? structuredClone(c.attributes) : undefined,
+          ])
+        );
+
+        setAxis(null);
+        setQuadrant(nextQuadrant);
+        setSuggestions([]);
+        triggerGlide(list.map(c => c.id));
+        const xKey = `${parsed.xLow}→${parsed.xHigh}`;
+        const yKey = `${parsed.yLow}→${parsed.yHigh}`;
+
+        updateDoc(
+          prev => {
+            const next = cloneDoc(prev);
+            for (const c of next.cards) {
+              const p = positions.get(c.id);
+              if (p) {
+                c.x = p.x;
+                c.y = p.y;
+              }
+              c.groupId = null;
+              const s = scoreById.get(c.id);
+              if (s) {
+                c.attributes = {
+                  ...(c.attributes || {}),
+                  scores: {
+                    ...(c.attributes?.scores || {}),
+                    [xKey]: s.x,
+                    [yKey]: s.y,
+                  },
+                };
+              }
+            }
+            next.groups = [];
+            if (!isPreviewOnly) {
+              next.history.push(
+                createHistoryEntry({
+                  op: 'layout',
+                  targetIds: validIds,
+                  snapshot: {
+                    previousPositions,
+                    replacedGroups: previousGroups,
+                    previousAttributes,
+                  },
+                })
+              );
+            }
+            return next;
+          },
+          { persist: !isPreviewOnly }
+        );
+        if (isPreviewOnly) setArrangeDirty(true);
+        else toast('2D Quadrant applied. Undo arrangement reverts it.');
+        window.setTimeout(() => fitAll(docRef.current.cards), 40);
+      } catch (err) {
+        toast(formatLlmError(err));
+      }
+    },
+    [collapsedBranchHiddenIds, fitAll, toast, triggerGlide, updateDoc]
+  );
+
+  const handleArrangeAccents = useCallback(
+    async (criterion: string, isPreviewOnly = false) => {
+      const cleanCrit = criterion.trim();
+      if (!cleanCrit) return;
+      const visibleCards = docRef.current.cards.filter(c => !collapsedBranchHiddenIds.has(c.id));
+      const list = visibleCards.slice(0, 40);
+      if (list.length === 0) {
+        toast('Add cards first to color-code them.');
+        return;
+      }
+
+      const cardBriefs = list.map(c => ({ id: c.id, title: c.title, summary: c.summary }));
+      const validIds = list.map(c => c.id);
+      const cacheKey = `accent:${cleanCrit.toLowerCase()}:${buildCardsSignature(cardBriefs)}`;
+
+      try {
+        let parsed = sessionAttrCacheRef.current.get(cacheKey) as ParsedAccentClassify | undefined;
+        if (!parsed) {
+          toast(`Coloring cards by ${cleanCrit}…`);
+          const prompt = accentClassifyPrompt(cardBriefs, cleanCrit);
+          const { promise } = requestLlm(prompt, 'fast');
+          const raw = await promise;
+          parsed = parseAccentClassifyResult(raw, validIds);
+          sessionAttrCacheRef.current.set(cacheKey, parsed);
+        }
+
+        const itemById = new Map(parsed.items.map(i => [i.cardId, i]));
+        const previousPositions = Object.fromEntries(
+          docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])
+        );
+        const previousAttributes = Object.fromEntries(
+          docRef.current.cards.map(c => [
+            c.id,
+            c.attributes ? structuredClone(c.attributes) : undefined,
+          ])
+        );
+
+        setActiveAccentCriterion(cleanCrit);
+        updateDoc(
+          prev => {
+            const next = cloneDoc(prev);
+            for (const c of next.cards) {
+              const hit = itemById.get(c.id);
+              if (hit) {
+                c.attributes = {
+                  ...(c.attributes || {}),
+                  accent: hit.accent,
+                  ...(hit.tag ? { role: hit.tag } : {}),
+                };
+              }
+            }
+            if (!isPreviewOnly) {
+              next.history.push(
+                createHistoryEntry({
+                  op: 'layout',
+                  targetIds: validIds,
+                  snapshot: { previousPositions, previousAttributes },
+                })
+              );
+            }
+            return next;
+          },
+          { persist: !isPreviewOnly }
+        );
+        if (isPreviewOnly) setArrangeDirty(true);
+        else toast(`Applied ${cleanCrit} color accents.`);
+      } catch (err) {
+        toast(formatLlmError(err));
+      }
+    },
+    [collapsedBranchHiddenIds, toast, updateDoc]
+  );
+
+  const handleClearAccents = useCallback(
+    (isPreviewOnly = false) => {
+      const previousPositions = Object.fromEntries(
+        docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])
+      );
+      const previousAttributes = Object.fromEntries(
+        docRef.current.cards.map(c => [
+          c.id,
+          c.attributes ? structuredClone(c.attributes) : undefined,
+        ])
+      );
+      setActiveAccentCriterion(null);
+      updateDoc(
+        prev => {
+          const next = cloneDoc(prev);
+          for (const c of next.cards) {
+            if (c.attributes) {
+              delete c.attributes.accent;
+              delete c.attributes.role;
+              if (!c.attributes.scores || Object.keys(c.attributes.scores).length === 0) {
+                delete c.attributes;
+              }
+            }
+          }
+          if (!isPreviewOnly) {
+            next.history.push(
+              createHistoryEntry({
+                op: 'layout',
+                targetIds: next.cards.map(c => c.id),
+                snapshot: { previousPositions, previousAttributes },
+              })
+            );
+          }
+          return next;
+        },
+        { persist: !isPreviewOnly }
+      );
+      if (isPreviewOnly) setArrangeDirty(true);
+      else toast('Cleared semantic color accents.');
+    },
+    [toast, updateDoc]
   );
 
   /* ---------------- Pointer Interactions (Pan, Zoom, Drag, Marquee, Pinch) ---------------- */
@@ -2716,6 +2995,10 @@ export function App() {
         op: 'themes' | 'concrete' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
         customLabels?: { low: string; high: string }
       ) => handleOrganize(op, modeRef.current === 'arrange', customLabels),
+      arrangeQuadrant: (xLow: string, xHigh: string, yLow: string, yHigh: string) =>
+        handleArrangeQuadrant(xLow, xHigh, yLow, yHigh, modeRef.current === 'arrange'),
+      arrangeAccents: (criterion: string) =>
+        handleArrangeAccents(criterion, modeRef.current === 'arrange'),
       distillGroup: (groupId: string) => handleDistillGroup(groupId),
       bridgeCards: (a: string, b: string) => handleBridgeCards(a, b),
       contradictionScan: () => handleContradictionScan(),
@@ -2727,6 +3010,8 @@ export function App() {
   }, [
     cancelArrangeMode,
     enterArrangeMode,
+    handleArrangeAccents,
+    handleArrangeQuadrant,
     handleBridgeCards,
     handleContradictionScan,
     handleDistillGroup,
@@ -2772,6 +3057,34 @@ export function App() {
     return hits;
   }, [doc.cards, semanticMatches, spotlightMode, spotlightOpen, spotlightQuery]);
 
+  const groupLabelById = useMemo(
+    () => new Map(doc.groups.map(g => [g.id, g.label])),
+    [doc.groups]
+  );
+
+  const linkedCardIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const e of doc.edges) {
+      if (e.kind === 'import_hierarchy') continue;
+      s.add(e.from);
+      s.add(e.to);
+    }
+    return s;
+  }, [doc.edges]);
+
+  const backLabelById = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const c of doc.cards) {
+      map.set(c.id, getBackLabelForCard(doc, c.id));
+    }
+    return map;
+  }, [doc]);
+
+  const hasAnyAccents = useMemo(
+    () => doc.cards.some(c => Boolean(c.attributes?.accent || c.attributes?.role)),
+    [doc.cards]
+  );
+
   const mergeSource = pendingMerge
     ? doc.cards.find(c => c.id === pendingMerge.sourceId) || null
     : null;
@@ -2807,6 +3120,7 @@ export function App() {
             edges={doc.edges}
             suggestions={suggestions}
             axis={axis}
+            quadrant={quadrant}
             scale={view.S}
             hoveredCardId={hoveredCardId}
             selectedIds={selectedIds}
@@ -2912,16 +3226,10 @@ export function App() {
               lensPresets={hostConfig.lensPresets}
               pendingPreview={pendingPreviews[card.id] || null}
               branchChildCount={branchChildCounts.get(card.id) || 0}
-              groupLabel={
-                card.groupId
-                  ? doc.groups.find(g => g.id === card.groupId)?.label || null
-                  : null
-              }
-              hasSemanticLinks={doc.edges.some(
-                e => e.kind !== 'import_hierarchy' && (e.from === card.id || e.to === card.id)
-              )}
+              groupLabel={card.groupId ? groupLabelById.get(card.groupId) || null : null}
+              hasSemanticLinks={linkedCardIds.has(card.id)}
               highlightedSentence={highlightedSents[card.id] ?? null}
-              backLabel={getBackLabelForCard(doc, card.id)}
+              backLabel={backLabelById.get(card.id) ?? null}
               onMeasureHeight={handleMeasureHeight}
               onHoverChange={setHoveredCardId}
               onCardPointerDown={handleCardPointerDown}
@@ -3285,8 +3593,13 @@ export function App() {
       {mode === 'arrange' && (
         <ArrangeBar
           hasChanges={arrangeDirty}
+          hasAccents={hasAnyAccents}
+          activeAccentCriterion={activeAccentCriterion}
           onRunLayout={layoutOp => void handleOrganize(layoutOp, true)}
           onOpenCustomAxis={() => setCustomAxisOpen(true)}
+          onOpenQuadrant={() => setQuadrantSheetOpen(true)}
+          onApplyAccent={criterion => void handleArrangeAccents(criterion, true)}
+          onClearAccents={() => handleClearAccents(true)}
           onApply={applyArrangeMode}
           onCancel={cancelArrangeMode}
         />
@@ -3312,6 +3625,16 @@ export function App() {
             }}
           >
             <Icon name="axis" /> Custom axis…
+          </button>
+          <button
+            type="button"
+            data-o="quadrant"
+            onClick={() => {
+              setOrgMenuOpen(false);
+              setQuadrantSheetOpen(true);
+            }}
+          >
+            <Icon name="quadrant" /> 2D Quadrant…
           </button>
           <button type="button" data-o="suggest" onClick={() => void handleOrganize('suggest')}>
             <Icon name="merge" /> Suggest merges
@@ -3443,6 +3766,16 @@ export function App() {
             void handleOrganize('custom_axis', mode === 'arrange', { low, high });
           }}
           onCancel={() => setCustomAxisOpen(false)}
+        />
+      )}
+
+      {quadrantSheetOpen && (
+        <QuadrantSheet
+          onConfirm={(xLow, xHigh, yLow, yHigh) => {
+            setQuadrantSheetOpen(false);
+            void handleArrangeQuadrant(xLow, xHigh, yLow, yHigh, mode === 'arrange');
+          }}
+          onCancel={() => setQuadrantSheetOpen(false)}
         />
       )}
 

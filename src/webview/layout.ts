@@ -350,6 +350,103 @@ export function computeAxisLayout(
   };
 }
 
+export interface QuadrantVisual {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  midX: number;
+  midY: number;
+  xLow: string;
+  xHigh: string;
+  yLow: string;
+  yHigh: string;
+}
+
+export function computeQuadrantLayout(
+  scores: { cardId: string; x: number; y: number }[],
+  labels: { xLow: string; xHigh: string; yLow: string; yHigh: string },
+  cards: Card[],
+  measuredHeights?: Map<string, number>
+): { positions: Map<string, { x: number; y: number }>; quadrant: QuadrantVisual } {
+  const scoreMap = new Map(scores.map(s => [s.cardId, s]));
+  const ordered = cards.map(card => {
+    const s = scoreMap.get(card.id);
+    return {
+      card,
+      sx: s ? clamp(s.x, 0, 1) : 0.5,
+      sy: s ? clamp(s.y, 0, 1) : 0.5,
+    };
+  });
+
+  const planeW = clamp(Math.max(1040, ordered.length * 165), 1040, 2400);
+  const planeH = clamp(Math.max(760, ordered.length * 130), 760, 1800);
+  const midX = Math.round(planeW / 2 + DEFAULT_CARD_WIDTH / 2);
+  const midY = Math.round(planeH / 2 + 80);
+
+  const placed: Rect[] = [];
+  const positions = new Map<string, { x: number; y: number }>();
+
+  const hitsPlaced = (x: number, y: number, w: number, h: number) =>
+    placed.some(
+      p => x < p.x + p.w + 22 && x + w + 22 > p.x && y < p.y + p.h + 22 && y + h + 22 > p.y
+    );
+
+  let minX = 0;
+  let minY = 0;
+  let maxX = planeW + DEFAULT_CARD_WIDTH;
+  let maxY = planeH + 180;
+
+  for (const item of ordered) {
+    const r = getCardRect(item.card, measuredHeights);
+    const idealX = Math.round(item.sx * planeW);
+    const idealY = Math.round((1 - item.sy) * planeH);
+    let chosenX = idealX;
+    let chosenY = idealY;
+
+    if (hitsPlaced(idealX, idealY, r.w, r.h)) {
+      let found = false;
+      for (let ring = 1; ring <= 20 && !found; ring += 1) {
+        const radius = ring * 64;
+        for (let k = 0; k < 12; k += 1) {
+          const angle = (k / 12) * Math.PI * 2;
+          const tx = Math.round(idealX + Math.cos(angle) * radius);
+          const ty = Math.round(idealY + Math.sin(angle) * radius);
+          if (!hitsPlaced(tx, ty, r.w, r.h)) {
+            chosenX = tx;
+            chosenY = ty;
+            found = true;
+            break;
+          }
+        }
+      }
+    }
+
+    placed.push({ x: chosenX, y: chosenY, w: r.w, h: r.h });
+    positions.set(item.card.id, { x: chosenX, y: chosenY });
+    minX = Math.min(minX, chosenX);
+    minY = Math.min(minY, chosenY);
+    maxX = Math.max(maxX, chosenX + r.w);
+    maxY = Math.max(maxY, chosenY + r.h);
+  }
+
+  return {
+    positions,
+    quadrant: {
+      x0: Math.round(minX - 64),
+      x1: Math.round(maxX + 64),
+      y0: Math.round(minY - 64),
+      y1: Math.round(maxY + 64),
+      midX,
+      midY,
+      xLow: labels.xLow,
+      xHigh: labels.xHigh,
+      yLow: labels.yLow,
+      yHigh: labels.yHigh,
+    },
+  };
+}
+
 export function computeTidyLayout(
   cards: Card[],
   measuredHeights?: Map<string, number>

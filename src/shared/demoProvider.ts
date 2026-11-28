@@ -186,6 +186,62 @@ export function runDemoPrompt(prompt: string): string {
     return JSON.stringify({ clusters, merge });
   }
 
+  if (prompt.includes('Score each card along two independent axes')) {
+    const xMatch = prompt.match(/X-axis: "([^"]+)" \(0\.0\) to "([^"]+)" \(1\.0\)/);
+    const yMatch = prompt.match(/Y-axis: "([^"]+)" \(0\.0\) to "([^"]+)" \(1\.0\)/);
+    const xLow = xMatch ? xMatch[1] : 'Low X';
+    const xHigh = xMatch ? xMatch[2] : 'High X';
+    const yLow = yMatch ? yMatch[1] : 'Low Y';
+    const yHigh = yMatch ? yMatch[2] : 'High Y';
+    const coords: [number, number][] = [
+      [0.2, 0.82],
+      [0.78, 0.78],
+      [0.25, 0.24],
+      [0.76, 0.22],
+      [0.5, 0.55],
+    ];
+    const scores = cards.map((c, idx) => {
+      const [bx, by] = coords[idx % coords.length];
+      const jitter = Math.floor(idx / coords.length) * 0.07;
+      return {
+        cardId: c.id,
+        x: Number(Math.min(0.95, Math.max(0.05, bx + jitter)).toFixed(2)),
+        y: Number(Math.min(0.95, Math.max(0.05, by - jitter)).toFixed(2)),
+      };
+    });
+    return JSON.stringify({ xLow, xHigh, yLow, yHigh, scores });
+  }
+
+  if (prompt.includes('Classify each card by the semantic criterion')) {
+    const critMatch = prompt.match(/semantic criterion "([^"]+)"/);
+    const criterion = critMatch ? critMatch[1] : 'Semantic Role';
+    const lower = criterion.toLowerCase();
+    const palette: { accent: string; tag: string }[] = lower.includes('risk')
+      ? [
+          { accent: 'teal', tag: 'Low Risk' },
+          { accent: 'amber', tag: 'Medium Risk' },
+          { accent: 'rose', tag: 'High Risk' },
+        ]
+      : lower.includes('confidence') || lower.includes('maturity')
+        ? [
+            { accent: 'teal', tag: 'Validated' },
+            { accent: 'blue', tag: 'Emerging' },
+            { accent: 'amber', tag: 'Speculative' },
+          ]
+        : [
+            { accent: 'blue', tag: 'Claim' },
+            { accent: 'teal', tag: 'Evidence' },
+            { accent: 'amber', tag: 'Question' },
+            { accent: 'purple', tag: 'Strategy' },
+            { accent: 'rose', tag: 'Critique' },
+          ];
+    const items = cards.map((c, idx) => {
+      const pick = palette[idx % palette.length];
+      return { cardId: c.id, accent: pick.accent, tag: pick.tag };
+    });
+    return JSON.stringify({ criterion, items });
+  }
+
   if (prompt.includes('Score each card from 0.0 to 1.0 along the spectrum')) {
     const specMatch = prompt.match(/spectrum "([^"]+)" \(0\.0\) to "([^"]+)" \(1\.0\)/);
     const low = specMatch ? specMatch[1] : 'Low';
