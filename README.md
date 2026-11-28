@@ -106,6 +106,8 @@ No Copilot subscription? Run **Semantic Canvas: Select Language Model** and pick
 
 ## Development & Testing
 
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the full local build, `F5` debug, and `.vsix` reinstall workflow.
+
 ```bash
 npm install
 npm run build        # Bundle extension host + Preact webview via esbuild
