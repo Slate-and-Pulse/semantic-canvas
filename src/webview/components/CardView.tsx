@@ -12,6 +12,11 @@ export interface PendingPreview {
   items: ParsedUnfoldItem[];
 }
 
+export interface PendingContinuation {
+  continuation: string;
+  rationale: string;
+}
+
 export interface CardViewProps {
   card: Card;
   level: 0 | 1 | 2;
@@ -34,6 +39,7 @@ export interface CardViewProps {
   activeLensIndex: number; // 0 = Original, 1..N = card.lenses[i - 1]
   lensPresets: LensPreset[];
   pendingPreview: PendingPreview | null;
+  pendingContinuation: PendingContinuation | null;
   branchChildCount: number;
   groupLabel: string | null;
   hasSemanticLinks: boolean;
@@ -60,6 +66,10 @@ export interface CardViewProps {
   onSelectUnfoldMode: (cardId: string, mode: UnfoldMode, count?: number) => void;
   onPlacePreviewItems: (cardId: string, mode: UnfoldMode, items: ParsedUnfoldItem[]) => void;
   onDismissPreview: (cardId: string) => void;
+  onContinueDraft: (cardId: string) => void;
+  onAcceptContinuation: (cardId: string, mode: 'append' | 'replace') => void;
+  onDismissContinuation: (cardId: string) => void;
+  onOpenThread: (cardId: string) => void;
   onApplyLens: (cardId: string, presetId: string | null, label: string, prompt: string) => void;
   onSetActiveLensIndex: (cardId: string, idx: number) => void;
   onDetachLens: (cardId: string, lensIdx: number) => void;
@@ -114,6 +124,7 @@ export function CardView(props: CardViewProps) {
     props.isEditingTitle,
     props.isHidden,
     props.onMeasureHeight,
+    props.pendingContinuation,
     props.pendingPreview,
     props.spotlightReason,
   ]);
@@ -434,6 +445,25 @@ export function CardView(props: CardViewProps) {
               </button>
               <button
                 type="button"
+                data-a="continue"
+                class={props.pendingContinuation ? 'active' : undefined}
+                title="Continue or complete writing from here"
+                onClick={() => props.onContinueDraft(card.id)}
+              >
+                <Icon name="continue" size={14} />
+                Continue
+              </button>
+              <button
+                type="button"
+                data-a="thread"
+                title="Start a debate or follow-up thread from this card"
+                onClick={() => props.onOpenThread(card.id)}
+              >
+                <Icon name="chat" size={14} />
+                Ask
+              </button>
+              <button
+                type="button"
                 data-a="image"
                 onClick={() => props.onGenerateImage(card.id)}
               >
@@ -617,6 +647,56 @@ export function CardView(props: CardViewProps) {
               }
               onDismiss={() => props.onDismissPreview(card.id)}
             />
+          )}
+
+          {props.pendingContinuation && (
+            <div
+              class="preview-drawer continue-drawer"
+              data-continue-drawer="1"
+              onPointerDown={e => e.stopPropagation()}
+            >
+              <div class="preview-hd">
+                <span class="preview-hd-title">Continue from here</span>
+                <div class="preview-hd-actions">
+                  <button
+                    type="button"
+                    aria-label="Dismiss continuation"
+                    onClick={() => props.onDismissContinuation(card.id)}
+                  >
+                    <Icon name="x" size={13} />
+                  </button>
+                </div>
+              </div>
+              {props.pendingContinuation.rationale && (
+                <div class="continue-rationale">{props.pendingContinuation.rationale}</div>
+              )}
+              <div class="continue-text selectable">{props.pendingContinuation.continuation}</div>
+              <div class="preview-actions">
+                <button
+                  type="button"
+                  class="btn-ghost"
+                  onClick={() => props.onDismissContinuation(card.id)}
+                >
+                  Dismiss
+                </button>
+                <button
+                  type="button"
+                  class="btn-ghost"
+                  data-continue-replace="1"
+                  onClick={() => props.onAcceptContinuation(card.id, 'replace')}
+                >
+                  Replace
+                </button>
+                <button
+                  type="button"
+                  class="btn-primary"
+                  data-continue-append="1"
+                  onClick={() => props.onAcceptContinuation(card.id, 'append')}
+                >
+                  Append
+                </button>
+              </div>
+            </div>
           )}
 
           {props.spotlightReason && (

@@ -14,6 +14,7 @@ import {
   parseAccentClassifyResult,
   parseAxisScoresResult,
   parseBridgeResult,
+  parseContinueDraftResult,
   parseContradictionScanResult,
   parseDistillDocumentResult,
   parseDistillGroupResult,
@@ -22,6 +23,7 @@ import {
   parseQuadrantScoresResult,
   parseSpotlightResult,
   parseThemeClustersResult,
+  parseThreadReplyResult,
   parseUnfoldResult,
   unwrapMarkdown,
 } from '../src/shared/parsers';
@@ -30,6 +32,8 @@ import {
   accentClassifyPrompt,
   axisScorePrompt,
   bridgePrompt,
+  cardThreadPrompt,
+  continueDraftPrompt,
   contradictionScanPrompt,
   customLensPrompt,
   distillDocumentPrompt,
@@ -57,6 +61,8 @@ import {
   computeBezierEdge,
   computeQuadrantLayout,
   computeSiblingColumnLayout,
+  findFreeSpot,
+  overlapsAny,
 } from '../src/webview/layout';
 
 describe('schema v2 & canonical serialization', () => {
@@ -540,5 +546,66 @@ describe('AI quality: Canvas Goal, context digest & grounded prompts', () => {
     assert.ok(quadPrompt.includes('<canvas_context>'));
     const quad = parseQuadrantScoresResult(runDemoPrompt(quadPrompt), ['c_1', 'c_2']);
     assert.equal(quad.scores.length, 2);
+  });
+
+  it('round-trips continueDraftPrompt and cardThreadPrompt through demoProvider and parsers', () => {
+    const contPrompt = continueDraftPrompt(
+      { title: 'Auth Split', summary: 'Separate auth.', text: 'We should decouple auth from the API gateway because' },
+      undefined,
+      { goal: 'Harden backend architecture' }
+    );
+    assert.ok(contPrompt.includes('<canvas_context>'));
+    const cont = parseContinueDraftResult(runDemoPrompt(contPrompt));
+    assert.ok(cont.continuation.length > 20);
+
+    const threadPrompt = cardThreadPrompt(
+      [{ id: 'c_1', title: 'Auth Split', text: 'Decouple auth from gateway.' }],
+      [{ role: 'user', text: 'First thought' }],
+      'Debate this — challenge my assumption',
+      { goal: 'Harden backend architecture' }
+    );
+    assert.ok(threadPrompt.includes('<thread_history>'));
+    const reply = parseThreadReplyResult(runDemoPrompt(threadPrompt));
+    assert.ok(reply.reply.length > 20 && reply.suggestedTitle && reply.followUps.length >= 2);
+  });
+
+  it('guarantees zero spatial overlap for spawned cards even on a densely packed canvas', () => {
+    // Build a dense 4x4 grid surrounding a center parent card
+    const dense: ReturnType<typeof createCard>[] = [];
+    for (let gx = -1; gx <= 3; gx += 1) {
+      for (let gy = -2; gy <= 2; gy += 1) {
+        dense.push(
+          createCard({
+            id: `c_g_${gx}_${gy}`,
+            x: gx * 270,
+            y: gy * 210,
+            width: 250,
+            parts: [createPart('Dense card content.')],
+          })
+        );
+      }
+    }
+    const parent = dense.find(c => c.id === 'c_g_0_0')!;
+    const heights = new Map(dense.map(c => [c.id, 185]));
+
+    const positions = computeSiblingColumnLayout(parent, [185, 185, 185], 240, dense, heights);
+    assert.equal(positions.length, 3);
+    for (let i = 0; i < positions.length; i += 1) {
+      const p = positions[i];
+      assert.equal(
+        overlapsAny(p.x, p.y, 240, 185, dense, undefined, heights, 0),
+        false,
+        `spawned sibling ${i} must not overlap any existing card`
+      );
+      for (let j = i + 1; j < positions.length; j += 1) {
+        const q = positions[j];
+        const overlapsPair =
+          p.x < q.x + 240 && p.x + 240 > q.x && p.y < q.y + 185 && p.y + 185 > q.y;
+        assert.equal(overlapsPair, false, `spawned siblings ${i} and ${j} must not overlap each other`);
+      }
+    }
+
+    const [fx, fy] = findFreeSpot(0, 0, 250, 185, dense, undefined, heights);
+    assert.equal(overlapsAny(fx, fy, 250, 185, dense, undefined, heights, 0), false);
   });
 });

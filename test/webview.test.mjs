@@ -31,6 +31,20 @@ function fakeReply(prompt) {
       matches: ids.length > 0 ? [{ cardId: ids[0], score: 0.91, reason: 'Matches core concept semantically' }] : []
     });
   }
+  if (prompt.includes("Continue or complete the user's draft")) {
+    return JSON.stringify({
+      continuation: 'Next concrete step: instrument p95 latency and roll out behind a feature flag.',
+      rationale: 'Completes the draft with verification steps'
+    });
+  }
+  if (prompt.includes('collaborative thinking and debate partner')) {
+    return JSON.stringify({
+      reply: 'Pushing back: what if coordination latency, not focus time, is the true constraint?',
+      suggestedTitle: 'Coordination Constraint',
+      suggestedSummary: 'Tests whether coordination latency outweighs focus gains.',
+      followUps: ['How would you test this in one sprint?', 'Which team feels the pain first?']
+    });
+  }
   if (prompt.includes('Scan the cards below for conflicting claims')) {
     const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
     return JSON.stringify({
@@ -1258,6 +1272,78 @@ const defaultConfig = {
       );
     }, llmCountBeforeGoal)
   );
+
+  // Continue writing from card + Ask & Debate thread drawer -> Spawn non-overlapping linked card
+  const contCardId = await page.evaluate(() => {
+    const c = window.__SC__.getDoc().cards[0];
+    window.__SC__.setView({ S: 1.0, PX: 60 - c.x, PY: 80 - c.y });
+    return c.id;
+  });
+  await page.waitForTimeout(80);
+  const textBeforeCont = await page.evaluate(
+    id => window.__SC__.getDoc().cards.find(c => c.id === id)?.parts[0]?.text || '',
+    contCardId
+  );
+  await page.click(`.card[data-id="${contCardId}"] [data-a="continue"]`);
+  await page.waitForTimeout(160);
+  ok(
+    'Continue opens inline continuation preview drawer',
+    await page.evaluate(
+      id => Boolean(document.querySelector(`.card[data-id="${id}"] [data-continue-drawer="1"]`)),
+      contCardId
+    )
+  );
+  await page.click(`.card[data-id="${contCardId}"] [data-continue-append="1"]`);
+  await page.waitForTimeout(100);
+  ok(
+    'Append merges suggested continuation cleanly into card text',
+    await page.evaluate(
+      ({ id, prev }) => {
+        const txt = window.__SC__.getDoc().cards.find(c => c.id === id)?.parts[0]?.text || '';
+        return txt.length > prev.length && txt.includes('instrument p95 latency');
+      },
+      { id: contCardId, prev: textBeforeCont }
+    )
+  );
+
+  // Ask & Debate multi-turn thread drawer + Spawn card with zero overlap
+  const countBeforeSpawn = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  await page.click(`.card[data-id="${contCardId}"] [data-a="thread"]`);
+  await page.waitForTimeout(60);
+  ok('Ask button opens Ask & Debate thread drawer', await page.evaluate(() => Boolean(document.getElementById('thread-drawer'))));
+  await page.click('#thread-drawer [data-thread-starter]');
+  await page.waitForTimeout(180);
+  ok(
+    'Thread drawer shows assistant reply and clickable follow-up chips',
+    await page.evaluate(() => {
+      const d = document.getElementById('thread-drawer');
+      return (
+        Boolean(d?.querySelector('.thread-turn.assistant')) &&
+        (d?.querySelectorAll('[data-thread-followup="1"]').length || 0) >= 2
+      );
+    })
+  );
+  await page.click('#thread-drawer [data-thread-spawn]');
+  await page.waitForTimeout(100);
+  ok(
+    'Spawn card from thread creates a linked card with zero overlap against existing cards',
+    await page.evaluate((beforeCount) => {
+      const d = window.__SC__.getDoc();
+      if (d.cards.length !== beforeCount + 1) return false;
+      const spawned = d.cards[d.cards.length - 1];
+      const hasEdge = d.edges.some(e => e.to === spawned.id && e.label === 'follow-up');
+      const sw = spawned.width || 250;
+      const sh = 160;
+      const overlaps = d.cards.slice(0, -1).some(o => {
+        const ow = o.width || 250;
+        const oh = 140;
+        return spawned.x < o.x + ow && spawned.x + sw > o.x && spawned.y < o.y + oh && spawned.y + sh > o.y;
+      });
+      return hasEdge && !overlaps;
+    }, countBeforeSpawn)
+  );
+  await page.click('[data-thread-close="1"]');
+  await page.waitForTimeout(40);
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));
 

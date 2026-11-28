@@ -4,33 +4,24 @@ All notable changes to **Semantic Canvas** are documented in this file.
 
 ## [0.2.0] - 2026-11-28
 
-Complete v2.1 architecture rewrite and optical UX upgrade.
+First VS Code Marketplace-ready release implementing the v2.1 optical canvas architecture.
 
 ### Added
-- **Schema v2 (`.semcanvas`)**: Git-diffable canonical JSON (`schemaVersion: 2`), integer coordinates, sorted card IDs, persisted `branchCollapsed`, and non-destructive `history[]` snapshots with automatic dangling-edge cleanup.
-- **Preact + TypeScript Modular Webview**: Replaced the monolithic inline-script prototype with typed Preact components bundled via `esbuild`, plus a central host-side `vscode.lm` request queue with concurrency limiting, cancellation, and built-in **Demo / Offline Mock** mode (`modelFamily: "demo"`).
-- **Optical Canvas Hygiene**:
-  - Subtle radial dot-grid background and quiet edge-to-edge cubic Bézier connectors (hover & click to cut, or **Unlink** per card).
-  - Prominent **Edit | Arrange** top-bar mode switch, standalone **Clear** button with confirmation, **Save** (`Ctrl+S`), **Export** menu, compact bottom-right zoom pill, transparent optical-blue logo, and **About Semantic Canvas** modal.
-  - Explicit **Done** button while editing notes/summaries, right-edge card width resizing (`220–640px`), and **Clean note** action to flatten derived/merged cards without history or links.
-  - **Comfortable Reader** modal with `A−` / `A+` font-size stepper and one-click copy.
-- **Optical Import Sheet**: Choose between **Distill Concepts** (4–8 conceptual cards), **Outline Sections** (consolidated reading-order grid with zero spiderweb lines), or **Single Card** when importing long articles or Markdown files.
-- **In-Place Lens Carousel & Multi-Card Lenses**: Reframe single or multi-selected cards through configurable presets (**Why?**, **Reverse**, **Skeptical Reviewer**, **Non-Technical Reader**, plus **+ More** and custom prompts), with selectable prose, copy button, and **Pull out** to standalone cards.
-- **Preview & Pick Unfold / Stress-Test**: Unchecked-by-default preview drawer, aligned vertical sibling columns with subtle sibling trays, collapsible branches, and **Dismiss all**.
-- **Semantic Discovery & Synthesis**:
-  - **Bridge** (2 selected cards → midpoint bridge card + labeled dashed curves).
-  - **Distill Group → Card** (reversible via **Expand group**).
-  - **Semantic Spotlight (`/`)** (hybrid instant local filter + `Enter` semantic search).
-  - **Contradiction Scan** (detect conflicting claims across cards and jump directly to a pre-filled **Resolve** merge sheet).
-  - **Synthesize to Markdown** (open in a new editor tab or save directly to a `.md` file).
-- **Lean Arrange Mode (Phase 4)**:
-  - **2D Quadrants** (`Effort × Impact`, `Urgency × Importance`, `Certainty × Risk`, `Horizon × Leverage`, or custom X/Y axes) with SVG crosshair frame and axis labels.
-  - **Theme-Aware Semantic Color Accents** (`Risk level`, `Confidence`, `Semantic Role`, or custom criteria) overlayable on top of any layout, harmonized for dark and light VS Code themes.
-  - Session-cached on-demand scoring with **zero-diff Cancel** and **undoable Apply Layout** (reverting positions, groups, and `card.attributes`).
-- **Performance & Test Coverage**:
-  - Eliminated pan/zoom DOM layout thrashing in `CardView` and memoized per-card group/link/history lookups for smooth 60+ card canvases.
-  - Automated unit tests, host integration tests, and headless Chromium Playwright webview tests.
+- **License & Marketplace Readiness**: Licensed under **PolyForm Shield License 1.0.0** (`LICENSE`) with Marketplace metadata (`publisher: "micstn"`, gallery banner, repository links).
+- **Schema v2 (`.semcanvas`)**: Git-diffable canonical JSON (`schemaVersion: 2`), optional persisted canvas `goal`, integer coordinates, sorted card IDs, persisted `branchCollapsed`, and non-destructive `history[]` snapshots.
+- **Preact + TypeScript Modular Webview & Tier-Ranked Host Queue**: Dual `esbuild` bundles, central `vscode.lm` request queue with smart/fast tier model ranking, cancellation, and built-in **Demo / Offline Mock** mode (`modelFamily: "demo"`).
+- **Canvas Goal & Grounded AI Prompts**: Top-bar **Goal** pill + popover with starter templates and opt-in **Re-abstract unlocked cards**, automatic `<canvas_context>` neighborhood digest across all AI operations, and grounded anti-filler writing craft rules matching input language.
+- **Ask & Debate Thread + Continue Writing**:
+  - Docked multi-turn **Ask & Debate** drawer anchored to any card or multi-selection with starter prompts, clickable follow-ups, **Spawn card**, and **Append**.
+  - In-card & Reader **Continue** writing action to extend drafts in place with **Append / Replace / Dismiss**.
+- **Optical Canvas Hygiene & Onboarding**:
+  - Radial dot-grid background, quiet edge-to-edge cuttable cubic Bézier connectors, guaranteed non-overlapping placement for newly spawned cards, draggable & renameable expanded groups, manual **Group** action inside drag-combine & selection bar, inline title editing at Abstract/Summary/Detail zoom & Reader, explicit **Done** editing controls, right-edge card resizing, and **Clean note** flattening.
+  - Interactive **Starter Demos** (*Conceptual Problem* & *Task Backlog*), rotating top-bar tip pill, `?` Shortcuts & Tips popover, transparent optical-blue PNG emblem, and **About** modal.
+- **Optical Import, Lenses, Unfold, Synthesis & Discovery**:
+  - **Import Sheet** (Distill Concepts / Outline Sections / Single Card), in-place **Lens Carousel** (`Why?`, `Reverse`, `Skeptical Reviewer`, `Non-Technical Reader`, `+ More`, custom prompts), **Preview & Pick** Unfold & Stress-Test, **Bridge**, **Distill Group -> Card**, **Semantic Spotlight (`/`)**, **Contradiction Scan**, and **Synthesize to Markdown** (editor tab or `.md` file).
+- **Lean Arrange Mode**:
+  - **Group by Theme**, **1D Semantic Axes**, **2D Quadrants** with crosshair labels, and **Theme-Aware Semantic Color Accents** with zero-diff **Cancel** and undoable **Apply Layout**.
 
 ## [0.1.0] - Historical Baseline
 
-- Initial VS Code custom editor prototype for `.semcanvas` v1 canvases with zoomable cards, basic merge/unfold/organize, and single-file inline webview script (preserved in `source_materials/`).
+- Initial VS Code custom editor prototype for `.semcanvas` v1 files (preserved in `source_materials/`).

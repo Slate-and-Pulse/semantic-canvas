@@ -10,5 +10,6 @@ tsconfig.json
 esbuild.config.mjs
 .gitignore
 DEVELOPMENT.md
+PUBLISHING.md
 **/*.vsix
 **/*.map

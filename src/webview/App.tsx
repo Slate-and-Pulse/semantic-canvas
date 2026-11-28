@@ -18,6 +18,7 @@ import {
   parseAccentClassifyResult,
   parseAxisScoresResult,
   parseBridgeResult,
+  parseContinueDraftResult,
   parseContradictionScanResult,
   parseDistillDocumentResult,
   parseDistillGroupResult,
@@ -26,6 +27,7 @@ import {
   parseQuadrantScoresResult,
   parseSpotlightResult,
   parseThemeClustersResult,
+  parseThreadReplyResult,
   parseUnfoldResult,
   splitSentences,
   unwrapMarkdown,
@@ -36,6 +38,8 @@ import {
   accentClassifyPrompt,
   axisScorePrompt,
   bridgePrompt,
+  cardThreadPrompt,
+  continueDraftPrompt,
   contradictionScanPrompt,
   customLensPrompt,
   distillDocumentPrompt,
@@ -79,7 +83,7 @@ import {
 } from './bridge';
 import { AboutModal } from './components/AboutModal';
 import { ArrangeBar } from './components/ArrangeBar';
-import { CardView, PendingPreview } from './components/CardView';
+import { CardView, PendingContinuation, PendingPreview } from './components/CardView';
 import { CustomAxisSheet } from './components/CustomAxisSheet';
 import { DemoSheet } from './components/DemoSheet';
 import { EdgesLayer } from './components/EdgesLayer';
@@ -93,6 +97,7 @@ import { QuadrantSheet } from './components/QuadrantSheet';
 import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
 import { SpotlightBar } from './components/SpotlightBar';
+import { ThreadDrawer, ThreadTurn } from './components/ThreadDrawer';
 import { DemoScenarioId, buildDemoCanvas } from './demos';
 import { Icon } from './icons';
 import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
@@ -389,6 +394,12 @@ export function App() {
   );
   const [activeLensIdx, setActiveLensIdx] = useState<Record<string, number>>({});
   const [pendingPreviews, setPendingPreviews] = useState<Record<string, PendingPreview>>({});
+  const [pendingContinuations, setPendingContinuations] = useState<
+    Record<string, PendingContinuation>
+  >({});
+  const [threadAnchorIds, setThreadAnchorIds] = useState<string[]>([]);
+  const [threadTurns, setThreadTurns] = useState<ThreadTurn[]>([]);
+  const [threadBusy, setThreadBusy] = useState(false);
   const [recentSpawnIds, setRecentSpawnIds] = useState<string[]>([]);
   const [highlightedSents, setHighlightedSents] = useState<Record<string, number | null>>({});
   const [zIndices, setZIndices] = useState<Record<string, number>>({});
@@ -520,6 +531,9 @@ export function App() {
     setSelectedIds(new Set());
     setPendingMerge(null);
     setPendingPreviews({});
+    setPendingContinuations({});
+    setThreadAnchorIds([]);
+    setThreadTurns([]);
     setRecentSpawnIds([]);
     setSuggestions([]);
     setAxis(null);
@@ -1833,6 +1847,10 @@ export function App() {
           setReaderCardId(null);
           return;
         }
+        if (threadAnchorIds.length > 0) {
+          setThreadAnchorIds([]);
+          return;
+        }
         if (clearConfirmOpen) {
           setClearConfirmOpen(false);
           return;
@@ -1920,6 +1938,7 @@ export function App() {
     readerCardId,
     selLensOpen,
     spotlightOpen,
+    threadAnchorIds.length,
   ]);
 
   /* ---------------- In-Place Optical Lens Carousel (Single & Multi-Card) ---------------- */
@@ -2159,6 +2178,211 @@ export function App() {
       setRecentSpawnIds(createdCards.map(c => c.id));
     },
     [updateDoc]
+  );
+
+  /* ---------------- Continue Draft & Ask / Debate Thread ---------------- */
+  const handleContinueDraft = useCallback(
+    async (cardId: string) => {
+      const card = docRef.current.cards.find(c => c.id === cardId);
+      if (!card || busyCards[cardId]) return;
+      setCardMenus(prev => ({ ...prev, [cardId]: false }));
+      setBusyCards(prev => ({ ...prev, [cardId]: true }));
+      try {
+        const prompt = continueDraftPrompt(
+          {
+            title: card.title,
+            summary: card.summary,
+            text: card.parts.map(p => p.text).join('\n\n'),
+          },
+          undefined,
+          buildCanvasContextForCards(docRef.current, [cardId])
+        );
+        const { promise } = requestLlm(prompt, 'smart');
+        const raw = await promise;
+        const parsed = parseContinueDraftResult(raw);
+        if (!docRef.current.cards.some(c => c.id === cardId)) return;
+        setPendingContinuations(prev => ({ ...prev, [cardId]: parsed }));
+      } catch (err) {
+        toast(formatLlmError(err));
+      } finally {
+        setBusyCards(prev => {
+          const copy = { ...prev };
+          delete copy[cardId];
+          return copy;
+        });
+      }
+    },
+    [busyCards, toast]
+  );
+
+  const handleAcceptContinuation = useCallback(
+    (cardId: string, modeArg: 'append' | 'replace') => {
+      const pending = pendingContinuations[cardId];
+      if (!pending) return;
+      setPendingContinuations(prev => {
+        const copy = { ...prev };
+        delete copy[cardId];
+        return copy;
+      });
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const target = next.cards.find(c => c.id === cardId);
+        if (!target) return prev;
+        if (target.parts.length === 0) {
+          target.parts.push(createPart(pending.continuation, target.source));
+        } else if (modeArg === 'replace') {
+          target.parts = [createPart(pending.continuation, target.source)];
+        } else {
+          const last = target.parts[target.parts.length - 1];
+          const base = last.text.trimEnd();
+          last.text = base ? `${base}\n\n${pending.continuation}` : pending.continuation;
+        }
+        return next;
+      });
+      void thinkCard(cardId);
+      toast(modeArg === 'replace' ? 'Replaced draft text.' : 'Appended continuation to card.');
+    },
+    [pendingContinuations, thinkCard, toast, updateDoc]
+  );
+
+  const handleOpenThread = useCallback((cardIds: string[]) => {
+    const valid = cardIds.filter(id => docRef.current.cards.some(c => c.id === id));
+    if (valid.length === 0) return;
+    setSelLensOpen(false);
+    setCardMenus({});
+    setThreadAnchorIds(prev => {
+      const same = prev.length === valid.length && prev.every((id, i) => id === valid[i]);
+      if (!same) setThreadTurns([]);
+      return valid;
+    });
+  }, []);
+
+  const handleSendThreadMessage = useCallback(
+    async (message: string) => {
+      const clean = message.trim();
+      if (!clean || threadBusy || threadAnchorIds.length === 0) return;
+      const anchors = threadAnchorIds
+        .map(id => docRef.current.cards.find(c => c.id === id))
+        .filter((c): c is Card => Boolean(c));
+      if (anchors.length === 0) return;
+
+      const userTurn: ThreadTurn = { id: generateId('tm'), role: 'user', text: clean };
+      const priorHistory = threadTurns.map(t => ({ role: t.role, text: t.text }));
+      setThreadTurns(prev => [...prev, userTurn]);
+      setThreadBusy(true);
+
+      try {
+        const prompt = cardThreadPrompt(
+          anchors.map(c => ({
+            id: c.id,
+            title: c.title,
+            text: c.parts.map(p => p.text).join('\n\n'),
+          })),
+          priorHistory,
+          clean,
+          buildCanvasContextForCards(docRef.current, anchors.map(a => a.id))
+        );
+        const { promise } = requestLlm(prompt, 'smart');
+        const raw = await promise;
+        const parsed = parseThreadReplyResult(raw);
+        const assistantTurn: ThreadTurn = {
+          id: generateId('tm'),
+          role: 'assistant',
+          text: parsed.reply,
+          suggestedTitle: parsed.suggestedTitle,
+          suggestedSummary: parsed.suggestedSummary,
+          followUps: parsed.followUps,
+        };
+        setThreadTurns(prev => [...prev, assistantTurn]);
+      } catch (err) {
+        toast(formatLlmError(err));
+      } finally {
+        setThreadBusy(false);
+      }
+    },
+    [threadAnchorIds, threadBusy, threadTurns, toast]
+  );
+
+  const handleSpawnCardFromThread = useCallback(
+    (turn: ThreadTurn) => {
+      const anchor = docRef.current.cards.find(c => c.id === threadAnchorIds[0]);
+      if (!anchor) return;
+      const part = createPart(turn.text, anchor.source);
+      const childW = 250;
+      const estH = Math.max(185, estimateCardHeight({ width: childW, parts: [part] }));
+      const [pos] = computeSiblingColumnLayout(
+        anchor,
+        [estH],
+        childW,
+        docRef.current.cards,
+        measuredHeightsRef.current
+      );
+      const child = createCard({
+        kind: 'lens',
+        x: pos.x,
+        y: pos.y,
+        width: childW,
+        title: turn.suggestedTitle || 'Follow-Up Insight',
+        summary: turn.suggestedSummary || splitSentences(turn.text)[0] || turn.text.slice(0, 180),
+        status: 'ready',
+        parts: [part],
+        lensMeta: {
+          presetId: null,
+          prompt: 'Follow-up thread',
+          sourceCardIds: [...threadAnchorIds],
+        },
+      });
+      const edges: Edge[] = threadAnchorIds
+        .filter(id => docRef.current.cards.some(c => c.id === id))
+        .map(fromId => ({
+          id: generateId('e'),
+          from: fromId,
+          to: child.id,
+          kind: 'lens' as const,
+          style: 'dashed' as const,
+          label: 'follow-up',
+        }));
+      const entry = createHistoryEntry({
+        op: 'lens',
+        targetIds: [...threadAnchorIds, child.id],
+        createdIds: { cards: [child.id], edges: edges.map(e => e.id) },
+      });
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const parent = next.cards.find(c => c.id === anchor.id);
+        if (parent) parent.branchCollapsed = false;
+        next.cards.push(child);
+        next.edges.push(...edges);
+        next.history.push(entry);
+        return next;
+      });
+      setRecentSpawnIds([child.id]);
+      toast(`Spawned “${child.title}” onto the board.`);
+    },
+    [threadAnchorIds, toast, updateDoc]
+  );
+
+  const handleAppendFromThread = useCallback(
+    (turn: ThreadTurn) => {
+      if (threadAnchorIds.length !== 1) return;
+      const cardId = threadAnchorIds[0];
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const target = next.cards.find(c => c.id === cardId);
+        if (!target) return prev;
+        if (target.parts.length === 0) {
+          target.parts.push(createPart(turn.text, target.source));
+        } else {
+          const last = target.parts[target.parts.length - 1];
+          const base = last.text.trimEnd();
+          last.text = base ? `${base}\n\n${turn.text}` : turn.text;
+        }
+        return next;
+      });
+      void thinkCard(cardId);
+      toast('Appended reply to card.');
+    },
+    [thinkCard, threadAnchorIds, toast, updateDoc]
   );
 
   const handleToggleBranchCollapse = useCallback(
@@ -3599,13 +3823,24 @@ export function App() {
               );
             })}
 
-          {doc.cards.map(card => (
-            <CardView
-              key={card.id}
-              card={card}
-              level={level}
-              scale={view.S}
-              zIndex={zIndices[card.id] || 1}
+          {doc.cards.map(card => {
+            const hasActiveDrawer = Boolean(
+              cardMenus[card.id] ||
+                pendingPreviews[card.id] ||
+                pendingContinuations[card.id] ||
+                editingTitleId === card.id ||
+                editingSummaryId === card.id
+            );
+            const cardZ = hasActiveDrawer
+              ? Math.max(zIndices[card.id] || 1, zCounterRef.current + 100)
+              : zIndices[card.id] || 1;
+            return (
+              <CardView
+                key={card.id}
+                card={card}
+                level={level}
+                scale={view.S}
+                zIndex={cardZ}
               isArrangeMode={mode === 'arrange'}
               isSelected={selectedIds.has(card.id)}
               isBusy={Boolean(busyCards[card.id])}
@@ -3631,6 +3866,7 @@ export function App() {
               activeLensIndex={activeLensIdx[card.id] ?? 0}
               lensPresets={hostConfig.lensPresets}
               pendingPreview={pendingPreviews[card.id] || null}
+              pendingContinuation={pendingContinuations[card.id] || null}
               branchChildCount={branchChildCounts.get(card.id) || 0}
               groupLabel={card.groupId ? groupLabelById.get(card.groupId) || null : null}
               hasSemanticLinks={linkedCardIds.has(card.id)}
@@ -3696,6 +3932,16 @@ export function App() {
                   return copy;
                 })
               }
+              onContinueDraft={id => void handleContinueDraft(id)}
+              onAcceptContinuation={handleAcceptContinuation}
+              onDismissContinuation={id =>
+                setPendingContinuations(prev => {
+                  const copy = { ...prev };
+                  delete copy[id];
+                  return copy;
+                })
+              }
+              onOpenThread={id => handleOpenThread([id])}
               onApplyLens={(id, presetId, label, promptText) =>
                 void applyLensToCards([id], presetId, label, promptText)
               }
@@ -3718,7 +3964,8 @@ export function App() {
               }}
               onPartTextBlur={id => void thinkCard(id)}
             />
-          ))}
+            );
+          })}
 
           {/* Redesigned Suggest Merge & Contradiction Scan Popover Cards */}
           {suggestions.map(sug => {
@@ -4172,6 +4419,7 @@ export function App() {
             id => Boolean(doc.cards.find(c => c.id === id)?.groupId)
           )}
           onOpenLenses={() => setSelLensOpen(o => !o)}
+          onOpenThread={() => handleOpenThread([...selectedIds])}
           onBridgeTwo={
             selectedIds.size === 2
               ? () => {
@@ -4360,6 +4608,8 @@ export function App() {
                 toast('Copied to clipboard.');
               }}
               onTitleCommit={handleCommitEditTitle}
+              onContinueDraft={id => void handleContinueDraft(id)}
+              onOpenThread={id => handleOpenThread([id])}
               onPartTextChange={(id, partIdx, text) => {
                 updateDoc(prev => {
                   const next = cloneDoc(prev);
@@ -4385,6 +4635,30 @@ export function App() {
           onClose={() => setExportSheetOpen(false)}
         />
       )}
+
+      {threadAnchorIds.length > 0 &&
+        (() => {
+          const anchors = threadAnchorIds
+            .map(id => doc.cards.find(c => c.id === id))
+            .filter((c): c is Card => Boolean(c));
+          if (anchors.length === 0) return null;
+          return (
+            <ThreadDrawer
+              anchorCards={anchors}
+              turns={threadTurns}
+              busy={threadBusy}
+              onSend={msg => void handleSendThreadMessage(msg)}
+              onSpawnCard={handleSpawnCardFromThread}
+              onAppendToCard={anchors.length === 1 ? handleAppendFromThread : undefined}
+              onCopyText={text => {
+                postToHost({ type: 'copyText', text });
+                toast('Copied to clipboard.');
+              }}
+              onClear={() => setThreadTurns([])}
+              onClose={() => setThreadAnchorIds([])}
+            />
+          );
+        })()}
 
       {clearConfirmOpen && (
         <div class="sheet-backdrop" onPointerDown={e => e.stopPropagation()}>

@@ -109,7 +109,7 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   const c2 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 310,
+    y: 345,
     width: 265,
     groupId: gFocusId,
     title: 'Global Talent & Autonomy',
@@ -164,7 +164,7 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   const c4 = createCard({
     id: generateId('c'),
     x: 710,
-    y: 310,
+    y: 345,
     width: 265,
     groupId: gCohesionId,
     title: 'Tacit Cross-Team Context',

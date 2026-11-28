@@ -101,6 +101,35 @@ export function runDemoPrompt(prompt: string): string {
     return JSON.stringify({ matches });
   }
 
+  if (prompt.includes("Continue or complete the user's draft")) {
+    const title = cards[0]?.title || 'this note';
+    return JSON.stringify({
+      continuation: `Building directly on ${title.toLowerCase()}, the next concrete step is to make the constraint explicit and test it against a real scenario before locking in the design. Specifically, outline who owns the handoff, what threshold triggers a fallback, and how you will measure whether the change actually worked.`,
+      rationale: 'Extends the draft into concrete next steps and verification criteria',
+    });
+  }
+
+  if (prompt.includes('collaborative thinking and debate partner')) {
+    const steerMatch = prompt.match(/<steer>\s*([\s\S]*?)\s*<\/steer>/i);
+    const q = (steerMatch?.[1] || '').trim();
+    const title = cards[0]?.title || 'this idea';
+    const isDebate = /debate|challenge|counter|wrong|blind/i.test(q);
+    return JSON.stringify({
+      reply: isDebate
+        ? `Pushing back on "${title}": this assumes the bottleneck is what you named, rather than upstream incentives or hidden coordination costs. What concrete evidence would convince you the opposite holds in practice?`
+        : `Following up on "${title}": the sharpest way to move this forward is to separate the non-negotiable constraint from the reversible implementation choice, then run a small time-boxed test on the riskiest assumption.`,
+      suggestedTitle: isDebate ? `Counterpoint: ${title}`.slice(0, 56) : `Next Step: ${title}`.slice(0, 56),
+      suggestedSummary: isDebate
+        ? `Challenges the core assumption in "${title}" by testing whether upstream incentives drive the outcome.`
+        : `Separates non-negotiable constraints from reversible choices to validate "${title}" quickly.`,
+      followUps: [
+        'What assumption here is most likely to fail first?',
+        'What concrete experiment would settle this in a week?',
+        'How would a skeptical stakeholder reframe this?',
+      ],
+    });
+  }
+
   if (prompt.includes('Scan the cards below for conflicting claims')) {
     const contradictions =
       cards.length >= 2

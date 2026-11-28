@@ -554,6 +554,53 @@ export function parseSpotlightResult(
   });
 }
 
+export interface ParsedContinueDraft {
+  continuation: string;
+  rationale: string;
+}
+
+export function parseContinueDraftResult(raw: string): ParsedContinueDraft {
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for continuation result.');
+    }
+    const obj = data as Record<string, unknown>;
+    const continuation = asNonEmptyString(obj.continuation ?? obj.text, 4000);
+    if (!continuation) {
+      throw new Error('Continuation result missing text.');
+    }
+    const rationale = asNonEmptyString(obj.rationale, 120);
+    return { continuation, rationale };
+  });
+}
+
+export interface ParsedThreadReply {
+  reply: string;
+  suggestedTitle: string;
+  suggestedSummary: string;
+  followUps: string[];
+}
+
+export function parseThreadReplyResult(raw: string): ParsedThreadReply {
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for thread reply.');
+    }
+    const obj = data as Record<string, unknown>;
+    const reply = asNonEmptyString(obj.reply ?? obj.text, 4000);
+    if (!reply) {
+      throw new Error('Thread reply missing text.');
+    }
+    const suggestedTitle = asNonEmptyString(obj.suggestedTitle ?? obj.title, 60) || 'Follow-Up Insight';
+    const suggestedSummary =
+      asNonEmptyString(obj.suggestedSummary ?? obj.summary, 400) ||
+      splitSentences(reply)[0] ||
+      reply.slice(0, 180);
+    const followUps = asStringArray(obj.followUps, 3, 90);
+    return { reply, suggestedTitle, suggestedSummary, followUps };
+  });
+}
+
 export interface ParsedContradiction {
   cardIds: [string, string];
   tension: string;

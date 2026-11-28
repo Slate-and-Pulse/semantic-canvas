@@ -24,7 +24,7 @@ export function estimateCardHeight(card: Pick<Card, 'width' | 'parts'>): number 
     (sum, part) => sum + Math.max(2, Math.ceil(Math.min(part.text.length, 600) / cpl)) * 22 + 14,
     0
   );
-  return Math.min(480, 140 + body);
+  return Math.min(500, 175 + body);
 }
 
 export interface Rect {
@@ -52,12 +52,13 @@ export function overlapsAny(
   h: number,
   cards: Card[],
   skipIds?: Set<string>,
-  measuredHeights?: Map<string, number>
+  measuredHeights?: Map<string, number>,
+  pad = 36
 ): boolean {
   return cards.some(other => {
     if (skipIds?.has(other.id)) return false;
     const b = getCardRect(other, measuredHeights);
-    return x < b.x + b.w + 24 && x + w + 24 > b.x && y < b.y + b.h + 24 && y + h + 24 > b.y;
+    return x < b.x + b.w + pad && x + w + pad > b.x && y < b.y + b.h + pad && y + h + pad > b.y;
   });
 }
 
@@ -73,10 +74,10 @@ export function findFreeSpot(
   if (!overlapsAny(x, y, w, h, cards, skipIds, measuredHeights)) {
     return [Math.round(x), Math.round(y)];
   }
-  for (let ring = 1; ring <= 16; ring += 1) {
-    const radius = ring * 150;
-    for (let k = 0; k < 12; k += 1) {
-      const angle = (k / 12) * Math.PI * 2;
+  for (let ring = 1; ring <= 30; ring += 1) {
+    const radius = ring * 115;
+    for (let k = 0; k < 16; k += 1) {
+      const angle = (k / 16) * Math.PI * 2;
       const nx = Math.round(x + Math.cos(angle) * radius);
       const ny = Math.round(y + Math.sin(angle) * radius);
       if (!overlapsAny(nx, ny, w, h, cards, skipIds, measuredHeights)) {
@@ -84,14 +85,20 @@ export function findFreeSpot(
       }
     }
   }
-  return [Math.round(x), Math.round(y)];
+  // Guaranteed non-overlapping fallback to the right of all active cards
+  const active = cards.filter(c => !skipIds?.has(c.id));
+  const maxRight = active.reduce((mx, c) => {
+    const r = getCardRect(c, measuredHeights);
+    return Math.max(mx, r.x + r.w);
+  }, x);
+  return [Math.round(maxRight + 48), Math.round(y)];
 }
 
 /**
  * Places a sibling group (e.g., unfolded or stress-tested child cards) as one cohesive
  * vertical column to the right of the parent card, centered vertically on the parent.
- * If the whole column overlaps an existing card, shifts the column as one unit so siblings
- * always stay visibly grouped and aligned with each other and their root card.
+ * Guarantees zero overlap with existing cards (falling back to individual free-spot placement
+ * if the canvas is too dense for an intact column).
  */
 export function computeSiblingColumnLayout(
   parent: Card,
@@ -101,44 +108,78 @@ export function computeSiblingColumnLayout(
   measuredHeights?: Map<string, number>
 ): { x: number; y: number }[] {
   const parentRect = getCardRect(parent, measuredHeights);
-  const gapY = 20;
+  const gapY = 24;
   const gapX = 96;
+  const safeHeights = childHeights.map(h => Math.max(170, Math.round(h)));
   const totalH =
-    childHeights.reduce((sum, h) => sum + h, 0) + Math.max(0, childHeights.length - 1) * gapY;
+    safeHeights.reduce((sum, h) => sum + h, 0) + Math.max(0, safeHeights.length - 1) * gapY;
 
   const idealX = Math.round(parentRect.x + parentRect.w + gapX);
   const idealY = Math.round(parentRect.y + parentRect.h / 2 - totalH / 2);
+  const colStep = childWidth + 48;
+  const leftOfParentDx = -(parentRect.w + childWidth + gapX * 2);
 
-  // Try shifting the whole column gently (down/up/right) before accepting ideal spot
   const offsets: [number, number][] = [
     [0, 0],
-    [0, 120],
-    [0, -120],
-    [childWidth + 48, 0],
-    [0, 260],
-    [0, -260],
-    [childWidth + 48, 140],
-    [childWidth + 48, -140],
+    [0, 140],
+    [0, -140],
+    [0, 280],
+    [0, -280],
+    [colStep, 0],
+    [colStep, 160],
+    [colStep, -160],
+    [0, 440],
+    [0, -440],
+    [colStep * 2, 0],
+    [colStep * 2, 180],
+    [colStep * 2, -180],
+    [leftOfParentDx, 0],
+    [leftOfParentDx, 160],
+    [leftOfParentDx, -160],
+    [-(parentRect.w + gapX), parentRect.h + 48],
+    [-(parentRect.w + gapX), -(totalH + 48)],
+    [colStep * 3, 0],
+    [colStep * 4, 0],
   ];
 
-  let chosenX = idealX;
-  let chosenY = idealY;
   for (const [dx, dy] of offsets) {
     const tx = idealX + dx;
     const ty = idealY + dy;
     if (!overlapsAny(tx, ty, childWidth, totalH, existingCards, undefined, measuredHeights)) {
-      chosenX = tx;
-      chosenY = ty;
-      break;
+      let cursorY = ty;
+      return safeHeights.map(h => {
+        const pos = { x: Math.round(tx), y: Math.round(cursorY) };
+        cursorY += h + gapY;
+        return pos;
+      });
     }
   }
 
-  let cursorY = chosenY;
-  return childHeights.map(h => {
-    const pos = { x: Math.round(chosenX), y: Math.round(cursorY) };
-    cursorY += h + gapY;
-    return pos;
-  });
+  // Dense canvas fallback: place each sibling cleanly with guaranteed non-overlapping free spots
+  const occupied: Card[] = [...existingCards];
+  const heightsWithSynthetic = new Map<string, number>(measuredHeights || []);
+  const results: { x: number; y: number }[] = [];
+  let cursorY = idealY;
+
+  for (let i = 0; i < safeHeights.length; i += 1) {
+    const h = safeHeights[i];
+    const [fx, fy] = findFreeSpot(
+      idealX,
+      cursorY,
+      childWidth,
+      h,
+      occupied,
+      undefined,
+      heightsWithSynthetic
+    );
+    results.push({ x: fx, y: fy });
+    const synthId = `__sib_${i}`;
+    heightsWithSynthetic.set(synthId, h);
+    occupied.push({ ...parent, id: synthId, x: fx, y: fy, width: childWidth });
+    cursorY = fy + h + gapY;
+  }
+
+  return results;
 }
 
 /**
@@ -293,12 +334,12 @@ export function computeThemeLayout(
       row.forEach((c, colIdx) => {
         const w = c.width || DEFAULT_CARD_WIDTH;
         maxColW = Math.max(maxColW, w);
-        positions.set(c.id, { x: Math.round(x0 + colIdx * (w + 32)), y: Math.round(y) });
+        positions.set(c.id, { x: Math.round(x0 + colIdx * (w + 36)), y: Math.round(y) });
         rowH = Math.max(rowH, getCardRect(c, measuredHeights).h);
       });
-      y += rowH + 38;
+      y += Math.max(rowH, 200) + 48;
     }
-    x0 += cols * (maxColW + 32) + 120;
+    x0 += cols * (maxColW + 36) + 128;
   }
 
   return positions;

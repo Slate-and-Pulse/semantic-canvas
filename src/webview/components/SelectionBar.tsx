@@ -5,6 +5,7 @@ export interface SelectionBarProps {
   count: number;
   hasGroupedCards: boolean;
   onOpenLenses: () => void;
+  onOpenThread: () => void;
   onMergeTwo?: () => void;
   onBridgeTwo?: () => void;
   onGroupSelected: () => void;
@@ -18,6 +19,7 @@ export function SelectionBar({
   count,
   hasGroupedCards,
   onOpenLenses,
+  onOpenThread,
   onMergeTwo,
   onBridgeTwo,
   onGroupSelected,
@@ -31,6 +33,9 @@ export function SelectionBar({
       <span class="sel-count">{count} selected</span>
       <button type="button" data-sel="lens" onClick={onOpenLenses}>
         <Icon name="lens" /> Lenses
+      </button>
+      <button type="button" data-sel="thread" onClick={onOpenThread}>
+        <Icon name="chat" /> Ask / Debate
       </button>
       {count === 2 && onBridgeTwo && (
         <button type="button" data-sel="bridge" onClick={onBridgeTwo}>

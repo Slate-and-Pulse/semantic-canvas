@@ -10,6 +10,8 @@ export interface ReaderModalProps {
   onOpenSource: (card: Card) => void;
   onCopyText: (text: string) => void;
   onTitleCommit: (cardId: string, value: string) => void;
+  onContinueDraft: (cardId: string) => void;
+  onOpenThread: (cardId: string) => void;
   onPartTextChange: (cardId: string, partIndex: number, text: string) => void;
   onPartTextBlur: (cardId: string) => void;
   onClose: () => void;
@@ -26,6 +28,8 @@ export function ReaderModal({
   onOpenSource,
   onCopyText,
   onTitleCommit,
+  onContinueDraft,
+  onOpenThread,
   onPartTextChange,
   onPartTextBlur,
   onClose,
@@ -130,6 +134,32 @@ export function ReaderModal({
                 A+
               </button>
             </div>
+            {!activeLens && (
+              <>
+                <button
+                  type="button"
+                  data-reader-continue="1"
+                  title="Continue writing from here"
+                  onClick={() => {
+                    onClose();
+                    onContinueDraft(card.id);
+                  }}
+                >
+                  <Icon name="continue" size={14} /> Continue
+                </button>
+                <button
+                  type="button"
+                  data-reader-thread="1"
+                  title="Ask or debate this note"
+                  onClick={() => {
+                    onClose();
+                    onOpenThread(card.id);
+                  }}
+                >
+                  <Icon name="chat" size={14} /> Ask
+                </button>
+              </>
+            )}
             <button
               type="button"
               data-reader-copy="1"

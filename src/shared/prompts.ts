@@ -529,6 +529,88 @@ export function spotlightPrompt(
   ].join('\n');
 }
 
+export interface ThreadMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export function continueDraftPrompt(
+  card: { title: string; summary: string; text: string },
+  instruction?: string,
+  ctx?: CanvasContextDigest
+): string {
+  const ctxBlock = formatCanvasContext(ctx);
+  const lines = [
+    'You are a sharp writing partner inside a spatial note board.',
+    DATA_BOUNDARY_RULE,
+    WRITING_CRAFT_RULE,
+    "Continue or complete the user's draft text naturally from where they left off. Match their voice, level of detail, and language. Write 1 to 2 concise, concrete paragraphs (or tight bullets if the draft is a list). Do not repeat text they already wrote.",
+  ];
+  if (instruction && instruction.trim()) {
+    lines.push(`<steer>${instruction.trim().slice(0, 300)}</steer>`);
+  }
+  if (ctxBlock) {
+    lines.push(ctxBlock);
+  }
+  lines.push(
+    `<card id="draft" title="${escAttr(card.title)}">\n${card.text.slice(0, 3500)}\n</card>`,
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    '  "continuation": "The new continuation text to append cleanly after the user draft.",',
+    '  "rationale": "Short 5 to 10 word note explaining the angle taken"',
+    '}'
+  );
+  return lines.join('\n');
+}
+
+export function cardThreadPrompt(
+  cards: { id: string; title: string; text: string }[],
+  history: ThreadMessage[],
+  userMessage: string,
+  ctx?: CanvasContextDigest
+): string {
+  const ctxBlock = formatCanvasContext(ctx);
+  const cardBlocks = cards
+    .map(
+      c =>
+        `<card id="${escAttr(c.id)}" title="${escAttr(c.title)}">\n${c.text.slice(0, 2200)}\n</card>`
+    )
+    .join('\n');
+
+  const priorTurns = history
+    .slice(-8)
+    .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text.slice(0, 700)}`)
+    .join('\n');
+
+  const lines = [
+    'You are a collaborative thinking and debate partner for a spatial note board.',
+    DATA_BOUNDARY_RULE,
+    WRITING_CRAFT_RULE,
+    'Engage directly with the user prompt below grounded in the anchored card(s) and <canvas_context>. If debating or challenging, push back thoughtfully with concrete counter-arguments or probing questions rather than agreeing politely. Keep your reply concise (1 to 3 short paragraphs or crisp bullets).',
+    ...(ctxBlock ? [ctxBlock] : []),
+    cardBlocks,
+  ];
+
+  if (priorTurns) {
+    lines.push('<thread_history>', priorTurns, '</thread_history>');
+  }
+
+  lines.push(
+    '<steer>',
+    userMessage.trim().slice(0, 800),
+    '</steer>',
+    'Also provide a crisp card title + 1-sentence summary in case the user spawns your reply onto the board as a new card, plus 2 to 3 short clickable follow-up prompts.',
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    '  "reply": "Direct, substantive response to the user.",',
+    '  "suggestedTitle": "2 to 5 word concrete title",',
+    '  "suggestedSummary": "One sharp declarative sentence summarizing this reply.",',
+    '  "followUps": ["Short probing follow-up 1?", "Short probing follow-up 2?"]',
+    '}'
+  );
+  return lines.join('\n');
+}
+
 export function contradictionScanPrompt(
   cards: { id: string; title: string; summary: string }[],
   ctx?: CanvasContextDigest

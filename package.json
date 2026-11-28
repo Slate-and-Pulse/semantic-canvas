@@ -1,11 +1,24 @@
 {
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
-  "description": "A zoomable optical canvas for prose and Markdown where language models abstract, merge, reframe, arrange, and crystallize your ideas.",
+  "description": "A zoomable optical canvas for prose, tasks, and Markdown in VS Code where AI helps you abstract, merge, reframe, debate, arrange, and synthesize ideas.",
   "version": "0.2.0",
-  "publisher": "semantic-canvas-dev",
+  "publisher": "micstn",
   "icon": "assets/icon.png",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/micstn/semantic-canvas.git"
+  },
+  "homepage": "https://github.com/micstn/semantic-canvas#readme",
+  "bugs": {
+    "url": "https://github.com/micstn/semantic-canvas/issues"
+  },
+  "galleryBanner": {
+    "color": "#1a1f2b",
+    "theme": "dark"
+  },
+  "qna": "marketplace",
   "engines": {
     "vscode": "^1.95.0"
   },
@@ -22,6 +35,7 @@
     "semantic",
     "summarize",
     "mind map",
+    "prioritization",
     "language model"
   ],
   "main": "./dist/extension.js",
@@ -106,7 +120,7 @@
         "semanticCanvas.modelFamily": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Model family used for reasoning (e.g. `gpt-4o`, `claude-sonnet`, or `demo` for the built-in offline demo provider). Leave empty to automatically pick the first available model (preferring GitHub Copilot)."
+          "markdownDescription": "Model family used for reasoning (e.g. `gpt-4o`, `claude-sonnet`, or `demo` for the built-in offline demo provider). Leave empty to automatically pick the best available model per tier (preferring GitHub Copilot)."
         },
         "semanticCanvas.fastModelFamily": {
           "type": "string",
@@ -219,7 +233,7 @@
     "test:host": "node --test dist/test/host.test.js",
     "test:webview": "node test/webview.test.mjs",
     "test": "npm run build && npm run typecheck && npm run test:unit && npm run test:host && npm run test:webview",
-    "package": "npm run build && npx @vscode/vsce package --allow-missing-repository"
+    "package": "npm run build && npx @vscode/vsce package"
   },
   "dependencies": {
     "preact": "^10.25.4"

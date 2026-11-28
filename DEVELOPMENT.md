@@ -16,6 +16,8 @@ mise exec -- npm run package
 code --install-extension semantic-canvas-0.2.0.vsix --force
 ```
 
+*(Note: publisher ID was updated to `micstn` for VS Code Marketplace readiness. If you previously installed the old `semantic-canvas-dev.semantic-canvas` VSIX, uninstall it once via `code --uninstall-extension semantic-canvas-dev.semantic-canvas` so there are no duplicate commands.)*
+
 Then reload VS Code so it picks up the updated extension:
 
 1. Press **`Ctrl+Shift+P`** (or `Cmd+Shift+P` on macOS).
@@ -47,11 +49,11 @@ When iterating on code, you do **not** need to package or reinstall a `.vsix` on
 2. **Try the built-in starter demos**:
    - On an empty canvas, click **`Show demo…`** (or press **`?` → `Show demo…`** anytime) to load either the **Conceptual Problem** or **Task Backlog** workspace.
 3. **Pick your AI engine (Copilot or offline Demo mode)**:
-   - Click the gear icon (**⚙**) in the canvas top bar → **Select language model…**, or run **`Ctrl+Shift+P` → `Semantic Canvas: Select Language Model`**.
+   - Click the gear icon (**⚙**) in the top bar → **Select language model…**, or run **`Ctrl+Shift+P` → `Semantic Canvas: Select Language Model`**.
    - Pick any available VS Code Language Model (e.g. GitHub Copilot) or **Demo / Offline Mock** to test every feature deterministically offline.
 4. **Inspect webview logs / CSS if debugging**:
    - Run **`Ctrl+Shift+P` → `Developer: Open Webview Developer Tools`** while a `.semcanvas` tab is focused.
-   - Extension host logs appear in the **Output** panel (`Ctrl+Shift+U`) or the **Debug Console** when launched with `F5`.
+   - Extension host logs appear in the **Output** panel (`Ctrl+Shift+U`, channel **Semantic Canvas**) or the **Debug Console** when launched with `F5`.
 
 ---
 
@@ -69,13 +71,3 @@ When iterating on code, you do **not** need to package or reinstall a `.vsix` on
 | **Run full test suite (all of the above)** | `mise exec -- npm test` |
 | **Build distributable `.vsix` package** | `mise exec -- npm run package` |
 | **Build + reinstall in VS Code** | `mise exec -- npm run package && code --install-extension semantic-canvas-0.2.0.vsix --force` |
-
----
-
-## 5. Project Structure
-
-- `src/shared/` — Schema v2 (`schema.ts`), non-destructive history (`history.ts`), XML-delimited prompts (`prompts.ts`), strict JSON parsers (`parsers.ts`), SVG sanitizer (`svg.ts`), offline Demo provider (`demoProvider.ts`), and webview/host protocol (`protocol.ts`).
-- `src/host/` — VS Code extension entrypoint (`extension.ts`), custom `.semcanvas` editor (`editor.ts`), `vscode.lm` request queue (`lm.ts`), file/URL importers (`import.ts`), and Markdown/JSON exporters (`export.ts`).
-- `src/webview/` — Preact canvas app (`App.tsx`), spatial layout & Bézier geometry (`layout.ts`), starter demos (`demos.ts`), theme-aware CSS (`canvas.css`), and modular UI components (`components/`).
-- `test/` — Node unit tests (`unit.test.ts`), host tests (`host.test.ts`), and Playwright webview suite (`webview.test.mjs`).
-- `assets/` — Transparent optical-blue PNG icons copied into `dist/` during build.
