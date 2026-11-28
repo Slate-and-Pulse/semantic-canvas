@@ -1829,6 +1829,138 @@ textarea.hl {
   background: var(--accbg);
 }
 
+#bar > button.goal-btn {
+  max-width: 195px;
+}
+
+#bar > button.goal-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#bar > button.goal-btn.has-goal {
+  border-color: color-mix(in srgb, var(--acc) 55%, var(--line));
+  color: var(--acc);
+}
+
+/* Canvas Goal & Context Popover */
+#goalm {
+  position: fixed;
+  top: 52px;
+  left: 140px;
+  width: min(390px, calc(100vw - 24px));
+  background: var(--card);
+  border: 1px solid var(--acc);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  z-index: 1150;
+}
+
+.goal-desc {
+  margin: 0;
+  font: 12px/1.4 var(--ui);
+  color: var(--mute);
+}
+
+.goal-ta {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.45 var(--ui);
+  resize: vertical;
+  overflow: auto;
+  min-height: 66px;
+}
+
+.goal-ta:focus {
+  border-color: var(--acc);
+  background: var(--bg);
+}
+
+.goal-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.goal-templates button {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--mute);
+  border-radius: 99px;
+  padding: 3px 9px;
+  font: 600 11px var(--ui);
+  cursor: pointer;
+}
+
+.goal-templates button:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: var(--accbg);
+}
+
+.goal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.goal-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+.goal-save-btn {
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+}
+
+.goal-save-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.goal-clear-btn {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--warn);
+}
+
+.goal-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+.goal-refresh-btn:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: var(--accbg);
+}
+
 /* Floating Arrange Mode Bar */
 .arrange-bar {
   position: fixed;

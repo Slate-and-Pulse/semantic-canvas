@@ -226,6 +226,7 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
     canvasId: canvasId || generateId('cv'),
+    goal: 'Design a practical hybrid-work policy that protects deep focus without sacrificing junior onboarding or cross-team alignment.',
     cards: [c1, c2, cBridge, c3, c4],
     groups,
     edges,
@@ -367,6 +368,7 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
     canvasId: canvasId || generateId('cv'),
+    goal: 'Prioritize Q3 product launch tasks to eliminate launch-day reliability risks first, then ship high-leverage onboarding wins.',
     cards: [t1, t2, t3, t4, t5, t6],
     groups,
     edges: [],

@@ -28,11 +28,44 @@ export type ResolvedModel =
   | { kind: 'demo'; label: string }
   | { kind: 'lm'; model: vscode.LanguageModelChat; label: string };
 
+function scoreModelForTier(m: vscode.LanguageModelChat, tier: ModelTier): number {
+  const key = `${m.family || ''} ${m.id || ''} ${m.name || ''}`.toLowerCase();
+  const isMiniOrFast = /\b(mini|nano|haiku|flash|lite|small)\b/.test(key);
+  if (tier === 'fast') {
+    if (key.includes('gpt-4.1-mini')) return 100;
+    if (key.includes('gpt-4o-mini')) return 95;
+    if (key.includes('claude') && key.includes('haiku')) return 92;
+    if (key.includes('gemini') && key.includes('flash')) return 90;
+    if (key.includes('gpt-4.1') && !isMiniOrFast) return 80;
+    if (key.includes('gpt-4o') && !isMiniOrFast) return 75;
+    if (isMiniOrFast) return 70;
+    return 50;
+  }
+  // 'smart' tier: prefer flagship reasoning/writing models over mini/nano variants
+  if (key.includes('claude') && key.includes('sonnet') && /4|3\.7|3-7/.test(key)) return 105;
+  if (key.includes('claude') && key.includes('sonnet')) return 100;
+  if (key.includes('gpt-4.1') && !isMiniOrFast) return 96;
+  if (key.includes('gpt-4o') && !isMiniOrFast) return 92;
+  if (key.includes('gemini') && key.includes('pro')) return 90;
+  if (/\b(o3|o4-mini|o1)\b/.test(key)) return 86;
+  if (key.includes('claude') && !isMiniOrFast) return 84;
+  if (key.includes('gpt-4') && !isMiniOrFast) return 80;
+  if (isMiniOrFast) return 40;
+  return 60;
+}
+
+export function rankModelsForTier(
+  models: vscode.LanguageModelChat[],
+  tier: ModelTier
+): vscode.LanguageModelChat[] {
+  return [...models].sort((a, b) => scoreModelForTier(b, tier) - scoreModelForTier(a, tier));
+}
+
 /**
  * Picks a language model:
  * 1. Built-in Demo provider if configured as 'demo'
  * 2. Configured family preferring Copilot, then any vendor matching that family
- * 3. Fallback to any Copilot model, then any available vscode.lm vendor
+ * 3. Smart tier-ranked fallback preferring Copilot, then any available vscode.lm vendor
  */
 export async function pickModel(tier: ModelTier): Promise<ResolvedModel | null> {
   const cfg = getExtensionConfig();
@@ -51,22 +84,26 @@ export async function pickModel(tier: ModelTier): Promise<ResolvedModel | null> 
   if (family) {
     const copilotMatch = await vscode.lm.selectChatModels({ vendor: 'copilot', family });
     if (copilotMatch.length > 0) {
-      return { kind: 'lm', model: copilotMatch[0], label: formatModelLabel(copilotMatch[0]) };
+      const best = rankModelsForTier(copilotMatch, tier)[0];
+      return { kind: 'lm', model: best, label: formatModelLabel(best) };
     }
     const anyVendorMatch = await vscode.lm.selectChatModels({ family });
     if (anyVendorMatch.length > 0) {
-      return { kind: 'lm', model: anyVendorMatch[0], label: formatModelLabel(anyVendorMatch[0]) };
+      const best = rankModelsForTier(anyVendorMatch, tier)[0];
+      return { kind: 'lm', model: best, label: formatModelLabel(best) };
     }
   }
 
   const copilotAny = await vscode.lm.selectChatModels({ vendor: 'copilot' });
   if (copilotAny.length > 0) {
-    return { kind: 'lm', model: copilotAny[0], label: formatModelLabel(copilotAny[0]) };
+    const best = rankModelsForTier(copilotAny, tier)[0];
+    return { kind: 'lm', model: best, label: formatModelLabel(best) };
   }
 
   const anyModels = await vscode.lm.selectChatModels({});
   if (anyModels.length > 0) {
-    return { kind: 'lm', model: anyModels[0], label: formatModelLabel(anyModels[0]) };
+    const best = rankModelsForTier(anyModels, tier)[0];
+    return { kind: 'lm', model: best, label: formatModelLabel(best) };
   }
 
   return null;

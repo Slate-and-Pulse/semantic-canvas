@@ -31,6 +31,7 @@ import {
   unwrapMarkdown,
 } from '../shared/parsers';
 import {
+  CanvasContextDigest,
   abstractPrompt,
   accentClassifyPrompt,
   axisScorePrompt,
@@ -83,6 +84,7 @@ import { CustomAxisSheet } from './components/CustomAxisSheet';
 import { DemoSheet } from './components/DemoSheet';
 import { EdgesLayer } from './components/EdgesLayer';
 import { ExportSheet, SynthesisDestination, SynthesisFormat } from './components/ExportSheet';
+import { GoalPopover } from './components/GoalPopover';
 import { HelpPopover } from './components/HelpPopover';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { LensPicker } from './components/LensPicker';
@@ -163,6 +165,75 @@ interface ArrangeBaseline {
 
 function buildCardsSignature(cards: { id: string; title: string; summary: string }[]): string {
   return cards.map(c => `${c.id}:${c.title}:${c.summary.slice(0, 80)}`).join('|');
+}
+
+function buildCanvasContextForCards(
+  doc: CanvasDocument,
+  focusCardIds: string[] = []
+): CanvasContextDigest {
+  const focusSet = new Set(focusCardIds);
+  const byId = new Map(doc.cards.map(c => [c.id, c]));
+  const ctx: CanvasContextDigest = {};
+  if (doc.goal?.trim()) {
+    ctx.goal = doc.goal.trim();
+  }
+
+  const seenIds = new Set<string>(focusSet);
+  if (focusCardIds.length === 1) {
+    const card = byId.get(focusCardIds[0]);
+    if (card?.groupId) {
+      const grp = doc.groups.find(g => g.id === card.groupId);
+      if (grp) {
+        ctx.groupLabel = grp.label;
+        const sibTitles: string[] = [];
+        for (const id of grp.cardIds) {
+          if (seenIds.has(id)) continue;
+          const sib = byId.get(id);
+          if (sib?.title) {
+            sibTitles.push(sib.title);
+            seenIds.add(id);
+          }
+          if (sibTitles.length >= 8) break;
+        }
+        if (sibTitles.length > 0) ctx.siblingTitles = sibTitles;
+      }
+    }
+  }
+
+  if (focusSet.size > 0) {
+    const neighborIds = new Set<string>();
+    for (const e of doc.edges) {
+      if (e.kind === 'import_hierarchy') continue;
+      if (focusSet.has(e.from) && !focusSet.has(e.to)) neighborIds.add(e.to);
+      if (focusSet.has(e.to) && !focusSet.has(e.from)) neighborIds.add(e.from);
+    }
+    for (const id of focusSet) {
+      const c = byId.get(id);
+      if (c?.unfoldMeta?.parentCardId && !focusSet.has(c.unfoldMeta.parentCardId)) {
+        neighborIds.add(c.unfoldMeta.parentCardId);
+      }
+    }
+    const linkedNeighbors: { title: string; summary: string }[] = [];
+    for (const nid of neighborIds) {
+      const nb = byId.get(nid);
+      if (nb && (nb.title || nb.summary)) {
+        linkedNeighbors.push({ title: nb.title || 'Note', summary: nb.summary || '' });
+        seenIds.add(nid);
+      }
+      if (linkedNeighbors.length >= 4) break;
+    }
+    if (linkedNeighbors.length > 0) ctx.linkedNeighbors = linkedNeighbors;
+
+    const otherTitles: string[] = [];
+    for (const c of doc.cards) {
+      if (seenIds.has(c.id) || !c.title) continue;
+      otherTitles.push(c.title);
+      if (otherTitles.length >= 12) break;
+    }
+    if (otherTitles.length > 0) ctx.otherTitles = otherTitles;
+  }
+
+  return ctx;
 }
 
 const EDIT_TIPS = [
@@ -352,6 +423,7 @@ export function App() {
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
   const [demoSheetOpen, setDemoSheetOpen] = useState(false);
   const [tipIndex, setTipIndex] = useState(0);
   const [readerCardId, setReaderCardId] = useState<string | null>(null);
@@ -487,7 +559,12 @@ export function App() {
         const subset =
           useSelection && selectedIdsRef.current.size >= 2 ? selectedIdsRef.current : undefined;
         const serialized = serializeForSynthesis(docRef.current, subset);
-        const prompt = synthesizeMarkdownPrompt(format, serialized, customInstructions);
+        const prompt = synthesizeMarkdownPrompt(
+          format,
+          serialized,
+          customInstructions,
+          buildCanvasContextForCards(docRef.current)
+        );
         const { promise } = requestLlm(prompt, 'smart');
         const raw = await promise;
         const md = unwrapMarkdown(raw);
@@ -724,7 +801,9 @@ export function App() {
             id: toCard.id,
             title: toCard.title,
             text: toCard.parts.map(p => p.text).join('\n'),
-          }
+          },
+          undefined,
+          buildCanvasContextForCards(docRef.current, [fromId, toId])
         );
         const { promise } = requestLlm(prompt, 'smart');
         const raw = await promise;
@@ -823,7 +902,11 @@ export function App() {
         }));
         const allParts = members.flatMap(m => m.parts.map(p => structuredClone(p)));
         const validPartIds = allParts.map(p => p.id);
-        const prompt = distillGroupPrompt(group.label, cardInputs);
+        const prompt = distillGroupPrompt(
+          group.label,
+          cardInputs,
+          buildCanvasContextForCards(docRef.current, members.map(m => m.id))
+        );
         const { promise } = requestLlm(prompt, 'smart');
         const raw = await promise;
         const parsed = parseDistillGroupResult(raw, validPartIds);
@@ -901,7 +984,8 @@ export function App() {
     try {
       const prompt = spotlightPrompt(
         q,
-        list.map(c => ({ id: c.id, title: c.title, summary: c.summary }))
+        list.map(c => ({ id: c.id, title: c.title, summary: c.summary })),
+        buildCanvasContextForCards(docRef.current)
       );
       const { promise } = requestLlm(prompt, 'fast');
       const raw = await promise;
@@ -935,7 +1019,8 @@ export function App() {
     toast('Scanning for contradictions…');
     try {
       const prompt = contradictionScanPrompt(
-        list.map(c => ({ id: c.id, title: c.title, summary: c.summary }))
+        list.map(c => ({ id: c.id, title: c.title, summary: c.summary })),
+        buildCanvasContextForCards(docRef.current)
       );
       const { promise } = requestLlm(prompt, 'smart');
       const raw = await promise;
@@ -1142,9 +1227,10 @@ export function App() {
       try {
         const isMulti = card.parts.length > 1;
         const intent: MergeIntent = card.mergeMeta?.intent || 'synthesize';
+        const ctx = buildCanvasContextForCards(docRef.current, [cardId]);
         const prompt = isMulti
-          ? mergePrompt(card.parts, intent, card.mergeMeta?.steer)
-          : abstractPrompt(card.parts[0] || createPart(''));
+          ? mergePrompt(card.parts, intent, card.mergeMeta?.steer, ctx)
+          : abstractPrompt(card.parts[0] || createPart(''), ctx);
 
         const { promise } = requestLlm(prompt, isMulti ? 'smart' : 'fast');
         const raw = await promise;
@@ -1234,7 +1320,8 @@ export function App() {
         groupOverviewBusyRef.current.add(g.id);
         const prompt = groupOverviewPrompt(
           g.label,
-          members.map(m => ({ id: m.id, title: m.title, summary: m.summary }))
+          members.map(m => ({ id: m.id, title: m.title, summary: m.summary })),
+          buildCanvasContextForCards(docRef.current)
         );
         void requestLlm(prompt, 'fast')
           .promise.then(raw => {
@@ -1392,7 +1479,12 @@ export function App() {
       if (strategy === 'distill') {
         setImportBusy(true);
         try {
-          const prompt = distillDocumentPrompt(parsed.title, parsed.rawText, 6);
+          const prompt = distillDocumentPrompt(
+            parsed.title,
+            parsed.rawText,
+            6,
+            buildCanvasContextForCards(docRef.current)
+          );
           const { promise } = requestLlm(prompt, 'smart');
           const raw = await promise;
           const distilled = parseDistillDocumentResult(raw);
@@ -1718,6 +1810,10 @@ export function App() {
           setHelpOpen(false);
           return;
         }
+        if (goalOpen) {
+          setGoalOpen(false);
+          return;
+        }
         if (customAxisOpen) {
           setCustomAxisOpen(false);
           return;
@@ -1814,6 +1910,7 @@ export function App() {
     demoSheetOpen,
     exportSheetOpen,
     fitAll,
+    goalOpen,
     handleSaveCanvas,
     helpOpen,
     pendingImport,
@@ -1840,9 +1937,11 @@ export function App() {
         if (!card) return;
         setBusyCards(prev => ({ ...prev, [cardId]: true }));
         try {
-          const prompt = customLensPrompt(promptText, [
-            { id: card.id, title: card.title, text: card.parts.map(p => p.text).join('\n') },
-          ]);
+          const prompt = customLensPrompt(
+            promptText,
+            [{ id: card.id, title: card.title, text: card.parts.map(p => p.text).join('\n') }],
+            buildCanvasContextForCards(docRef.current, [cardId])
+          );
           const { promise } = requestLlm(prompt, 'smart');
           const raw = await promise;
           const parsed = parseLensResult(raw);
@@ -1965,7 +2064,12 @@ export function App() {
       setBusyCards(prev => ({ ...prev, [cardId]: true }));
 
       try {
-        const prompt = unfoldPrompt(card.parts, modeArg, count);
+        const prompt = unfoldPrompt(
+          card.parts,
+          modeArg,
+          count,
+          buildCanvasContextForCards(docRef.current, [cardId])
+        );
         const { promise } = requestLlm(prompt, 'smart');
         const raw = await promise;
         const items = parseUnfoldResult(raw, modeArg === 'parts' ? count : 6);
@@ -2442,7 +2546,7 @@ export function App() {
 
       try {
         if (op === 'themes' || op === 'suggest') {
-          const prompt = themeClusterPrompt(cardBriefs);
+          const prompt = themeClusterPrompt(cardBriefs, buildCanvasContextForCards(docRef.current));
           const { promise } = requestLlm(prompt, 'fast');
           const raw = await promise;
           const parsed = parseThemeClustersResult(raw, validIds);
@@ -2522,7 +2626,12 @@ export function App() {
             : op === 'concrete'
               ? ['Abstract', 'Concrete']
               : ['Cause', 'Effect'];
-        const prompt = axisScorePrompt(cardBriefs, lowLabel, highLabel);
+        const prompt = axisScorePrompt(
+          cardBriefs,
+          lowLabel,
+          highLabel,
+          buildCanvasContextForCards(docRef.current)
+        );
         const { promise } = requestLlm(prompt, 'fast');
         const raw = await promise;
         const parsed = parseAxisScoresResult(raw, validIds);
@@ -2594,13 +2703,21 @@ export function App() {
 
       const cardBriefs = list.map(c => ({ id: c.id, title: c.title, summary: c.summary }));
       const validIds = list.map(c => c.id);
-      const cacheKey = `quad:${xLow.toLowerCase()}|${xHigh.toLowerCase()}|${yLow.toLowerCase()}|${yHigh.toLowerCase()}:${buildCardsSignature(cardBriefs)}`;
+      const goalKey = (docRef.current.goal || '').trim().toLowerCase();
+      const cacheKey = `quad:${xLow.toLowerCase()}|${xHigh.toLowerCase()}|${yLow.toLowerCase()}|${yHigh.toLowerCase()}:${goalKey}:${buildCardsSignature(cardBriefs)}`;
 
       try {
         let parsed = sessionAttrCacheRef.current.get(cacheKey) as ParsedQuadrantScores | undefined;
         if (!parsed) {
           toast('Mapping cards across 2D quadrant…');
-          const prompt = quadrantScorePrompt(cardBriefs, xLow, xHigh, yLow, yHigh);
+          const prompt = quadrantScorePrompt(
+            cardBriefs,
+            xLow,
+            xHigh,
+            yLow,
+            yHigh,
+            buildCanvasContextForCards(docRef.current)
+          );
           const { promise } = requestLlm(prompt, 'fast');
           const raw = await promise;
           parsed = parseQuadrantScoresResult(raw, validIds);
@@ -2700,13 +2817,18 @@ export function App() {
 
       const cardBriefs = list.map(c => ({ id: c.id, title: c.title, summary: c.summary }));
       const validIds = list.map(c => c.id);
-      const cacheKey = `accent:${cleanCrit.toLowerCase()}:${buildCardsSignature(cardBriefs)}`;
+      const goalKey = (docRef.current.goal || '').trim().toLowerCase();
+      const cacheKey = `accent:${cleanCrit.toLowerCase()}:${goalKey}:${buildCardsSignature(cardBriefs)}`;
 
       try {
         let parsed = sessionAttrCacheRef.current.get(cacheKey) as ParsedAccentClassify | undefined;
         if (!parsed) {
           toast(`Coloring cards by ${cleanCrit}…`);
-          const prompt = accentClassifyPrompt(cardBriefs, cleanCrit);
+          const prompt = accentClassifyPrompt(
+            cardBriefs,
+            cleanCrit,
+            buildCanvasContextForCards(docRef.current)
+          );
           const { promise } = requestLlm(prompt, 'fast');
           const raw = await promise;
           parsed = parseAccentClassifyResult(raw, validIds);
@@ -2872,6 +2994,7 @@ export function App() {
     setExpMenuOpen(false);
     setCfgOpen(false);
     setHelpOpen(false);
+    setGoalOpen(false);
 
     zCounterRef.current += 1;
     setZIndices(prev => ({ ...prev, [card.id]: zCounterRef.current }));
@@ -2968,6 +3091,7 @@ export function App() {
     setExpMenuOpen(false);
     setCfgOpen(false);
     setHelpOpen(false);
+    setGoalOpen(false);
     setSelLensOpen(false);
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3671,7 +3795,7 @@ export function App() {
           {logoUrl && <img class="empty-logo" src={logoUrl} alt="Semantic Canvas logo" />}
           <h2>Semantic Canvas</h2>
           <p class="empty-lead">
-            A spatial thinking workspace where notes zoom between concepts and prose—and AI helps
+            A spatial thinking workspace where notes zoom between concepts and prose - and AI helps
             you unpack, connect, arrange, and synthesize them.
           </p>
           <div class="empty-uses">
@@ -3787,6 +3911,22 @@ export function App() {
             <Icon name="link" />
           </button>
         )}
+        <button
+          id="goal-btn"
+          type="button"
+          class={`goal-btn${doc.goal?.trim() ? ' has-goal' : ''}${goalOpen ? ' active-top-btn' : ''}`}
+          title={doc.goal?.trim() ? `Canvas Goal: ${doc.goal.trim()}` : 'Set a Canvas Goal / Context for AI'}
+          onClick={() => {
+            setGoalOpen(o => !o);
+            setOrgMenuOpen(false);
+            setExpMenuOpen(false);
+            setCfgOpen(false);
+            setHelpOpen(false);
+          }}
+        >
+          <Icon name="target" size={14} />
+          <span>{doc.goal?.trim() ? doc.goal.trim() : 'Goal…'}</span>
+        </button>
         <div class="hint" id="hint">
           {!hintHidden && (
             <div class="hint-pill">
@@ -4131,6 +4271,42 @@ export function App() {
           busy={importBusy}
           onConfirm={(strategy, chosen) => void executeImport(strategy, chosen)}
           onCancel={() => setPendingImport(null)}
+        />
+      )}
+
+      {goalOpen && (
+        <GoalPopover
+          goal={doc.goal || ''}
+          unlockedCardCount={doc.cards.filter(c => !c.summaryPinned && !c.lazy).length}
+          onSave={nextGoal => {
+            const cleaned = nextGoal.trim().slice(0, 600);
+            updateDoc(prev => {
+              const next = cloneDoc(prev);
+              if (cleaned) next.goal = cleaned;
+              else delete next.goal;
+              return next;
+            });
+            setGoalOpen(false);
+            toast(cleaned ? 'Canvas goal saved for upcoming AI operations.' : 'Canvas goal cleared.');
+          }}
+          onRefreshUnlocked={nextGoal => {
+            const cleaned = nextGoal.trim().slice(0, 600);
+            const targetIds = docRef.current.cards
+              .filter(c => !c.summaryPinned && !c.lazy)
+              .map(c => c.id);
+            updateDoc(prev => {
+              const next = cloneDoc(prev);
+              if (cleaned) next.goal = cleaned;
+              else delete next.goal;
+              return next;
+            });
+            setGoalOpen(false);
+            if (targetIds.length > 0) {
+              toast(`Re-abstracting ${targetIds.length} unlocked ${targetIds.length === 1 ? 'card' : 'cards'}…`);
+              for (const id of targetIds) void thinkCard(id, true);
+            }
+          }}
+          onClose={() => setGoalOpen(false)}
         />
       )}
 

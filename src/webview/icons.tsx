@@ -46,6 +46,7 @@ const ICON_PATHS = {
   arrowRight: 'M5 12h14M13 6l6 6-6 6',
   help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01',
   play: 'M6 4l14 8-14 8V4Z',
+  target: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-4a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm0-4a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

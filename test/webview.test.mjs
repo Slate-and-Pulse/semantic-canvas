@@ -1193,11 +1193,14 @@ const defaultConfig = {
   await page.click('[data-clear-confirm="1"]');
   await page.waitForTimeout(80);
   ok(
-    'empty canvas shows 3 use-case highlights and Show demo button (#e3)',
+    'empty canvas shows 3 use-case highlights, normal dash in intro, and Show demo button (#e3)',
     await page.evaluate(() => {
       const empty = document.getElementById('empty');
+      const lead = empty?.querySelector('.empty-lead')?.textContent || '';
       return (
         Boolean(empty) &&
+        lead.includes(' - ') &&
+        !lead.includes('—') &&
         empty.querySelectorAll('.empty-use').length === 3 &&
         Boolean(document.getElementById('e3'))
       );
@@ -1208,16 +1211,52 @@ const defaultConfig = {
   await page.click('[data-load-demo="concept"]');
   await page.waitForTimeout(100);
   ok(
-    'loading Conceptual Problem demo from empty canvas populates grouped cards, bridge, and lenses',
+    'loading Conceptual Problem demo from empty canvas populates grouped cards, bridge, lenses, and goal',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
       return (
         d.cards.length === 5 &&
         d.groups.length === 2 &&
+        Boolean(d.goal) &&
         d.cards.some(c => c.kind === 'bridge') &&
         d.cards.some(c => (c.lenses?.length || 0) >= 2)
       );
     })
+  );
+
+  // Canvas Goal popover: saving a new goal does NOT auto-call LLM; explicit Re-abstract passes <canvas_context>
+  const llmCountBeforeGoal = await page.evaluate(() => window.__out.filter(m => m.type === 'llm').length);
+  await page.click('#goal-btn');
+  await page.waitForTimeout(50);
+  ok('Goal pill opens Goal & Context popover (#goalm)', await page.evaluate(() => Boolean(document.getElementById('goalm'))));
+  await page.fill('[data-goal-input="1"]', 'Evaluate trade-offs for a 20-person remote engineering team');
+  await page.click('[data-goal-save="1"]');
+  await page.waitForTimeout(80);
+  ok(
+    'saving Canvas Goal persists doc.goal without auto-rewriting existing cards',
+    await page.evaluate((prevLlm) => {
+      const d = window.__SC__.getDoc();
+      const llmNow = window.__out.filter(m => m.type === 'llm').length;
+      return d.goal === 'Evaluate trade-offs for a 20-person remote engineering team' && llmNow === prevLlm;
+    }, llmCountBeforeGoal)
+  );
+  await page.click('#goal-btn');
+  await page.waitForTimeout(50);
+  await page.click('[data-goal-refresh="1"]');
+  await page.waitForTimeout(180);
+  ok(
+    'Re-abstract unlocked cards sends <canvas_context> containing the active goal and sibling context',
+    await page.evaluate((prevLlm) => {
+      const llmMsgs = window.__out.filter(m => m.type === 'llm').slice(prevLlm);
+      return (
+        llmMsgs.length >= 1 &&
+        llmMsgs.some(
+          m =>
+            m.prompt.includes('<canvas_context>') &&
+            m.prompt.includes('Evaluate trade-offs for a 20-person remote engineering team')
+        )
+      );
+    }, llmCountBeforeGoal)
   );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));

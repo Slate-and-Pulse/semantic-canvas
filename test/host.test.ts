@@ -317,6 +317,19 @@ describe('extension host', () => {
     assert.equal(fallback?.kind, 'lm');
     assert.equal(fallback?.label, 'GEMINI-PRO (google)');
 
+    // Automatic tier ranking: smart prefers flagship over mini; fast prefers mini
+    state.models = [
+      makeModel('gpt-4o-mini', 'copilot'),
+      makeModel('claude-3.7-sonnet', 'copilot'),
+      makeModel('gpt-4o', 'copilot'),
+    ];
+    state.cfg.modelFamily = '';
+    state.cfg.fastModelFamily = '';
+    const smartPick = await ext._test.pickModel('smart');
+    const fastPick = await ext._test.pickModel('fast');
+    assert.equal(smartPick?.label, 'CLAUDE-3.7-SONNET');
+    assert.equal(fastPick?.label, 'GPT-4O-MINI');
+
     // Built-in Demo mode
     state.cfg.modelFamily = 'demo';
     const demo = await ext._test.pickModel('smart');

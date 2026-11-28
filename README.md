@@ -106,7 +106,7 @@ No Copilot subscription? Run **Semantic Canvas: Select Language Model** and pick
 
 ## Development & Testing
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for the full local build, `F5` debug, and `.vsix` reinstall workflow.
+See `DEVELOPMENT.md` in the repository root for the full local build, `F5` debug, and `.vsix` reinstall workflow.
 
 ```bash
 npm install

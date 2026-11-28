@@ -193,6 +193,7 @@ export interface HistoryEntry {
 export interface CanvasDocument {
   schemaVersion: typeof SCHEMA_VERSION;
   canvasId: string;
+  goal?: string;
   cards: Card[];
   groups: Group[];
   edges: Edge[];
@@ -403,12 +404,15 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
     typeof obj.canvasId === 'string' && obj.canvasId.trim()
       ? obj.canvasId.trim()
       : generateId('cv');
+  const goal =
+    typeof obj.goal === 'string' && obj.goal.trim() ? obj.goal.trim().slice(0, 600) : undefined;
 
   return {
     ok: true,
     doc: {
       schemaVersion: SCHEMA_VERSION,
       canvasId,
+      ...(goal ? { goal } : {}),
       cards,
       groups,
       edges,
@@ -522,9 +526,11 @@ export function serializeCanvas(doc: CanvasDocument): string {
     .map(normalizeEdge)
     .filter(e => activeCardIds.has(e.from) && activeCardIds.has(e.to));
 
+  const cleanGoal = doc.goal?.trim().slice(0, 600);
   const out: CanvasDocument = {
     schemaVersion: SCHEMA_VERSION,
     canvasId: doc.canvasId,
+    ...(cleanGoal ? { goal: cleanGoal } : {}),
     cards: sortedCards,
     groups: cleanGroups,
     edges: cleanEdges,

@@ -34,6 +34,7 @@ import {
   customLensPrompt,
   distillDocumentPrompt,
   distillGroupPrompt,
+  formatCanvasContext,
   mergePrompt,
   quadrantScorePrompt,
   spotlightPrompt,
@@ -478,5 +479,66 @@ describe('Phase 4: 2D Quadrants, semantic color accents & attribute undo', () =>
     assert.equal(undone.cards.find(c => c.id === 'c_1')?.attributes, undefined);
     assert.equal(undone.cards.find(c => c.id === 'c_2')?.attributes?.accent, 'blue');
     assert.equal(undone.cards.find(c => c.id === 'c_2')?.attributes?.role, 'Claim');
+  });
+});
+
+describe('AI quality: Canvas Goal, context digest & grounded prompts', () => {
+  it('persists optional doc.goal in schema v2 and omits it when empty', () => {
+    const doc = createEmptyCanvas('cv_goal');
+    const withoutGoal = JSON.parse(serializeCanvas(doc));
+    assert.equal('goal' in withoutGoal, false);
+
+    doc.goal = '  Prioritize Q3 reliability fixes before growth tasks  ';
+    const serialized = serializeCanvas(doc);
+    const parsed = parseCanvasDocument(serialized);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.doc.goal, 'Prioritize Q3 reliability fixes before growth tasks');
+    }
+  });
+
+  it('embeds compact <canvas_context> and writing craft rules without polluting <card> tags', () => {
+    const ctx = {
+      goal: 'Eliminate launch blockers first',
+      groupLabel: 'Launch Blockers',
+      siblingTitles: ['Audit Rate Limits', 'Rotate Tokens'],
+      linkedNeighbors: [{ title: 'Checkout SLA', summary: 'Must stay under 600ms on mobile.' }],
+      otherTitles: ['Write Changelog'],
+    };
+    const block = formatCanvasContext(ctx);
+    assert.ok(block.startsWith('<canvas_context>') && block.endsWith('</canvas_context>'));
+    assert.ok(block.includes('Eliminate launch blockers first'));
+    assert.ok(block.includes('Launch Blockers'));
+    assert.ok(!block.includes('<card'), 'canvas_context must not contain <card> tags');
+
+    const p = createPart('Fix Android checkout stall of 2.8s on payment screen.', null, 'p_1');
+    const absPrompt = abstractPrompt(p, ctx);
+    assert.ok(absPrompt.includes('Reply in the same language'));
+    assert.ok(absPrompt.includes('Never use meta-filler'));
+    assert.ok(absPrompt.includes('<canvas_context>'));
+
+    const abs = parseAbstractResult(runDemoPrompt(absPrompt));
+    assert.ok(abs.title && abs.summary);
+
+    const lensPrompt = customLensPrompt('Operational Risks', [{ id: 'c_1', title: 'Checkout', text: p.text }], ctx);
+    assert.ok(lensPrompt.includes('<canvas_context>'));
+    const lens = parseLensResult(runDemoPrompt(lensPrompt));
+    assert.ok(lens.title && lens.summary);
+
+    const quadPrompt = quadrantScorePrompt(
+      [
+        { id: 'c_1', title: 'Fix lag', summary: p.text },
+        { id: 'c_2', title: 'Write post', summary: 'Draft launch announcement.' },
+      ],
+      'Low Effort',
+      'High Effort',
+      'Low Impact',
+      'High Impact',
+      ctx
+    );
+    assert.ok(quadPrompt.includes('0.05 to 0.95'));
+    assert.ok(quadPrompt.includes('<canvas_context>'));
+    const quad = parseQuadrantScoresResult(runDemoPrompt(quadPrompt), ['c_1', 'c_2']);
+    assert.equal(quad.scores.length, 2);
   });
 });
