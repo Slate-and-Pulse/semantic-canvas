@@ -13,15 +13,19 @@ export interface HostConfigState {
 export type WebviewToHostMessage =
   | { type: 'ready' }
   | { type: 'edit'; text: string }
+  | { type: 'save'; text?: string }
   | { type: 'llm'; id: number; prompt: string; tier: ModelTier }
   | { type: 'cancel'; id: number }
   | { type: 'import' }
   | { type: 'pickModel' }
   | { type: 'open'; src: CardSource | string }
-  | { type: 'openMarkdown'; content: string; title?: string };
+  | { type: 'openMarkdown'; content: string; title?: string }
+  | { type: 'copyText'; text: string }
+  | { type: 'exportJson'; text: string; suggestedName?: string };
 
 export type HostToWebviewMessage =
   | { type: 'load'; text: string }
+  | { type: 'saved' }
   | { type: 'config'; config: HostConfigState }
   | { type: 'llm'; id: number; text?: string; error?: string; code?: string }
   | { type: 'addNote'; text: string; src: CardSource | null }

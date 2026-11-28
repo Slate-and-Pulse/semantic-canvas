@@ -20,6 +20,7 @@ import {
   parseThemeClustersResult,
   parseUnfoldResult,
   splitSentences,
+  unwrapMarkdown,
 } from '../shared/parsers';
 import {
   abstractPrompt,
@@ -28,6 +29,7 @@ import {
   distillDocumentPrompt,
   groupOverviewPrompt,
   mergePrompt,
+  synthesizeMarkdownPrompt,
   themeClusterPrompt,
   thumbSvgPrompt,
   unfoldPrompt,
@@ -62,6 +64,7 @@ import {
 import { ArrangeBar } from './components/ArrangeBar';
 import { CardView, PendingPreview } from './components/CardView';
 import { EdgesLayer } from './components/EdgesLayer';
+import { ExportSheet, SynthesisFormat } from './components/ExportSheet';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
@@ -159,6 +162,77 @@ function getParentIdOfDerivedCard(card: Card): string | null {
   return null;
 }
 
+function buildCanvasMarkdownExport(doc: CanvasDocument, subsetIds?: Set<string>): string {
+  const activeCards = subsetIds
+    ? doc.cards.filter(c => subsetIds.has(c.id))
+    : doc.cards;
+  const cardById = new Map(activeCards.map(c => [c.id, c]));
+  const groupedIds = new Set<string>();
+  const lines: string[] = ['# Semantic Canvas Notes', ''];
+
+  const renderCard = (c: Card) => {
+    lines.push(`### ${c.title || 'Untitled'}`);
+    if (c.summary) {
+      lines.push('', `> ${c.summary}`);
+    }
+    for (const p of c.parts) {
+      if (p.text.trim()) lines.push('', p.text.trim());
+    }
+    if (c.source) {
+      lines.push('', `*Source: ${c.source.title || c.source.uri}*`);
+    }
+    lines.push('');
+  };
+
+  for (const g of doc.groups) {
+    const members = g.cardIds
+      .map(id => cardById.get(id))
+      .filter((c): c is Card => Boolean(c));
+    if (members.length === 0) continue;
+    lines.push(`## ${g.label}`, '');
+    if (g.overview) lines.push(g.overview, '');
+    for (const m of members) {
+      groupedIds.add(m.id);
+      renderCard(m);
+    }
+  }
+
+  const ungrouped = activeCards.filter(c => !groupedIds.has(c.id));
+  if (ungrouped.length > 0) {
+    if (groupedIds.size > 0) lines.push('## Notes', '');
+    for (const c of ungrouped) renderCard(c);
+  }
+
+  return lines.join('\n').trim() + '\n';
+}
+
+function serializeForSynthesis(doc: CanvasDocument, subsetIds?: Set<string>): string {
+  const activeCards = subsetIds
+    ? doc.cards.filter(c => subsetIds.has(c.id))
+    : doc.cards;
+  const activeSet = new Set(activeCards.map(c => c.id));
+  const payload = {
+    groups: doc.groups
+      .map(g => ({
+        label: g.label,
+        overview: g.overview,
+        cardIds: g.cardIds.filter(id => activeSet.has(id)),
+      }))
+      .filter(g => g.cardIds.length > 0),
+    cards: activeCards.map(c => ({
+      id: c.id,
+      kind: c.kind,
+      title: c.title,
+      summary: c.summary,
+      text: c.parts.map(p => p.text).join('\n\n').slice(0, 1500),
+      source: c.source?.title || c.source?.uri || null,
+      unresolved: c.mergeMeta?.unresolved || c.distillMeta?.unresolved || [],
+      lenses: (c.lenses || []).map(l => ({ label: l.label, summary: l.summary })),
+    })),
+  };
+  return JSON.stringify(payload, null, 2).slice(0, 18000);
+}
+
 export function App() {
   const [doc, setDoc] = useState<CanvasDocument>(() => createEmptyCanvas());
   const docRef = useRef<CanvasDocument>(doc);
@@ -219,6 +293,11 @@ export function App() {
   const [pullSel, setPullSel] = useState<PullSelection | null>(null);
 
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
+  const [expMenuOpen, setExpMenuOpen] = useState(false);
+  const [exportSheetOpen, setExportSheetOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [hasUnsaved, setHasUnsaved] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [hintHidden, setHintHidden] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -259,12 +338,76 @@ export function App() {
         const next = updater(prev);
         docRef.current = next;
         if (shouldPersist) {
+          setHasUnsaved(true);
           schedulePersist(next);
         }
         return next;
       });
     },
     [schedulePersist]
+  );
+
+  const handleSaveCanvas = useCallback(() => {
+    if (persistTimerRef.current) {
+      window.clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    const serialized = serializeCanvas(docRef.current);
+    lastPushedRef.current = serialized;
+    postToHost({ type: 'save', text: serialized });
+  }, []);
+
+  const handleClearCanvas = useCallback(() => {
+    setClearConfirmOpen(false);
+    setExpMenuOpen(false);
+    setSelectedIds(new Set());
+    setPendingMerge(null);
+    setPendingPreviews({});
+    setRecentSpawnIds([]);
+    setSuggestions([]);
+    setAxis(null);
+    updateDoc(prev => ({
+      ...createEmptyCanvas(prev.canvasId),
+    }));
+    toast('Canvas cleared. Press Ctrl+Z to undo.');
+  }, [toast, updateDoc]);
+
+  const handleCopyMarkdown = useCallback(() => {
+    setExpMenuOpen(false);
+    if (docRef.current.cards.length === 0) {
+      toast('Canvas is empty.');
+      return;
+    }
+    const md = buildCanvasMarkdownExport(docRef.current);
+    postToHost({ type: 'copyText', text: md });
+    toast('Copied canvas as Markdown to clipboard.');
+  }, [toast]);
+
+  const handleExportJson = useCallback(() => {
+    setExpMenuOpen(false);
+    postToHost({ type: 'exportJson', text: serializeCanvas(docRef.current) });
+  }, []);
+
+  const handleSynthesizeToMarkdown = useCallback(
+    async (format: SynthesisFormat, useSelection: boolean, customInstructions: string) => {
+      setExportBusy(true);
+      try {
+        const subset = useSelection && selectedIdsRef.current.size >= 2 ? selectedIdsRef.current : undefined;
+        const serialized = serializeForSynthesis(docRef.current, subset);
+        const prompt = synthesizeMarkdownPrompt(format, serialized, customInstructions);
+        const { promise } = requestLlm(prompt, 'smart');
+        const raw = await promise;
+        const md = unwrapMarkdown(raw);
+        postToHost({ type: 'openMarkdown', content: md });
+        setExportSheetOpen(false);
+        toast('Opened synthesized Markdown in a new editor tab.');
+      } catch (err) {
+        toast(formatLlmError(err));
+      } finally {
+        setExportBusy(false);
+      }
+    },
+    [toast]
   );
 
   const triggerGlide = useCallback((ids: string[]) => {
@@ -304,21 +447,20 @@ export function App() {
     return { branchChildCounts: counts, collapsedBranchHiddenIds: hidden };
   }, [doc.cards]);
 
-  const fitAll = useCallback(
-    (targetCards?: Card[]) => {
-      const list = (targetCards ?? docRef.current.cards).filter(
-        c => !collapsedBranchHiddenIds.has(c.id)
-      );
-      const fitted = computeFitViewport(
-        list,
-        window.innerWidth,
-        window.innerHeight,
-        measuredHeightsRef.current
-      );
-      if (fitted) setView(fitted);
-    },
-    [collapsedBranchHiddenIds]
-  );
+  const collapsedBranchHiddenIdsRef = useRef<Set<string>>(collapsedBranchHiddenIds);
+  collapsedBranchHiddenIdsRef.current = collapsedBranchHiddenIds;
+
+  const fitAll = useCallback((targetCards?: Card[]) => {
+    const hidden = collapsedBranchHiddenIdsRef.current;
+    const list = (targetCards ?? docRef.current.cards).filter(c => !hidden.has(c.id));
+    const fitted = computeFitViewport(
+      list,
+      window.innerWidth,
+      window.innerHeight,
+      measuredHeightsRef.current
+    );
+    if (fitted) setView(fitted);
+  }, []);
 
   /* ---------------- Edit Mode <-> Arrange Mode ---------------- */
   const enterArrangeMode = useCallback(() => {
@@ -773,13 +915,29 @@ export function App() {
     [fitAll, pendingImport, thinkCard, toast, updateDoc]
   );
 
-  /* ---------------- Host Messages ---------------- */
+  /* ---------------- Host Messages (mount-only: ready sent strictly ONCE) ---------------- */
+  const hostHandlersRef = useRef({
+    addExternalNote,
+    fitAll,
+    stageExternalImport,
+    thinkCard,
+    toast,
+  });
+  hostHandlersRef.current = {
+    addExternalNote,
+    fitAll,
+    stageExternalImport,
+    thinkCard,
+    toast,
+  };
+
   useEffect(() => {
     const unsub = onHostMessage((msg: HostToWebviewMessage) => {
+      const handlers = hostHandlersRef.current;
       if (msg.type === 'load') {
         const parsed = parseCanvasDocument(msg.text);
         if (!parsed.ok) {
-          toast(parsed.error);
+          handlers.toast(parsed.error);
           return;
         }
         loadingDocRef.current = true;
@@ -790,6 +948,7 @@ export function App() {
         setDoc(parsed.doc);
         docRef.current = parsed.doc;
         lastPushedRef.current = serializeCanvas(parsed.doc);
+        setHasUnsaved(false);
         setPendingMerge(null);
         setPendingPreviews({});
         setSuggestions([]);
@@ -800,29 +959,32 @@ export function App() {
         if (!loadedRef.current) {
           loadedRef.current = true;
           if (!viewRestoredRef.current && parsed.doc.cards.length > 0) {
-            window.setTimeout(() => fitAll(parsed.doc.cards), 30);
+            window.setTimeout(() => handlers.fitAll(parsed.doc.cards), 30);
           }
         }
         for (const c of parsed.doc.cards) {
           if (!c.lazy && c.status === 'pending') {
-            void thinkCard(c.id);
+            void handlers.thinkCard(c.id);
           }
         }
+      } else if (msg.type === 'saved') {
+        setHasUnsaved(false);
+        handlers.toast('Saved.');
       } else if (msg.type === 'config') {
         setHostConfig(msg.config);
         hostConfigRef.current = msg.config;
       } else if (msg.type === 'addNote') {
-        addExternalNote(msg.text, msg.src);
+        handlers.addExternalNote(msg.text, msg.src);
       } else if (msg.type === 'importText') {
-        stageExternalImport(msg.text, msg.src, msg.name);
+        handlers.stageExternalImport(msg.text, msg.src, msg.name);
       } else if (msg.type === 'triggerSynthesize') {
-        toast('Synthesize to Markdown sheet arrives in Phase 5.');
+        setExportSheetOpen(true);
       }
     });
 
     postToHost({ type: 'ready' });
     return unsub;
-  }, [addExternalNote, fitAll, stageExternalImport, thinkCard, toast]);
+  }, []);
 
   // Selectionchange listener for Pull Out inside Detail textareas
   useEffect(() => {
@@ -930,7 +1092,21 @@ export function App() {
           active.tagName === 'TEXTAREA' ||
           active.isContentEditable);
 
+      if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        handleSaveCanvas();
+        return;
+      }
+
       if (e.key === 'Escape') {
+        if (clearConfirmOpen) {
+          setClearConfirmOpen(false);
+          return;
+        }
+        if (exportSheetOpen) {
+          setExportSheetOpen(false);
+          return;
+        }
         if (pendingImport) {
           setPendingImport(null);
           return;
@@ -948,6 +1124,7 @@ export function App() {
           return;
         }
         setOrgMenuOpen(false);
+        setExpMenuOpen(false);
         setCfgOpen(false);
         setCardMenus({});
         setSelectedIds(new Set());
@@ -973,7 +1150,18 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [addBlankNote, cancelArrangeMode, deleteCards, fitAll, pendingImport, pendingMerge, selLensOpen]);
+  }, [
+    addBlankNote,
+    cancelArrangeMode,
+    clearConfirmOpen,
+    deleteCards,
+    exportSheetOpen,
+    fitAll,
+    handleSaveCanvas,
+    pendingImport,
+    pendingMerge,
+    selLensOpen,
+  ]);
 
   /* ---------------- In-Place Optical Lens Carousel (Single & Multi-Card) ---------------- */
   const applyLensToCards = useCallback(
@@ -1704,6 +1892,7 @@ export function App() {
     if (target?.closest('textarea,input,label,button,a,.ss,.preview-drawer,.lens-picker')) return;
     setHintHidden(true);
     setOrgMenuOpen(false);
+    setExpMenuOpen(false);
     setCfgOpen(false);
 
     zCounterRef.current += 1;
@@ -1753,6 +1942,7 @@ export function App() {
   const handleGroupPointerDown = useCallback((e: PointerEvent, group: Group) => {
     setHintHidden(true);
     setOrgMenuOpen(false);
+    setExpMenuOpen(false);
     setCfgOpen(false);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     viewElRef.current?.setPointerCapture(e.pointerId);
@@ -1779,6 +1969,7 @@ export function App() {
     if (target?.closest('textarea,input,button,a,.ss,.card,.gn,.sug')) return;
     setHintHidden(true);
     setOrgMenuOpen(false);
+    setExpMenuOpen(false);
     setCfgOpen(false);
     setSelLensOpen(false);
 
@@ -2311,6 +2502,34 @@ export function App() {
             <Icon name="link" />
           </button>
         )}
+        <div class="hint" id="hint" style={{ opacity: hintHidden ? 0 : 1 }}>
+          {mode === 'arrange'
+            ? 'Arrange Mode: preview spatial layouts without mutating prose. Apply to commit or Cancel to restore.'
+            : 'Drag cards onto each other to merge. Shift+Drag selects multiple cards. Press N for a new note.'}
+        </div>
+        <button
+          id="save-btn"
+          type="button"
+          title="Save canvas (Ctrl+S)"
+          onClick={handleSaveCanvas}
+        >
+          <Icon name="save" />
+          Save
+          {hasUnsaved && <span class="unsaved-dot" title="Unsaved changes" />}
+        </button>
+        <button
+          id="exp-btn"
+          type="button"
+          title="Export, share, or clear canvas"
+          onClick={() => {
+            setExpMenuOpen(o => !o);
+            setOrgMenuOpen(false);
+            setCfgOpen(false);
+          }}
+        >
+          <Icon name="share" />
+          Export
+        </button>
         <button
           id="gear"
           type="button"
@@ -2318,17 +2537,47 @@ export function App() {
           onClick={() => {
             setCfgOpen(o => !o);
             setOrgMenuOpen(false);
+            setExpMenuOpen(false);
           }}
         >
           <Icon name="gear" />
           {!hostConfig.modelAvailable && '!'}
         </button>
-        <div class="hint" id="hint" style={{ opacity: hintHidden ? 0 : 1 }}>
-          {mode === 'arrange'
-            ? 'Arrange Mode: preview spatial layouts without mutating prose. Apply to commit or Cancel to restore.'
-            : 'Drag cards onto each other to merge. Shift+Drag selects multiple cards. Press N for a new note.'}
-        </div>
       </div>
+
+      {expMenuOpen && (
+        <div id="expm" onPointerDown={e => e.stopPropagation()}>
+          <button
+            type="button"
+            data-exp="synthesize"
+            onClick={() => {
+              setExpMenuOpen(false);
+              setExportSheetOpen(true);
+            }}
+          >
+            <Icon name="sparkle" /> Synthesize to Markdown…
+          </button>
+          <button type="button" data-exp="copy-md" onClick={handleCopyMarkdown}>
+            <Icon name="copy" /> Copy as Markdown
+          </button>
+          <button type="button" data-exp="json" onClick={handleExportJson}>
+            <Icon name="doc" /> Export .semcanvas copy…
+          </button>
+          <div class="menu-sep" />
+          <button
+            type="button"
+            class="danger"
+            data-exp="clear"
+            disabled={doc.cards.length === 0}
+            onClick={() => {
+              setExpMenuOpen(false);
+              setClearConfirmOpen(true);
+            }}
+          >
+            <Icon name="trash" /> Clear canvas…
+          </button>
+        </div>
+      )}
 
       {mode === 'arrange' && (
         <ArrangeBar
@@ -2451,6 +2700,47 @@ export function App() {
         />
       )}
 
+      {exportSheetOpen && (
+        <ExportSheet
+          totalCards={doc.cards.length}
+          selectedCount={selectedIds.size}
+          busy={exportBusy}
+          onSynthesize={(fmt, useSel, custom) =>
+            void handleSynthesizeToMarkdown(fmt, useSel, custom)
+          }
+          onClose={() => setExportSheetOpen(false)}
+        />
+      )}
+
+      {clearConfirmOpen && (
+        <div class="sheet-backdrop" onPointerDown={e => e.stopPropagation()}>
+          <div class="confirm-sheet" id="clear-confirm" role="dialog" aria-label="Clear canvas">
+            <h3>Clear entire canvas?</h3>
+            <p>
+              This removes all {doc.cards.length} {doc.cards.length === 1 ? 'card' : 'cards'} from
+              this canvas. You can still restore everything with VS Code undo (Ctrl+Z).
+            </p>
+            <div class="import-sheet-footer">
+              <button
+                type="button"
+                class="btn-ghost"
+                onClick={() => setClearConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn-danger"
+                data-clear-confirm="1"
+                onClick={handleClearCanvas}
+              >
+                Clear Canvas
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {pullSel && (
         <button
           id="pull"
@@ -2468,8 +2758,14 @@ export function App() {
         {toastMsg}
       </div>
 
-      <div id="zb">
-        <span>&minus;</span>
+      <div id="zb" title="Zoom level">
+        <button
+          type="button"
+          aria-label="Zoom out"
+          onClick={() => zoomAt(0.82, window.innerWidth / 2, window.innerHeight / 2)}
+        >
+          &minus;
+        </button>
         <input
           id="zs"
           type="range"
@@ -2482,10 +2778,14 @@ export function App() {
             zoomAt(targetScale / viewRef.current.S, window.innerWidth / 2, window.innerHeight / 2);
           }}
         />
-        <span>+</span>
-        <span id="lv">
-          {['Abstract: concepts', 'Summary: synthesis', 'Detail: full text'][level]}
-        </span>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          onClick={() => zoomAt(1.22, window.innerWidth / 2, window.innerHeight / 2)}
+        >
+          +
+        </button>
+        <span id="lv">{['Abstract', 'Summary', 'Detail'][level]}</span>
       </div>
     </>
   );

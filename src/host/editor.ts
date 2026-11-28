@@ -84,6 +84,8 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
       void webview.postMessage(msg);
     };
 
+    const normEol = (s: string) => s.replace(/\r\n/g, '\n');
+
     const sendDoc = () => {
       lastText = document.getText();
       post({ type: 'load', text: lastText });
@@ -95,7 +97,7 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
     };
 
     const applyEdit = async (text: string) => {
-      if (typeof text !== 'string' || text === document.getText()) return;
+      if (typeof text !== 'string' || normEol(text) === normEol(document.getText())) return;
       lastText = text;
       applying = true;
       try {
@@ -114,7 +116,7 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
     const subs: vscode.Disposable[] = [
       vscode.workspace.onDidChangeTextDocument(e => {
         if (e.document.uri.toString() !== key || applying) return;
-        if (document.getText() === lastText) return;
+        if (lastText !== null && normEol(document.getText()) === normEol(lastText)) return;
         sendDoc();
       }),
       vscode.workspace.onDidChangeConfiguration(e => {
@@ -141,6 +143,15 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
           case 'edit':
             await applyEdit(msg.text);
             break;
+          case 'save':
+            if (typeof msg.text === 'string') {
+              await applyEdit(msg.text);
+            }
+            if (typeof document.save === 'function') {
+              await document.save();
+            }
+            post({ type: 'saved' });
+            break;
           case 'llm':
             queue.enqueue(
               msg.id,
@@ -164,6 +175,24 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
           case 'openMarkdown':
             await openMarkdownDocument(String(msg.content || ''));
             break;
+          case 'copyText':
+            await vscode.env.clipboard.writeText(String(msg.text || ''));
+            break;
+          case 'exportJson': {
+            const targetUri = await vscode.window.showSaveDialog({
+              filters: { 'Semantic Canvas': ['semcanvas', 'json'] },
+            });
+            if (targetUri) {
+              await vscode.workspace.fs.writeFile(
+                targetUri,
+                new TextEncoder().encode(String(msg.text || ''))
+              );
+              vscode.window.showInformationMessage(
+                `Exported canvas to ${targetUri.path.split('/').pop()}`
+              );
+            }
+            break;
+          }
         }
       } catch (err) {
         this.log(

@@ -10,8 +10,19 @@ const PRELUDE = `
 window.__out = [];
 let savedState = null;
 window.__failCode = null;
+window.__hostDoc = JSON.stringify({
+  schemaVersion: 2,
+  canvasId: 'cv_wv',
+  cards: [],
+  groups: [],
+  edges: [],
+  history: [],
+});
 
 function fakeReply(prompt) {
+  if (prompt.includes('</canvas_data>') && !prompt.includes('semantic reading engine')) {
+    return '# Synthesized Spec\\n\\n## Overview\\n\\nClean synthesized prose from the canvas.';
+  }
   if (prompt.includes('thumbnail illustration representing this idea as SVG')) {
     return '<svg viewBox="0 0 120 80"><rect width="120" height="80" fill="#e4ebff"/><circle cx="60" cy="40" r="20" fill="#2f5bea"/></svg>';
   }
@@ -111,6 +122,22 @@ function fakeReply(prompt) {
 window.acquireVsCodeApi = () => ({
   postMessage: (m) => {
     window.__out.push(m);
+    // Mirror real VS Code host: EVERY 'ready' message immediately sends back the current host doc!
+    if (m.type === 'ready') {
+      setTimeout(() => {
+        window.postMessage({ type: 'load', text: window.__hostDoc }, '*');
+      }, 10);
+      return;
+    }
+    if (m.type === 'edit') {
+      window.__hostDoc = m.text;
+      return;
+    }
+    if (m.type === 'save') {
+      if (typeof m.text === 'string') window.__hostDoc = m.text;
+      setTimeout(() => window.postMessage({ type: 'saved' }, '*'), 10);
+      return;
+    }
     if (m.type === 'llm') {
       setTimeout(() => {
         if (window.__failCode) {
@@ -212,16 +239,53 @@ const defaultConfig = {
   await sendHost(page, { type: 'config', config: defaultConfig });
   await page.waitForTimeout(60);
 
-  // Dot-grid background + prominent Edit/Arrange mode toggle
+  // Dot-grid background + prominent Edit/Arrange mode toggle + compact bottom-right zoom pill
   ok(
-    'uses subtle radial-gradient dot grid and visible Edit/Arrange mode switch',
+    'uses subtle radial-gradient dot grid, Edit/Arrange toggle, and compact right zoom pill',
     await page.evaluate(() => {
       const bg = getComputedStyle(document.getElementById('view')).backgroundImage;
       const editBtn = document.querySelector('[data-mode="edit"]');
       const arrBtn = document.querySelector('[data-mode="arrange"]');
-      return bg.includes('radial-gradient') && Boolean(editBtn) && Boolean(arrBtn);
+      const zbRect = document.getElementById('zb').getBoundingClientRect();
+      return (
+        bg.includes('radial-gradient') &&
+        Boolean(editBtn) &&
+        Boolean(arrBtn) &&
+        zbRect.width < 320 &&
+        zbRect.left > window.innerWidth / 2
+      );
     })
   );
+
+  // Regression test: clicking + Note on empty canvas MUST keep the note (ready sent strictly ONCE!)
+  await page.click('#e1');
+  await page.waitForTimeout(120);
+  ok(
+    'clicking + Note on empty canvas persists card and never re-fires ready',
+    (await outs(page, 'ready')).length === 1 &&
+      (await page.evaluate(() => window.__SC__.getDoc().cards.length === 1 && !document.getElementById('empty')))
+  );
+
+  // Save, Copy Markdown, Synthesize to Markdown, and Clear Canvas
+  await page.click('#save-btn');
+  await page.waitForTimeout(80);
+  ok('Save button sends save message and clears unsaved indicator', (await outs(page, 'save')).length === 1);
+
+  await page.click('#exp-btn');
+  await page.click('[data-exp="copy-md"]');
+  ok('Copy as Markdown posts copyText with markdown content', (await outs(page, 'copyText')).some(m => m.text.includes('# Semantic Canvas Notes')));
+
+  await page.click('#exp-btn');
+  await page.click('[data-exp="synthesize"]');
+  await page.click('[data-exp-confirm="1"]');
+  await page.waitForTimeout(120);
+  ok('Synthesize to Markdown opens unsaved markdown tab via openMarkdown', (await outs(page, 'openMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
+
+  await page.click('#exp-btn');
+  await page.click('[data-exp="clear"]');
+  await page.click('[data-clear-confirm="1"]');
+  await page.waitForTimeout(80);
+  ok('Clear canvas empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
 
   // Add two notes + check source chip
   const src1 = { type: 'file', uri: 'file:///ws/spec.md', range: { startLine: 1, endLine: 2 }, title: 'spec.md:2-3' };
