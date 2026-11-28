@@ -116,8 +116,8 @@ export function unfoldPrompt(
       kinds: 'claim|cause|effect|assumption|implication',
     },
     terms: {
-      ask: 'Extract 3 to 5 key concrete elements: terms of art, named entities, quantities/figures, and open questions the text raises.',
-      kinds: 'term|entity|figure|question',
+      ask: 'Extract 3 to 5 key concepts: terms of art, named entities, quantities/figures, and open questions the text raises.',
+      kinds: 'concept|entity|figure|question',
     },
     examples: {
       ask: 'Generate 2 to 3 concrete, specific, distinct examples or instances that illustrate the idea.',
@@ -333,5 +333,55 @@ export function distillDocumentPrompt(
     '    { "title": "2 to 5 word concept title", "summary": "One crisp sentence.", "text": "Self-contained prose capturing the key argument or details." }',
     '  ]',
     '}',
+  ].join('\n');
+}
+
+export function spotlightPrompt(
+  query: string,
+  cards: { id: string; title: string; summary: string }[]
+): string {
+  const items = cards
+    .map(
+      c =>
+        `<card id="${escAttr(c.id)}" title="${escAttr(c.title)}">${c.summary.slice(0, 220)}</card>`
+    )
+    .join('\n');
+
+  return [
+    'You are the semantic search engine for a spatial note canvas.',
+    DATA_BOUNDARY_RULE,
+    'Evaluate which cards are semantically relevant to the query in <lens>, even if they use different words.',
+    `<lens>${query.trim().slice(0, 300)}</lens>`,
+    items,
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    '  "matches": [{ "cardId": "c_1", "score": 0.85, "reason": "short 5-10 word match rationale" }]',
+    '}',
+    'Include only cards with score >= 0.45, sorted from highest to lowest score.',
+  ].join('\n');
+}
+
+export function contradictionScanPrompt(
+  cards: { id: string; title: string; summary: string }[]
+): string {
+  const items = cards
+    .map(
+      c =>
+        `<card id="${escAttr(c.id)}" title="${escAttr(c.title)}">${c.summary.slice(0, 260)}</card>`
+    )
+    .join('\n');
+
+  return [
+    'You are the critical analysis engine for a spatial note canvas.',
+    DATA_BOUNDARY_RULE,
+    'Scan the cards below for conflicting claims, opposing assumptions, or substantive tensions between pairs of cards. Skip unrelated topics.',
+    items,
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    '  "contradictions": [',
+    '    { "cardIds": ["c_1", "c_2"], "tension": "short 2-5 word conflict label", "reason": "one crisp sentence explaining the tension" }',
+    '  ]',
+    '}',
+    'Return at most 3 substantive contradictions (or [] if none exist).',
   ].join('\n');
 }

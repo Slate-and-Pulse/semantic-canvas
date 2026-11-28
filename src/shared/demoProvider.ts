@@ -10,7 +10,7 @@ interface ExtractedCard {
 
 function extractCardsFromPrompt(prompt: string): ExtractedCard[] {
   const out: ExtractedCard[] = [];
-  const regex = /<card([^>]*)>([\s\S]*?)<\/card>/gi;
+  const regex = /<card\s+([^>]+)>([\s\S]*?)<\/card>/gi;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(prompt)) !== null) {
     const attrs = match[1] || '';
@@ -75,6 +75,46 @@ export function runDemoPrompt(prompt: string): string {
     return `# ${title}\n\n${body}\n`;
   }
 
+  if (prompt.includes('semantic search engine') && prompt.includes('</lens>')) {
+    const qMatch = prompt.match(/<lens>([^<]*)<\/lens>/i);
+    const qWords = (qMatch?.[1] || '')
+      .toLowerCase()
+      .split(/\W+/)
+      .filter(w => w.length >= 3);
+    const matches = cards
+      .map(c => {
+        const hay = `${c.title} ${c.text}`.toLowerCase();
+        const hits = qWords.filter(w => hay.includes(w)).length;
+        const score = qWords.length > 0 ? Math.min(0.95, 0.3 + (hits / qWords.length) * 0.65) : 0.7;
+        return {
+          cardId: c.id,
+          score: Number(score.toFixed(2)),
+          reason: hits > 0 ? 'Directly discusses query concepts' : 'Related contextual theme',
+        };
+      })
+      .filter(m => m.score >= 0.45)
+      .sort((a, b) => b.score - a.score);
+    // Guarantee at least one match in demo mode when cards exist
+    if (matches.length === 0 && cards.length > 0) {
+      matches.push({ cardId: cards[0].id, score: 0.68, reason: 'Closest conceptual match' });
+    }
+    return JSON.stringify({ matches });
+  }
+
+  if (prompt.includes('Scan the cards below for conflicting claims')) {
+    const contradictions =
+      cards.length >= 2
+        ? [
+            {
+              cardIds: [cards[0].id, cards[1].id],
+              tension: 'Competing priorities',
+              reason: `"${cards[0].title || 'First note'}" and "${cards[1].title || 'Second note'}" pull in different directions on the primary lever.`,
+            },
+          ]
+        : [];
+    return JSON.stringify({ contradictions });
+  }
+
   if (prompt.includes('Identify the missing concept, hidden prerequisite')) {
     const a = cards[0]?.title || 'First concept';
     const b = cards[1]?.title || 'Second concept';
@@ -87,7 +127,7 @@ export function runDemoPrompt(prompt: string): string {
   }
 
   if (prompt.includes('analytical reframing engine') && prompt.includes('</lens>')) {
-    const lensMatch = prompt.match(/<lens>([\s\S]*?)<\/lens>/i);
+    const lensMatch = prompt.match(/<lens>([^<]*)<\/lens>/i);
     const lensText = (lensMatch ? lensMatch[1] : '').trim();
     const isReverse = /opposing|inverted|contrarian/i.test(lensText);
     const base = cards[0]?.text || 'this idea';
@@ -170,9 +210,9 @@ export function runDemoPrompt(prompt: string): string {
     ]);
   }
 
-  if (prompt.includes('key concrete elements')) {
+  if (prompt.includes('key concepts:') || prompt.includes('key concrete elements')) {
     return JSON.stringify([
-      { title: 'Key Term', kind: 'term', text: 'Primary concept named in the source text.' },
+      { title: 'Core Concept', kind: 'concept', text: 'Primary concept named in the source text.' },
       { title: 'Core Metric', kind: 'figure', text: 'Implicit magnitude or threshold that needs quantification.' },
       { title: 'Open Question', kind: 'question', text: 'What concrete evidence validates this claim in practice?' },
     ]);

@@ -13,10 +13,12 @@ import {
   parseAbstractResult,
   parseAxisScoresResult,
   parseBridgeResult,
+  parseContradictionScanResult,
   parseDistillDocumentResult,
   parseDistillGroupResult,
   parseLensResult,
   parseMergeResult,
+  parseSpotlightResult,
   parseThemeClustersResult,
   parseUnfoldResult,
   unwrapMarkdown,
@@ -25,10 +27,12 @@ import {
   abstractPrompt,
   axisScorePrompt,
   bridgePrompt,
+  contradictionScanPrompt,
   customLensPrompt,
   distillDocumentPrompt,
   distillGroupPrompt,
   mergePrompt,
+  spotlightPrompt,
   synthesizeMarkdownPrompt,
   themeClusterPrompt,
   thumbSvgPrompt,
@@ -303,6 +307,29 @@ describe('demoProvider round-trip against all prompt contracts', () => {
       )
     );
     assert.ok(docDistill.concepts.length >= 4 && docDistill.overview.length > 0);
+
+    const spot = parseSpotlightResult(
+      runDemoPrompt(
+        spotlightPrompt('commuting emissions', [
+          { id: 'c_1', title: 'Transport', summary: p1.text },
+          { id: 'c_2', title: 'Remote work', summary: p2.text },
+        ])
+      ),
+      ['c_1', 'c_2']
+    );
+    assert.ok(spot.length >= 1 && spot[0].cardId === 'c_2');
+
+    const conflicts = parseContradictionScanResult(
+      runDemoPrompt(
+        contradictionScanPrompt([
+          { id: 'c_1', title: 'Expand roads', summary: p1.text },
+          { id: 'c_2', title: 'Cut commutes', summary: p2.text },
+        ])
+      ),
+      ['c_1', 'c_2']
+    );
+    assert.equal(conflicts.length, 1);
+    assert.deepEqual(conflicts[0].cardIds, ['c_1', 'c_2']);
   });
 });
 

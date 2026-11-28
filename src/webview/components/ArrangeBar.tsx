@@ -4,11 +4,18 @@ import { Icon } from '../icons';
 export interface ArrangeBarProps {
   hasChanges: boolean;
   onRunLayout: (mode: 'themes' | 'concrete' | 'cause' | 'tidy') => void;
+  onOpenCustomAxis: () => void;
   onApply: () => void;
   onCancel: () => void;
 }
 
-export function ArrangeBar({ hasChanges, onRunLayout, onApply, onCancel }: ArrangeBarProps) {
+export function ArrangeBar({
+  hasChanges,
+  onRunLayout,
+  onOpenCustomAxis,
+  onApply,
+  onCancel,
+}: ArrangeBarProps) {
   return (
     <div class="arrange-bar" id="arrange-bar" onPointerDown={e => e.stopPropagation()}>
       <button type="button" data-arr="themes" onClick={() => onRunLayout('themes')}>
@@ -19,6 +26,9 @@ export function ArrangeBar({ hasChanges, onRunLayout, onApply, onCancel }: Arran
       </button>
       <button type="button" data-arr="cause" onClick={() => onRunLayout('cause')}>
         <Icon name="axis" /> Cause ↔ Effect
+      </button>
+      <button type="button" data-arr="custom-axis" onClick={onOpenCustomAxis}>
+        <Icon name="axis" /> Custom axis…
       </button>
       <button type="button" data-arr="tidy" onClick={() => onRunLayout('tidy')}>
         <Icon name="org" /> Resolve overlaps

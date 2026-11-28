@@ -6,6 +6,7 @@ export interface SelectionBarProps {
   hasGroupedCards: boolean;
   onOpenLenses: () => void;
   onMergeTwo?: () => void;
+  onBridgeTwo?: () => void;
   onSynthesize: () => void;
   onUngroupSelected: () => void;
   onDeleteSelected: () => void;
@@ -17,6 +18,7 @@ export function SelectionBar({
   hasGroupedCards,
   onOpenLenses,
   onMergeTwo,
+  onBridgeTwo,
   onSynthesize,
   onUngroupSelected,
   onDeleteSelected,
@@ -28,6 +30,11 @@ export function SelectionBar({
       <button type="button" data-sel="lens" onClick={onOpenLenses}>
         <Icon name="lens" /> Lenses
       </button>
+      {count === 2 && onBridgeTwo && (
+        <button type="button" data-sel="bridge" onClick={onBridgeTwo}>
+          <Icon name="bridge" /> Bridge
+        </button>
+      )}
       {count === 2 && onMergeTwo && (
         <button type="button" data-sel="merge" onClick={onMergeTwo}>
           <Icon name="merge" /> Merge

@@ -6,12 +6,21 @@ import { Icon } from '../icons';
 export interface MergeSheetProps {
   source: Card;
   target: Card;
+  initialSteer?: string;
+  preferredIntent?: MergeIntent;
   onConfirm: (intent: MergeIntent, steer: string) => void;
   onCancel: () => void;
 }
 
-export function MergeSheet({ source, target, onConfirm, onCancel }: MergeSheetProps) {
-  const [steer, setSteer] = useState('');
+export function MergeSheet({
+  source,
+  target,
+  initialSteer = '',
+  preferredIntent,
+  onConfirm,
+  onCancel,
+}: MergeSheetProps) {
+  const [steer, setSteer] = useState(initialSteer);
 
   return (
     <div id="intent" role="dialog" aria-label="Merge cards">
@@ -24,17 +33,32 @@ export function MergeSheet({ source, target, onConfirm, onCancel }: MergeSheetPr
         </button>
       </div>
       <div class="ib">
-        <button type="button" data-i="synthesize" onClick={() => onConfirm('synthesize', steer)}>
+        <button
+          type="button"
+          data-i="synthesize"
+          class={preferredIntent === 'synthesize' ? 'preferred' : undefined}
+          onClick={() => onConfirm('synthesize', steer)}
+        >
           <Icon name="merge" />
           Synthesize
           <small>find the new idea</small>
         </button>
-        <button type="button" data-i="compare" onClick={() => onConfirm('compare', steer)}>
+        <button
+          type="button"
+          data-i="compare"
+          class={preferredIntent === 'compare' ? 'preferred' : undefined}
+          onClick={() => onConfirm('compare', steer)}
+        >
           <Icon name="compare" />
           Compare
           <small>agree and differ</small>
         </button>
-        <button type="button" data-i="resolve" onClick={() => onConfirm('resolve', steer)}>
+        <button
+          type="button"
+          data-i="resolve"
+          class={preferredIntent === 'resolve' ? 'preferred' : undefined}
+          onClick={() => onConfirm('resolve', steer)}
+        >
           <Icon name="resolve" />
           Resolve
           <small>reconcile a conflict</small>

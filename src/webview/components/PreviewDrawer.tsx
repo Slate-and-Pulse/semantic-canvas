@@ -14,7 +14,7 @@ export interface PreviewDrawerProps {
 const MODE_LABELS: Record<UnfoldMode, string> = {
   parts: 'Unfold: Parts',
   logic: 'Unfold: Logic',
-  terms: 'Unfold: Terms',
+  terms: 'Unfold: Concepts',
   examples: 'Unfold: Examples',
   stress_test: 'Stress-Test',
 };

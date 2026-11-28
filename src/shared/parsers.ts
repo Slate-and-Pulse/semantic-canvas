@@ -425,3 +425,78 @@ export function parseDistillDocumentResult(raw: string): ParsedDistilledDocument
     return { documentTitle, overview, concepts };
   });
 }
+
+export interface ParsedSpotlightMatch {
+  cardId: string;
+  score: number;
+  reason: string;
+}
+
+export function parseSpotlightResult(
+  raw: string,
+  validCardIds: string[]
+): ParsedSpotlightMatch[] {
+  const validSet = new Set(validCardIds);
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for spotlight result.');
+    }
+    const obj = data as Record<string, unknown>;
+    const rawMatches = Array.isArray(obj.matches) ? obj.matches : [];
+    const seen = new Set<string>();
+    const out: ParsedSpotlightMatch[] = [];
+    for (const m of rawMatches) {
+      if (!m || typeof m !== 'object') continue;
+      const mo = m as Record<string, unknown>;
+      const rawId = mo.cardId ?? mo.id;
+      const cardId = typeof rawId === 'number' ? validCardIds[rawId] : String(rawId ?? '');
+      const score = Number(mo.score ?? 0);
+      if (!cardId || !validSet.has(cardId) || seen.has(cardId) || !Number.isFinite(score) || score < 0.4) {
+        continue;
+      }
+      seen.add(cardId);
+      out.push({
+        cardId,
+        score: Math.max(0, Math.min(1, score)),
+        reason: asNonEmptyString(mo.reason, 120),
+      });
+    }
+    return out.sort((a, b) => b.score - a.score);
+  });
+}
+
+export interface ParsedContradiction {
+  cardIds: [string, string];
+  tension: string;
+  reason: string;
+}
+
+export function parseContradictionScanResult(
+  raw: string,
+  validCardIds: string[]
+): ParsedContradiction[] {
+  const validSet = new Set(validCardIds);
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for contradiction scan result.');
+    }
+    const obj = data as Record<string, unknown>;
+    const rawList = Array.isArray(obj.contradictions) ? obj.contradictions : [];
+    const out: ParsedContradiction[] = [];
+    for (const item of rawList) {
+      if (!item || typeof item !== 'object') continue;
+      const io = item as Record<string, unknown>;
+      const ids = Array.isArray(io.cardIds ?? io.ids) ? ((io.cardIds ?? io.ids) as unknown[]) : [];
+      if (ids.length < 2) continue;
+      const a = typeof ids[0] === 'number' ? validCardIds[ids[0]] : String(ids[0]);
+      const b = typeof ids[1] === 'number' ? validCardIds[ids[1]] : String(ids[1]);
+      const tension = asNonEmptyString(io.tension, 48) || 'Tension';
+      const reason = asNonEmptyString(io.reason, 200);
+      if (a && b && a !== b && validSet.has(a) && validSet.has(b) && reason) {
+        out.push({ cardIds: [a, b], tension, reason });
+      }
+      if (out.length >= 3) break;
+    }
+    return out;
+  });
+}

@@ -14,6 +14,7 @@ export interface SuggestionConnector {
   id: string;
   fromId: string;
   toId: string;
+  variant?: 'merge' | 'contradiction';
 }
 
 export interface EdgesLayerProps {
@@ -225,7 +226,7 @@ export function EdgesLayer({
         );
       })}
 
-      {/* Subtle curved connectors for active Merge Suggestions */}
+      {/* Subtle curved connectors for active Merge Suggestions & Contradiction Scans */}
       {suggestions.map(sug => {
         const a = byId.get(sug.fromId);
         const b = byId.get(sug.toId);
@@ -234,7 +235,13 @@ export function EdgesLayer({
           getCardRect(a, measuredHeights),
           getCardRect(b, measuredHeights)
         );
-        return <path key={`sug-${sug.id}`} class="edge-sug" d={curve.path} />;
+        return (
+          <path
+            key={`sug-${sug.id}`}
+            class={sug.variant === 'contradiction' ? 'edge-conflict' : 'edge-sug'}
+            d={curve.path}
+          />
+        );
       })}
     </svg>
   );

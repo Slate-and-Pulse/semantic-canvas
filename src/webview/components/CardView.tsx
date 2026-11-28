@@ -25,6 +25,9 @@ export interface CardViewProps {
   isDropTarget: boolean;
   isGliding: boolean;
   isHidden: boolean;
+  isDimmed: boolean;
+  isSpotlightHit: boolean;
+  spotlightReason?: string;
   isEditingSummary: boolean;
   activeMenu: false | 'unfold' | 'parts' | 'lens';
   activeLensIndex: number; // 0 = Original, 1..N = card.lenses[i - 1]
@@ -108,8 +111,11 @@ export function CardView(props: CardViewProps) {
   const classes = [
     'card',
     multi || card.kind === 'merged' || card.kind === 'distilled' ? 'merged' : '',
+    card.kind === 'bridge' ? 'bridge' : '',
     props.isSelected ? 'selected' : '',
     activeLens ? 'lens-active' : '',
+    props.isDimmed ? 'dimmed' : '',
+    props.isSpotlightHit ? 'spotlight-hit' : '',
     props.isBusy ? 'busy' : '',
     props.isDragging ? 'drag' : '',
     props.isDropTarget ? 'target' : '',
@@ -316,7 +322,12 @@ export function CardView(props: CardViewProps) {
                 </button>
               </div>
               <div class="submenu-items">
-                {(['parts', 'logic', 'terms', 'examples'] as const).map(mode => (
+                {([
+                  ['parts', 'Parts'],
+                  ['logic', 'Logic'],
+                  ['terms', 'Concepts'],
+                  ['examples', 'Examples'],
+                ] as const).map(([mode, label]) => (
                   <button
                     key={mode}
                     type="button"
@@ -324,7 +335,7 @@ export function CardView(props: CardViewProps) {
                     onClick={() => props.onSelectUnfoldMode(card.id, mode)}
                   >
                     <Icon name={mode} size={13} />
-                    {mode[0].toUpperCase() + mode.slice(1)}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -432,6 +443,10 @@ export function CardView(props: CardViewProps) {
               }
               onDismiss={() => props.onDismissPreview(card.id)}
             />
+          )}
+
+          {props.spotlightReason && (
+            <div class="spotlight-reason">{props.spotlightReason}</div>
           )}
 
           {props.isImageBusy ? (

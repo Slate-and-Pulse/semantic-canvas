@@ -14,9 +14,13 @@ import {
   localFallbackAbstract,
   parseAbstractResult,
   parseAxisScoresResult,
+  parseBridgeResult,
+  parseContradictionScanResult,
   parseDistillDocumentResult,
+  parseDistillGroupResult,
   parseLensResult,
   parseMergeResult,
+  parseSpotlightResult,
   parseThemeClustersResult,
   parseUnfoldResult,
   splitSentences,
@@ -25,10 +29,14 @@ import {
 import {
   abstractPrompt,
   axisScorePrompt,
+  bridgePrompt,
+  contradictionScanPrompt,
   customLensPrompt,
   distillDocumentPrompt,
+  distillGroupPrompt,
   groupOverviewPrompt,
   mergePrompt,
+  spotlightPrompt,
   synthesizeMarkdownPrompt,
   themeClusterPrompt,
   thumbSvgPrompt,
@@ -63,6 +71,7 @@ import {
 } from './bridge';
 import { ArrangeBar } from './components/ArrangeBar';
 import { CardView, PendingPreview } from './components/CardView';
+import { CustomAxisSheet } from './components/CustomAxisSheet';
 import { EdgesLayer } from './components/EdgesLayer';
 import { ExportSheet, SynthesisDestination, SynthesisFormat } from './components/ExportSheet';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
@@ -70,6 +79,7 @@ import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
 import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
+import { SpotlightBar } from './components/SpotlightBar';
 import { Icon } from './icons';
 import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
 import {
@@ -98,12 +108,16 @@ interface MergeSuggestion {
   fromId: string;
   toId: string;
   reason: string;
+  variant: 'merge' | 'contradiction';
+  tension?: string;
 }
 
 interface PendingMerge {
   sourceId: string;
   targetId: string;
   origin: { x: number; y: number } | null;
+  initialSteer?: string;
+  preferredIntent?: MergeIntent;
 }
 
 interface PullSelection {
@@ -299,6 +313,13 @@ export function App() {
   const [exportBusy, setExportBusy] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [readerCardId, setReaderCardId] = useState<string | null>(null);
+  const [customAxisOpen, setCustomAxisOpen] = useState(false);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightQuery, setSpotlightQuery] = useState('');
+  const [spotlightMode, setSpotlightMode] = useState<'local' | 'semantic'>('local');
+  const [spotlightBusy, setSpotlightBusy] = useState(false);
+  const [semanticMatches, setSemanticMatches] = useState<Map<string, string>>(() => new Map());
+  const [distillingGroupId, setDistillingGroupId] = useState<string | null>(null);
   const [hasUnsaved, setHasUnsaved] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [hintHidden, setHintHidden] = useState(false);
@@ -498,6 +519,265 @@ export function App() {
     },
     [toast, updateDoc]
   );
+
+  /* ---------------- Phase 3: Bridge, Distill Group, Spotlight, Contradiction Scan ---------------- */
+  const handleBridgeCards = useCallback(
+    async (fromId: string, toId: string) => {
+      const fromCard = docRef.current.cards.find(c => c.id === fromId);
+      const toCard = docRef.current.cards.find(c => c.id === toId);
+      if (!fromCard || !toCard) return;
+
+      toast('Finding missing link…');
+      setSelectedIds(new Set());
+      try {
+        const prompt = bridgePrompt(
+          {
+            id: fromCard.id,
+            title: fromCard.title,
+            text: fromCard.parts.map(p => p.text).join('\n'),
+          },
+          {
+            id: toCard.id,
+            title: toCard.title,
+            text: toCard.parts.map(p => p.text).join('\n'),
+          }
+        );
+        const { promise } = requestLlm(prompt, 'smart');
+        const raw = await promise;
+        const parsed = parseBridgeResult(raw);
+
+        const curFrom = docRef.current.cards.find(c => c.id === fromId);
+        const curTo = docRef.current.cards.find(c => c.id === toId);
+        if (!curFrom || !curTo) return;
+
+        const rA = getCardRect(curFrom, measuredHeightsRef.current);
+        const rB = getCardRect(curTo, measuredHeightsRef.current);
+        const bridgeW = 240;
+        const part = createPart(parsed.body);
+        const estH = estimateCardHeight({ width: bridgeW, parts: [part] });
+        const midX = (rA.x + rA.w / 2 + rB.x + rB.w / 2) / 2 - bridgeW / 2;
+        const midY = (rA.y + rA.h / 2 + rB.y + rB.h / 2) / 2 - estH / 2;
+        const [fx, fy] = findFreeSpot(
+          midX,
+          midY,
+          bridgeW,
+          estH,
+          docRef.current.cards,
+          undefined,
+          measuredHeightsRef.current
+        );
+
+        const bridgeCard = createCard({
+          kind: 'bridge',
+          x: fx,
+          y: fy,
+          width: bridgeW,
+          title: parsed.title,
+          summary: parsed.summary,
+          status: 'ready',
+          parts: [part],
+          bridgeMeta: {
+            fromCardId: fromId,
+            toCardId: toId,
+            relation: parsed.relation,
+          },
+        });
+        const edge1: Edge = {
+          id: generateId('e'),
+          from: fromId,
+          to: bridgeCard.id,
+          kind: 'bridge',
+          style: 'dashed',
+          label: parsed.relation,
+        };
+        const edge2: Edge = {
+          id: generateId('e'),
+          from: bridgeCard.id,
+          to: toId,
+          kind: 'bridge',
+          style: 'dashed',
+          label: parsed.relation,
+        };
+        const entry = createHistoryEntry({
+          op: 'bridge',
+          targetIds: [bridgeCard.id],
+          createdIds: { cards: [bridgeCard.id], edges: [edge1.id, edge2.id] },
+        });
+
+        updateDoc(prev => {
+          const next = cloneDoc(prev);
+          next.cards.push(bridgeCard);
+          next.edges.push(edge1, edge2);
+          next.history.push(entry);
+          return next;
+        });
+        setRecentSpawnIds([bridgeCard.id]);
+        toast(`Bridged with “${parsed.title}”.`);
+      } catch (err) {
+        toast(formatLlmError(err));
+      }
+    },
+    [toast, updateDoc]
+  );
+
+  const handleDistillGroup = useCallback(
+    async (groupId: string) => {
+      const group = docRef.current.groups.find(g => g.id === groupId);
+      if (!group || distillingGroupId) return;
+      const memberSet = new Set(group.cardIds);
+      const members = docRef.current.cards.filter(c => memberSet.has(c.id));
+      if (members.length === 0) return;
+
+      setDistillingGroupId(groupId);
+      toast(`Distilling “${group.label}”…`);
+      try {
+        const cardInputs = members.map(m => ({
+          id: m.id,
+          partId: m.parts[0]?.id || generateId('p'),
+          title: m.title,
+          text: m.parts.map(p => p.text).join('\n'),
+        }));
+        const allParts = members.flatMap(m => m.parts.map(p => structuredClone(p)));
+        const validPartIds = allParts.map(p => p.id);
+        const prompt = distillGroupPrompt(group.label, cardInputs);
+        const { promise } = requestLlm(prompt, 'smart');
+        const raw = await promise;
+        const parsed = parseDistillGroupResult(raw, validPartIds);
+
+        const curGroup = docRef.current.groups.find(g => g.id === groupId);
+        if (!curGroup) return;
+        const curMemberSet = new Set(curGroup.cardIds);
+        const curMembers = docRef.current.cards.filter(c => curMemberSet.has(c.id));
+        const bbox = computeGroupBBox(curGroup, docRef.current.cards, measuredHeightsRef.current);
+        const cx = bbox ? Math.round((bbox.x0 + bbox.x1) / 2 - 140) : curMembers[0]?.x || 0;
+        const cy = bbox ? Math.round((bbox.y0 + bbox.y1) / 2 - 90) : curMembers[0]?.y || 0;
+
+        const distilledCard = createCard({
+          kind: 'distilled',
+          x: cx,
+          y: cy,
+          width: 280,
+          title: parsed.title,
+          summary: parsed.summary,
+          status: 'ready',
+          parts: allParts,
+          source: curGroup.source,
+          distillMeta: {
+            sourceGroupId: curGroup.id,
+            sourceGroupLabel: curGroup.label,
+            sourceCardIds: curMembers.map(m => m.id),
+            themes: parsed.themes,
+            unresolved: parsed.unresolved,
+            attributions: parsed.attributions,
+          },
+        });
+
+        const replacedEdges = docRef.current.edges.filter(
+          e => curMemberSet.has(e.from) || curMemberSet.has(e.to)
+        );
+        const entry = createHistoryEntry({
+          op: 'distill_group',
+          targetIds: [distilledCard.id],
+          createdIds: { cards: [distilledCard.id] },
+          snapshot: {
+            replacedCards: curMembers,
+            replacedGroups: [curGroup],
+            replacedEdges,
+          },
+        });
+
+        updateDoc(prev => {
+          const next = cloneDoc(prev);
+          next.cards = next.cards.filter(c => !curMemberSet.has(c.id));
+          next.cards.push(distilledCard);
+          next.groups = next.groups.filter(g => g.id !== groupId);
+          next.edges = next.edges.filter(
+            e => !curMemberSet.has(e.from) && !curMemberSet.has(e.to)
+          );
+          next.history.push(entry);
+          return next;
+        });
+        toast(`Distilled “${curGroup.label}” into 1 card. Click Expand group to restore.`);
+      } catch (err) {
+        toast(formatLlmError(err));
+      } finally {
+        setDistillingGroupId(null);
+      }
+    },
+    [distillingGroupId, toast, updateDoc]
+  );
+
+  const handleRunSemanticSpotlight = useCallback(async () => {
+    const q = spotlightQuery.trim();
+    if (!q) return;
+    const list = docRef.current.cards.slice(0, 40);
+    if (list.length === 0) return;
+
+    setSpotlightBusy(true);
+    try {
+      const prompt = spotlightPrompt(
+        q,
+        list.map(c => ({ id: c.id, title: c.title, summary: c.summary }))
+      );
+      const { promise } = requestLlm(prompt, 'fast');
+      const raw = await promise;
+      const matches = parseSpotlightResult(
+        raw,
+        list.map(c => c.id)
+      );
+      const nextMap = new Map<string, string>();
+      for (const m of matches) nextMap.set(m.cardId, m.reason);
+      setSemanticMatches(nextMap);
+      setSpotlightMode('semantic');
+      if (matches.length === 0) {
+        toast('No semantic matches found for that query.');
+      }
+    } catch (err) {
+      toast(formatLlmError(err));
+    } finally {
+      setSpotlightBusy(false);
+    }
+  }, [spotlightQuery, toast]);
+
+  const handleContradictionScan = useCallback(async () => {
+    setOrgMenuOpen(false);
+    const list = docRef.current.cards
+      .filter(c => !collapsedBranchHiddenIdsRef.current.has(c.id))
+      .slice(0, 40);
+    if (list.length < 2) {
+      toast('Add at least two cards to scan for contradictions.');
+      return;
+    }
+    toast('Scanning for contradictions…');
+    try {
+      const prompt = contradictionScanPrompt(
+        list.map(c => ({ id: c.id, title: c.title, summary: c.summary }))
+      );
+      const { promise } = requestLlm(prompt, 'smart');
+      const raw = await promise;
+      const found = parseContradictionScanResult(
+        raw,
+        list.map(c => c.id)
+      );
+      if (found.length === 0) {
+        toast('No substantive contradictions detected.');
+        return;
+      }
+      setSuggestions(
+        found.map(f => ({
+          id: generateId('con'),
+          fromId: f.cardIds[0],
+          toId: f.cardIds[1],
+          reason: f.reason,
+          tension: f.tension,
+          variant: 'contradiction',
+        }))
+      );
+      toast(`Found ${found.length} ${found.length === 1 ? 'tension' : 'tensions'} across cards.`);
+    } catch (err) {
+      toast(formatLlmError(err));
+    }
+  }, [toast]);
 
   const triggerGlide = useCallback((ids: string[]) => {
     setGlidingIds(new Set(ids));
@@ -1188,6 +1468,17 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (customAxisOpen) {
+          setCustomAxisOpen(false);
+          return;
+        }
+        if (spotlightOpen) {
+          setSpotlightOpen(false);
+          setSpotlightQuery('');
+          setSpotlightMode('local');
+          setSemanticMatches(new Map());
+          return;
+        }
         if (readerCardId) {
           setReaderCardId(null);
           return;
@@ -1230,6 +1521,12 @@ export function App() {
 
       if (inInput || e.metaKey || e.ctrlKey || e.altKey) return;
 
+      if (e.key === '/') {
+        e.preventDefault();
+        setSpotlightOpen(true);
+        return;
+      }
+
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         addBlankNote();
@@ -1251,6 +1548,7 @@ export function App() {
     addBlankNote,
     cancelArrangeMode,
     clearConfirmOpen,
+    customAxisOpen,
     deleteCards,
     exportSheetOpen,
     fitAll,
@@ -1260,6 +1558,7 @@ export function App() {
     pendingPreviews,
     readerCardId,
     selLensOpen,
+    spotlightOpen,
   ]);
 
   /* ---------------- In-Place Optical Lens Carousel (Single & Multi-Card) ---------------- */
@@ -1737,8 +2036,9 @@ export function App() {
   /* ---------------- Organize & Arrange Layouts ---------------- */
   const handleOrganize = useCallback(
     async (
-      op: 'themes' | 'concrete' | 'cause' | 'suggest' | 'tidy' | 'undo',
-      isPreviewOnly = false
+      op: 'themes' | 'concrete' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
+      isPreviewOnly = false,
+      customLabels?: { low: string; high: string }
     ) => {
       setOrgMenuOpen(false);
       const visibleCards = docRef.current.cards.filter(c => !collapsedBranchHiddenIds.has(c.id));
@@ -1817,6 +2117,7 @@ export function App() {
                 fromId: s.cardIds[0],
                 toId: s.cardIds[1],
                 reason: s.reason,
+                variant: 'merge',
               }))
             );
             if (parsed.suggestions.length === 0) {
@@ -1878,7 +2179,11 @@ export function App() {
         }
 
         const [lowLabel, highLabel] =
-          op === 'concrete' ? ['Abstract', 'Concrete'] : ['Cause', 'Effect'];
+          op === 'custom_axis' && customLabels
+            ? [customLabels.low, customLabels.high]
+            : op === 'concrete'
+              ? ['Abstract', 'Concrete']
+              : ['Cause', 'Effect'];
         const prompt = axisScorePrompt(cardBriefs, lowLabel, highLabel);
         const { promise } = requestLlm(prompt, 'fast');
         const raw = await promise;
@@ -2319,14 +2624,28 @@ export function App() {
       setMode: (m: CanvasMode) => (m === 'arrange' ? enterArrangeMode() : cancelArrangeMode()),
       getSelectedIds: () => [...selectedIdsRef.current],
       selectCards: (ids: string[]) => setSelectedIds(new Set(ids)),
-      organize: (op: 'themes' | 'concrete' | 'cause' | 'suggest' | 'tidy' | 'undo') =>
-        handleOrganize(op, modeRef.current === 'arrange'),
+      organize: (
+        op: 'themes' | 'concrete' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
+        customLabels?: { low: string; high: string }
+      ) => handleOrganize(op, modeRef.current === 'arrange', customLabels),
+      distillGroup: (groupId: string) => handleDistillGroup(groupId),
+      bridgeCards: (a: string, b: string) => handleBridgeCards(a, b),
+      contradictionScan: () => handleContradictionScan(),
       originals: (cardId: string) => handleOriginals(cardId),
       think: (cardId: string, force?: boolean) => thinkCard(cardId, force),
       isGroupCollapsed: () => isGroupCollapsed(viewRef.current.S),
       getHostConfig: () => hostConfigRef.current,
     };
-  }, [cancelArrangeMode, enterArrangeMode, handleOrganize, handleOriginals, thinkCard]);
+  }, [
+    cancelArrangeMode,
+    enterArrangeMode,
+    handleBridgeCards,
+    handleContradictionScan,
+    handleDistillGroup,
+    handleOrganize,
+    handleOriginals,
+    thinkCard,
+  ]);
 
   const level = zoomLevel(view.S);
   const collapsed = isGroupCollapsed(view.S);
@@ -2339,6 +2658,31 @@ export function App() {
     }
     return s;
   }, [collapsed, collapsedBranchHiddenIds, doc.groups]);
+
+  // Compute Spotlight match set (instant local filter OR semantic LLM matches)
+  const spotlightMatchIds = useMemo(() => {
+    const q = spotlightQuery.trim().toLowerCase();
+    if (!spotlightOpen || !q) return null;
+    if (spotlightMode === 'semantic') {
+      return new Set<string>(semanticMatches.keys());
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const hits = new Set<string>();
+    for (const c of doc.cards) {
+      const hay = [
+        c.title,
+        c.summary,
+        ...c.parts.map(p => p.text),
+        ...(c.lenses || []).flatMap(l => [l.label, l.title, l.summary, l.body]),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (tokens.every(tok => hay.includes(tok))) {
+        hits.add(c.id);
+      }
+    }
+    return hits;
+  }, [doc.cards, semanticMatches, spotlightMode, spotlightOpen, spotlightQuery]);
 
   const mergeSource = pendingMerge
     ? doc.cards.find(c => c.id === pendingMerge.sourceId) || null
@@ -2384,6 +2728,35 @@ export function App() {
             onCutEdge={handleCutEdge}
           />
 
+          {/* Floating Distill Group -> Card pill on expanded group boxes */}
+          {!collapsed &&
+            mode === 'edit' &&
+            doc.groups.map(g => {
+              const visibleMembers = g.cardIds.filter(id => !hiddenCardIds.has(id));
+              if (visibleMembers.length < 2) return null;
+              const bbox = computeGroupBBox({ ...g, cardIds: visibleMembers }, doc.cards, measuredHeightsRef.current);
+              if (!bbox) return null;
+              return (
+                <button
+                  key={`distill-${g.id}`}
+                  type="button"
+                  class="group-distill-btn"
+                  data-distill-group={g.id}
+                  disabled={distillingGroupId === g.id}
+                  style={{
+                    left: `${bbox.x1 + 22}px`,
+                    top: `${bbox.y0 - 26}px`,
+                    transform: `translate(-100%, -100%) scale(${clamp(1 / view.S, 0.85, 1.8).toFixed(3)})`,
+                  }}
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={() => void handleDistillGroup(g.id)}
+                >
+                  <Icon name="distill" size={12} />
+                  {distillingGroupId === g.id ? 'Distilling…' : 'Distill → Card'}
+                </button>
+              );
+            })}
+
           {collapsed &&
             doc.groups.map(g => {
               const bbox = computeGroupBBox(g, doc.cards, measuredHeightsRef.current);
@@ -2404,6 +2777,17 @@ export function App() {
                     {bbox.members.length} {bbox.members.length === 1 ? 'note' : 'notes'}
                   </small>
                   {g.overview && <p>{g.overview}</p>}
+                  {mode === 'edit' && bbox.members.length >= 2 && (
+                    <button
+                      type="button"
+                      class="gn-distill"
+                      data-distill-group={g.id}
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={() => void handleDistillGroup(g.id)}
+                    >
+                      <Icon name="distill" size={11} /> Distill → Card
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -2427,6 +2811,13 @@ export function App() {
               }
               isGliding={glidingIds.has(card.id)}
               isHidden={hiddenCardIds.has(card.id)}
+              isDimmed={Boolean(spotlightMatchIds && !spotlightMatchIds.has(card.id))}
+              isSpotlightHit={Boolean(spotlightMatchIds && spotlightMatchIds.has(card.id))}
+              spotlightReason={
+                spotlightMode === 'semantic' && spotlightMatchIds?.has(card.id)
+                  ? semanticMatches.get(card.id)
+                  : undefined
+              }
               isEditingSummary={editingSummaryId === card.id}
               activeMenu={cardMenus[card.id] || false}
               activeLensIndex={activeLensIdx[card.id] ?? 0}
@@ -2523,7 +2914,7 @@ export function App() {
             />
           ))}
 
-          {/* Redesigned Suggest Merge Popover Cards anchored at Bézier curve midpoint */}
+          {/* Redesigned Suggest Merge & Contradiction Scan Popover Cards */}
           {suggestions.map(sug => {
             const a = doc.cards.find(c => c.id === sug.fromId);
             const b = doc.cards.find(c => c.id === sug.toId);
@@ -2532,10 +2923,12 @@ export function App() {
               getCardRect(a, measuredHeightsRef.current),
               getCardRect(b, measuredHeightsRef.current)
             );
+            const isConflict = sug.variant === 'contradiction';
             return (
               <div
                 key={sug.id}
-                class="sug"
+                class={`sug${isConflict ? ' contradiction' : ''}`}
+                data-sug-variant={sug.variant}
                 style={{
                   left: `${curve.mx}px`,
                   top: `${curve.my}px`,
@@ -2543,7 +2936,9 @@ export function App() {
                 }}
                 onPointerDown={e => e.stopPropagation()}
               >
-                <div class="sug-title">Suggested merge</div>
+                <div class="sug-title">
+                  {isConflict ? `Tension: ${sug.tension || 'Conflict'}` : 'Suggested merge'}
+                </div>
                 <div class="sug-reason">{sug.reason}</div>
                 <div class="sug-actions">
                   <button
@@ -2555,12 +2950,20 @@ export function App() {
                   </button>
                   <button
                     type="button"
+                    data-sug-action="1"
                     onClick={() => {
                       setSuggestions(prev => prev.filter(x => x.id !== sug.id));
-                      setPendingMerge({ sourceId: sug.fromId, targetId: sug.toId, origin: null });
+                      setPendingMerge({
+                        sourceId: sug.fromId,
+                        targetId: sug.toId,
+                        origin: null,
+                        preferredIntent: isConflict ? 'resolve' : 'synthesize',
+                        initialSteer: isConflict ? sug.reason : '',
+                      });
                     }}
                   >
-                    <Icon name="merge" size={13} /> Merge
+                    <Icon name={isConflict ? 'resolve' : 'merge'} size={13} />{' '}
+                    {isConflict ? 'Resolve' : 'Merge'}
                   </button>
                 </div>
               </div>
@@ -2632,6 +3035,14 @@ export function App() {
         )}
         <button id="fit" type="button" onClick={() => fitAll()} title="Fit all cards (F)">
           Fit
+        </button>
+        <button
+          id="spot-btn"
+          type="button"
+          title="Semantic Spotlight (/)"
+          onClick={() => setSpotlightOpen(o => !o)}
+        >
+          <Icon name="search" />
         </button>
         {mode === 'edit' && (
           <button
@@ -2733,10 +3144,38 @@ export function App() {
         </div>
       )}
 
+      {spotlightOpen && (
+        <SpotlightBar
+          query={spotlightQuery}
+          mode={spotlightMode}
+          busy={spotlightBusy}
+          matchCount={spotlightMatchIds ? spotlightMatchIds.size : doc.cards.length}
+          totalCount={doc.cards.length}
+          onQueryChange={q => {
+            setSpotlightQuery(q);
+            setSpotlightMode('local');
+            setSemanticMatches(new Map());
+          }}
+          onRunSemantic={() => void handleRunSemanticSpotlight()}
+          onFocusMatches={() => {
+            if (!spotlightMatchIds) return;
+            const matching = doc.cards.filter(c => spotlightMatchIds.has(c.id));
+            if (matching.length > 0) fitAll(matching);
+          }}
+          onClose={() => {
+            setSpotlightOpen(false);
+            setSpotlightQuery('');
+            setSpotlightMode('local');
+            setSemanticMatches(new Map());
+          }}
+        />
+      )}
+
       {mode === 'arrange' && (
         <ArrangeBar
           hasChanges={arrangeDirty}
           onRunLayout={layoutOp => void handleOrganize(layoutOp, true)}
+          onOpenCustomAxis={() => setCustomAxisOpen(true)}
           onApply={applyArrangeMode}
           onCancel={cancelArrangeMode}
         />
@@ -2753,8 +3192,21 @@ export function App() {
           <button type="button" data-o="cause" onClick={() => void handleOrganize('cause')}>
             <Icon name="axis" /> Cause ↔ Effect
           </button>
+          <button
+            type="button"
+            data-o="custom-axis"
+            onClick={() => {
+              setOrgMenuOpen(false);
+              setCustomAxisOpen(true);
+            }}
+          >
+            <Icon name="axis" /> Custom axis…
+          </button>
           <button type="button" data-o="suggest" onClick={() => void handleOrganize('suggest')}>
             <Icon name="merge" /> Suggest merges
+          </button>
+          <button type="button" data-o="contradictions" onClick={() => void handleContradictionScan()}>
+            <Icon name="alert" /> Contradiction scan
           </button>
           <button type="button" data-o="tidy" onClick={() => void handleOrganize('tidy')}>
             <Icon name="org" /> Resolve overlaps
@@ -2789,6 +3241,14 @@ export function App() {
             id => Boolean(doc.cards.find(c => c.id === id)?.groupId)
           )}
           onOpenLenses={() => setSelLensOpen(o => !o)}
+          onBridgeTwo={
+            selectedIds.size === 2
+              ? () => {
+                  const [a, b] = [...selectedIds];
+                  void handleBridgeCards(a, b);
+                }
+              : undefined
+          }
           onMergeTwo={
             selectedIds.size === 2
               ? () => {
@@ -2845,8 +3305,20 @@ export function App() {
         <MergeSheet
           source={mergeSource}
           target={mergeTarget}
+          initialSteer={pendingMerge?.initialSteer}
+          preferredIntent={pendingMerge?.preferredIntent}
           onConfirm={handleConfirmMerge}
           onCancel={handleCancelMerge}
+        />
+      )}
+
+      {customAxisOpen && (
+        <CustomAxisSheet
+          onConfirm={(low, high) => {
+            setCustomAxisOpen(false);
+            void handleOrganize('custom_axis', mode === 'arrange', { low, high });
+          }}
+          onCancel={() => setCustomAxisOpen(false)}
         />
       )}
 

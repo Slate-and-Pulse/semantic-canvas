@@ -23,6 +23,36 @@ function fakeReply(prompt) {
   if (prompt.includes('</canvas_data>') && !prompt.includes('semantic reading engine')) {
     return '# Synthesized Spec\\n\\n## Overview\\n\\nClean synthesized prose from the canvas.';
   }
+  if (prompt.includes('semantic search engine') && prompt.includes('</lens>')) {
+    const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
+    return JSON.stringify({
+      matches: ids.length > 0 ? [{ cardId: ids[0], score: 0.91, reason: 'Matches core concept semantically' }] : []
+    });
+  }
+  if (prompt.includes('Scan the cards below for conflicting claims')) {
+    const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
+    return JSON.stringify({
+      contradictions: ids.length >= 2 ? [{ cardIds: [ids[0], ids[1]], tension: 'Supply vs demand', reason: 'One argues for capacity while the other argues for cutting trips.' }] : []
+    });
+  }
+  if (prompt.includes('Identify the missing concept, hidden prerequisite')) {
+    return JSON.stringify({
+      title: 'Mode Shift Policy',
+      summary: 'Policy incentives bridge capacity limits and remote demand reduction.',
+      body: 'Connecting infrastructure limits to remote work requires coordinated policy.',
+      relation: 'hidden prerequisite'
+    });
+  }
+  if (prompt.includes('Distill the following group of related notes')) {
+    const partIds = [...prompt.matchAll(/partId="([^"]+)"/g)].map(m => m[1]);
+    return JSON.stringify({
+      title: 'Unified Urban Strategy',
+      summary: 'Urban systems require balancing capacity and demand. Policy aligns both levers.',
+      themes: ['urban-form', 'policy'],
+      unresolved: ['funding priority'],
+      attributions: [{ sentenceIndex: 0, partIds: partIds.slice(0, 2) }]
+    });
+  }
   if (prompt.includes('thumbnail illustration representing this idea as SVG')) {
     return '<svg viewBox="0 0 120 80"><rect width="120" height="80" fill="#e4ebff"/><circle cx="60" cy="40" r="20" fill="#2f5bea"/></svg>';
   }
@@ -92,9 +122,10 @@ function fakeReply(prompt) {
   }
   if (prompt.includes('Score each card')) {
     const ids = [...prompt.matchAll(/<card id="([^"]+)"/g)].map(m => m[1]);
+    const specMatch = prompt.match(/spectrum "([^"]+)" \\(0\\.0\\) to "([^"]+)" \\(1\\.0\\)/);
     return JSON.stringify({
-      low: 'Abstract',
-      high: 'Concrete',
+      low: specMatch ? specMatch[1] : 'Abstract',
+      high: specMatch ? specMatch[2] : 'Concrete',
       scores: ids.map((id, i) => ({ cardId: id, value: ids.length > 1 ? i / (ids.length - 1) : 0.5 }))
     });
   }
@@ -466,7 +497,10 @@ const defaultConfig = {
   });
   await page.waitForTimeout(60);
   await page.click('.card [data-a="unfold"]');
-  ok('Unfold opens distinct inset submenu container', await page.evaluate(() => Boolean(document.querySelector('.card .submenu[data-submenu="unfold"]'))));
+  ok('Unfold opens distinct inset submenu container with Concepts label', await page.evaluate(() =>
+    Boolean(document.querySelector('.card .submenu[data-submenu="unfold"]')) &&
+    /Concepts/.test(document.querySelector('.card [data-a="l:terms"]')?.textContent || '')
+  ));
   await page.click('.card [data-a="l:logic"]');
   await page.waitForTimeout(220);
   ok(
@@ -596,12 +630,123 @@ const defaultConfig = {
     })
   );
 
-  // Group cards via Arrange -> Apply, then remove 1 card from its group via group chip ×
+  // Phase 3: Semantic Spotlight (/), Custom Axes, Contradiction Scan, Bridge, and Distill Group -> Card
+  await page.keyboard.press('/');
+  await page.waitForTimeout(60);
+  ok('pressing / opens Semantic Spotlight bar', await page.evaluate(() => Boolean(document.getElementById('spotlight-bar'))));
+  await page.fill('#spotlight-input', 'Capacity');
+  await page.waitForTimeout(60);
+  ok(
+    'Spotlight instant local filter highlights matching card and dims others',
+    await page.evaluate(() =>
+      document.querySelectorAll('.card.spotlight-hit').length === 1 &&
+      document.querySelectorAll('.card.dimmed').length >= 2
+    )
+  );
+  await page.click('[data-spot="semantic"]');
+  await page.waitForTimeout(200);
+  ok(
+    'Spotlight Semantic search displays LLM rationale badge',
+    await page.evaluate(() => Boolean(document.querySelector('.spotlight-reason')))
+  );
+  await page.click('[data-spot="close"]');
+  await page.waitForTimeout(60);
+  ok('closing Spotlight clears dimming', await page.evaluate(() => document.querySelectorAll('.card.dimmed').length === 0));
+
+  // Bridge (Missing Link) between 2 selected cards
+  await page.evaluate(() => {
+    const ids = window.__SC__.getDoc().cards.slice(0, 2).map(c => c.id);
+    window.__SC__.selectCards(ids);
+  });
+  await page.waitForTimeout(60);
+  await page.click('[data-sel="bridge"]');
+  await page.waitForTimeout(220);
+  ok(
+    'Bridge creates a kind:bridge card linked to both cards with 2 dashed edges',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      const b = d.cards.find(c => c.kind === 'bridge');
+      return (
+        Boolean(b) &&
+        b.bridgeMeta?.relation === 'hidden prerequisite' &&
+        d.edges.filter(e => e.kind === 'bridge').length === 2
+      );
+    })
+  );
+
+  // Contradiction Scan -> Resolve pill opens MergeSheet pre-filled for Resolve
+  await page.evaluate(() => window.__SC__.contradictionScan());
+  await page.waitForTimeout(220);
+  ok(
+    'Contradiction Scan renders warning popover and conflict curve',
+    await page.evaluate(() =>
+      Boolean(document.querySelector('.sug.contradiction')) &&
+      Boolean(document.querySelector('#lk path.edge-conflict'))
+    )
+  );
+  await page.click('.sug.contradiction [data-sug-action="1"]');
+  await page.waitForTimeout(60);
+  ok(
+    'clicking Resolve on contradiction opens MergeSheet pre-highlighted for Resolve',
+    await page.evaluate(() =>
+      Boolean(document.querySelector('#intent [data-i="resolve"].preferred')) &&
+      (document.getElementById('steer')?.value || '').includes('capacity')
+    )
+  );
+  await page.click('#itx');
+
+  // Custom Axis via Organize -> Custom axis...
+  await page.click('#org');
+  await page.click('#orgm [data-o="custom-axis"]');
+  await page.waitForTimeout(60);
+  ok('CustomAxisSheet opens', await page.evaluate(() => Boolean(document.getElementById('custom-axis-sheet'))));
+  await page.click('[data-axis-preset="Effort:Impact"]');
+  await page.waitForTimeout(250);
+  ok(
+    'Custom Axis arranges cards along Effort <-> Impact axis',
+    await page.evaluate(() => {
+      const texts = [...document.querySelectorAll('#lk text.ax')].map(el => el.textContent);
+      return texts.includes('Effort') && texts.includes('Impact');
+    })
+  );
+
+  // Group cards via Arrange -> Apply, then test Distill Group -> Card and Expand group (Back)
   await page.click('[data-mode="arrange"]');
   await page.click('[data-arr="themes"]');
   await page.waitForTimeout(200);
   await page.click('[data-arr="apply"]');
   await page.waitForTimeout(80);
+  const groupIdToDistill = await page.evaluate(() => window.__SC__.getDoc().groups.find(g => g.cardIds.length >= 2)?.id);
+  const cardsBeforeDistill = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  await page.evaluate(gid => window.__SC__.distillGroup(gid), groupIdToDistill);
+  await page.waitForTimeout(240);
+  ok(
+    'Distill Group replaces group & member cards with 1 distilled card with attribution',
+    await page.evaluate((before) => {
+      const d = window.__SC__.getDoc();
+      const dist = d.cards.find(c => c.kind === 'distilled');
+      return (
+        Boolean(dist) &&
+        d.cards.length < before &&
+        dist.title === 'Unified Urban Strategy' &&
+        (dist.distillMeta?.attributions?.length || 0) > 0
+      );
+    }, cardsBeforeDistill)
+  );
+  // Undo distill (Expand group) restores the group & member cards cleanly!
+  const distilledId = await page.evaluate(() => {
+    const c = window.__SC__.getDoc().cards.find(x => x.kind === 'distilled');
+    window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
+    return c.id;
+  });
+  await page.waitForTimeout(60);
+  await page.click(`.card[data-id="${distilledId}"] [data-a="back"]`);
+  await page.waitForTimeout(80);
+  ok(
+    'Expand group (Back) restores original group & member cards',
+    await page.evaluate((before) => window.__SC__.getDoc().cards.length === before, cardsBeforeDistill)
+  );
+
   const groupedCountBefore = await page.evaluate(() => window.__SC__.getDoc().cards.filter(c => c.groupId).length);
   await page.evaluate(() => {
     const c = window.__SC__.getDoc().cards.find(x => x.groupId);
