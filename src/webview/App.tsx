@@ -6,7 +6,7 @@ import {
   applyPinchApart,
   applyUndoArrangement,
   createHistoryEntry,
-  hasHistoryForCard,
+  getBackLabelForCard,
   hasLayoutHistory,
 } from '../shared/history';
 import {
@@ -68,6 +68,7 @@ import { ExportSheet, SynthesisFormat } from './components/ExportSheet';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
+import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
 import { Icon } from './icons';
 import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
@@ -297,6 +298,7 @@ export function App() {
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [readerCardId, setReaderCardId] = useState<string | null>(null);
   const [hasUnsaved, setHasUnsaved] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [hintHidden, setHintHidden] = useState(false);
@@ -1099,6 +1101,10 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (readerCardId) {
+          setReaderCardId(null);
+          return;
+        }
         if (clearConfirmOpen) {
           setClearConfirmOpen(false);
           return;
@@ -1113,6 +1119,10 @@ export function App() {
         }
         if (pendingMerge) {
           setPendingMerge(null);
+          return;
+        }
+        if (Object.keys(pendingPreviews).length > 0) {
+          setPendingPreviews({});
           return;
         }
         if (selLensOpen) {
@@ -1160,6 +1170,8 @@ export function App() {
     handleSaveCanvas,
     pendingImport,
     pendingMerge,
+    pendingPreviews,
+    readerCardId,
     selLensOpen,
   ]);
 
@@ -1848,6 +1860,7 @@ export function App() {
     targetId: string | null;
   } | null>(null);
   const panStateRef = useRef<{ x: number; y: number } | null>(null);
+  const resizeStateRef = useRef<{ cardId: string; startX: number; startW: number } | null>(null);
   const marqueeRef = useRef<{ x0: number; y0: number } | null>(null);
   const groupDragRef = useRef<{
     groupId: string;
@@ -1889,7 +1902,13 @@ export function App() {
 
   const handleCardPointerDown = useCallback((e: PointerEvent, card: Card) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('textarea,input,label,button,a,.ss,.preview-drawer,.lens-picker')) return;
+    if (
+      target?.closest(
+        'textarea,input,label,button,a,.ss,.preview-drawer,.lens-picker,.selectable,.resize-edge'
+      )
+    ) {
+      return;
+    }
     setHintHidden(true);
     setOrgMenuOpen(false);
     setExpMenuOpen(false);
@@ -1937,6 +1956,19 @@ export function App() {
       setDraggingId(card.id);
     }
     e.stopPropagation();
+  }, []);
+
+  const handleResizePointerDown = useCallback((e: PointerEvent, card: Card) => {
+    if (modeRef.current === 'arrange') return;
+    e.stopPropagation();
+    e.preventDefault();
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    viewElRef.current?.setPointerCapture(e.pointerId);
+    resizeStateRef.current = {
+      cardId: card.id,
+      startX: e.clientX,
+      startW: card.width || DEFAULT_CARD_WIDTH,
+    };
   }, []);
 
   const handleGroupPointerDown = useCallback((e: PointerEvent, group: Group) => {
@@ -2026,6 +2058,19 @@ export function App() {
         return;
       }
 
+      if (resizeStateRef.current) {
+        const rs = resizeStateRef.current;
+        const deltaWorld = (e.clientX - rs.startX) / viewRef.current.S;
+        const nextW = Math.round(clamp(rs.startW + deltaWorld, 220, 640));
+        updateDoc(prev => {
+          const next = cloneDoc(prev);
+          const target = next.cards.find(c => c.id === rs.cardId);
+          if (target) target.width = nextW;
+          return next;
+        });
+        return;
+      }
+
       if (marqueeRef.current) {
         const m0 = marqueeRef.current;
         const box = {
@@ -2108,6 +2153,10 @@ export function App() {
   const handleViewPointerUp = useCallback((e: PointerEvent) => {
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchStateRef.current = null;
+
+    if (resizeStateRef.current) {
+      resizeStateRef.current = null;
+    }
 
     if (marqueeRef.current) {
       marqueeRef.current = null;
@@ -2296,10 +2345,16 @@ export function App() {
               pendingPreview={pendingPreviews[card.id] || null}
               branchChildCount={branchChildCounts.get(card.id) || 0}
               highlightedSentence={highlightedSents[card.id] ?? null}
-              hasBackHistory={hasHistoryForCard(doc, card.id)}
+              backLabel={getBackLabelForCard(doc, card.id)}
               onMeasureHeight={(id, hVal) => measuredHeightsRef.current.set(id, hVal)}
               onHoverChange={setHoveredCardId}
               onCardPointerDown={handleCardPointerDown}
+              onResizePointerDown={handleResizePointerDown}
+              onOpenReader={id => setReaderCardId(id)}
+              onCopyText={text => {
+                postToHost({ type: 'copyText', text });
+                toast('Copied to clipboard.');
+              }}
               onOpenSource={c => {
                 if (c.source) postToHost({ type: 'open', src: c.source });
               }}
@@ -2699,6 +2754,38 @@ export function App() {
           onCancel={() => setPendingImport(null)}
         />
       )}
+
+      {readerCardId &&
+        (() => {
+          const readerCard = doc.cards.find(c => c.id === readerCardId);
+          if (!readerCard) return null;
+          return (
+            <ReaderModal
+              card={readerCard}
+              activeLensIndex={activeLensIdx[readerCard.id] ?? 0}
+              onSelectLensIndex={idx =>
+                setActiveLensIdx(prev => ({ ...prev, [readerCard.id]: idx }))
+              }
+              onOpenSource={c => {
+                if (c.source) postToHost({ type: 'open', src: c.source });
+              }}
+              onCopyText={text => {
+                postToHost({ type: 'copyText', text });
+                toast('Copied to clipboard.');
+              }}
+              onPartTextChange={(id, partIdx, text) => {
+                updateDoc(prev => {
+                  const next = cloneDoc(prev);
+                  const target = next.cards.find(c => c.id === id);
+                  if (target?.parts[partIdx]) target.parts[partIdx].text = text;
+                  return next;
+                });
+              }}
+              onPartTextBlur={id => void thinkCard(id)}
+              onClose={() => setReaderCardId(null)}
+            />
+          );
+        })()}
 
       {exportSheetOpen && (
         <ExportSheet

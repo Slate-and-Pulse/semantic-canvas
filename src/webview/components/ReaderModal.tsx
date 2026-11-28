@@ -1,0 +1,161 @@
+import { h } from 'preact';
+import { Card } from '../../shared/schema';
+import { Icon } from '../icons';
+
+export interface ReaderModalProps {
+  card: Card;
+  activeLensIndex: number;
+  onSelectLensIndex: (idx: number) => void;
+  onOpenSource: (card: Card) => void;
+  onCopyText: (text: string) => void;
+  onPartTextChange: (cardId: string, partIndex: number, text: string) => void;
+  onPartTextBlur: (cardId: string) => void;
+  onClose: () => void;
+}
+
+export function ReaderModal({
+  card,
+  activeLensIndex,
+  onSelectLensIndex,
+  onOpenSource,
+  onCopyText,
+  onPartTextChange,
+  onPartTextBlur,
+  onClose,
+}: ReaderModalProps) {
+  const lenses = card.lenses || [];
+  const clampedIdx = Math.max(0, Math.min(activeLensIndex, lenses.length));
+  const activeLens = clampedIdx > 0 ? lenses[clampedIdx - 1] : null;
+
+  const title = activeLens ? activeLens.title : card.title || 'Note';
+  const summary = activeLens ? activeLens.summary : card.summary;
+
+  const fullCopyText = activeLens
+    ? [
+        `# ${activeLens.title} (${activeLens.label})`,
+        activeLens.summary,
+        activeLens.body,
+        ...(activeLens.keyPoints?.length
+          ? ['', ...activeLens.keyPoints.map(k => `- ${k}`)]
+          : []),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : [
+        `# ${card.title}`,
+        card.summary ? `> ${card.summary}` : '',
+        ...card.parts.map(p => p.text),
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+  return (
+    <div
+      class="sheet-backdrop"
+      id="reader-backdrop"
+      onPointerDown={e => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div class="reader-sheet" id="reader-sheet" role="dialog" aria-label="Comfortable reader">
+        <div class="reader-hd">
+          <div class="reader-title-wrap">
+            <h2>{title}</h2>
+            {card.source && (
+              <a
+                class="reader-source"
+                href={card.source.type === 'url' ? card.source.uri : undefined}
+                onClick={e => {
+                  e.preventDefault();
+                  onOpenSource(card);
+                }}
+              >
+                {card.source.title || card.source.uri}
+              </a>
+            )}
+          </div>
+          <div class="reader-hd-actions">
+            <button
+              type="button"
+              data-reader-copy="1"
+              title="Copy text"
+              onClick={() => onCopyText(fullCopyText)}
+            >
+              <Icon name="copy" size={14} /> Copy
+            </button>
+            <button
+              type="button"
+              class="reader-close"
+              data-reader-close="1"
+              aria-label="Close reader (Esc)"
+              onClick={onClose}
+            >
+              <Icon name="x" size={16} />
+            </button>
+          </div>
+        </div>
+
+        {lenses.length > 0 && (
+          <div class="reader-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={clampedIdx === 0}
+              class={clampedIdx === 0 ? 'active' : undefined}
+              onClick={() => onSelectLensIndex(0)}
+            >
+              Original
+            </button>
+            {lenses.map((ln, idx) => (
+              <button
+                key={ln.id}
+                type="button"
+                role="tab"
+                aria-selected={clampedIdx === idx + 1}
+                class={clampedIdx === idx + 1 ? 'active' : undefined}
+                onClick={() => onSelectLensIndex(idx + 1)}
+              >
+                {ln.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div class="reader-body">
+          {summary && <blockquote class="reader-summary">{summary}</blockquote>}
+
+          {activeLens ? (
+            <div class="reader-prose">
+              {activeLens.body.split(/\n{2,}/).map((para, i) => (
+                <p key={i}>{para}</p>
+              ))}
+              {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
+                <ul class="reader-points">
+                  {activeLens.keyPoints.map((pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <div class="reader-parts">
+              {card.parts.map((part, idx) => (
+                <textarea
+                  key={part.id}
+                  class="reader-textarea"
+                  rows={Math.max(4, Math.min(18, Math.ceil(part.text.length / 72) + 1))}
+                  value={part.text}
+                  onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
+                  onBlur={() => onPartTextBlur(card.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+void h;

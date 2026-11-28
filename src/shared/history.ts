@@ -56,6 +56,24 @@ export function hasHistoryForCard(doc: CanvasDocument, cardId: string): boolean 
   return findLatestHistoryIndexForCard(doc, cardId) >= 0;
 }
 
+const BACK_OP_LABELS: Record<HistoryOp, string> = {
+  merge: 'Unmerge',
+  bridge: 'Undo bridge',
+  lens: 'Undo pull-out',
+  distill_group: 'Expand group',
+  unfold: 'Undo unfold',
+  stress_test: 'Undo stress-test',
+  pull_out: 'Undo pull-out',
+  import: 'Undo import',
+  layout: 'Undo layout',
+};
+
+export function getBackLabelForCard(doc: CanvasDocument, cardId: string): string | null {
+  const idx = findLatestHistoryIndexForCard(doc, cardId);
+  if (idx < 0) return null;
+  return BACK_OP_LABELS[doc.history[idx].op] || 'Undo';
+}
+
 export function hasLayoutHistory(doc: CanvasDocument): boolean {
   return doc.history.some(e => e.op === 'layout');
 }

@@ -32,10 +32,13 @@ export interface CardViewProps {
   pendingPreview: PendingPreview | null;
   branchChildCount: number;
   highlightedSentence: number | null;
-  hasBackHistory: boolean;
+  backLabel: string | null;
   onMeasureHeight: (cardId: string, height: number) => void;
   onHoverChange: (cardId: string | null) => void;
   onCardPointerDown: (e: PointerEvent, card: Card) => void;
+  onResizePointerDown: (e: PointerEvent, card: Card) => void;
+  onOpenReader: (cardId: string) => void;
+  onCopyText: (text: string) => void;
   onOpenSource: (card: Card) => void;
   onToggleSentence: (cardId: string, sentenceIndex: number) => void;
   onStartEditSummary: (cardId: string) => void;
@@ -133,10 +136,23 @@ export function CardView(props: CardViewProps) {
           ? 'resolution'
           : 'synthesis'
       : card.kind === 'unfold' || card.kind === 'stress_test'
-        ? card.unfoldMeta?.itemKind || card.kind
+        ? (card.unfoldMeta?.itemKind || card.kind).replace(/_/g, ' ')
         : card.kind !== 'note'
           ? card.kind
           : null;
+
+  const copyActiveLens = () => {
+    if (!activeLens) return;
+    const text = [
+      activeLens.title,
+      activeLens.summary,
+      activeLens.body,
+      ...(activeLens.keyPoints?.map(k => `- ${k}`) || []),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    props.onCopyText(text);
+  };
 
   return (
     <div
@@ -155,35 +171,17 @@ export function CardView(props: CardViewProps) {
       onPointerLeave={() => props.onHoverChange(null)}
     >
       {level === 0 ? (
-        <>
-          {!props.isArrangeMode && (
-            <button
-              type="button"
-              class="lab-del"
-              data-a="del"
-              title="Delete card"
-              style={{ transform: `scale(${Math.min(1 / scale, 3).toFixed(3)})` }}
-              onPointerDown={e => e.stopPropagation()}
-              onClick={e => {
-                e.stopPropagation();
-                props.onDelete(card.id);
-              }}
-            >
-              <Icon name="x" size={14} />
-            </button>
+        <div class="lab" style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}>
+          {card.svg && (
+            <img
+              class="th0"
+              alt=""
+              src={card.svg}
+              style={{ width: `${Math.min(84 / scale, 220).toFixed(0)}px` }}
+            />
           )}
-          <div class="lab" style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}>
-            {card.svg && (
-              <img
-                class="th0"
-                alt=""
-                src={card.svg}
-                style={{ width: `${Math.min(84 / scale, 220).toFixed(0)}px` }}
-              />
-            )}
-            {displayTitle}
-          </div>
-        </>
+          {displayTitle}
+        </div>
       ) : (
         <>
           <div class="hd">
@@ -191,6 +189,14 @@ export function CardView(props: CardViewProps) {
             <span class="ttl" title={displayTitle}>
               {displayTitle}
             </span>
+            <button
+              type="button"
+              data-a="read"
+              title="Open comfortable reader"
+              onClick={() => props.onOpenReader(card.id)}
+            >
+              <Icon name="read" size={14} />
+            </button>
             {!props.isArrangeMode && (
               <>
                 <button
@@ -199,7 +205,7 @@ export function CardView(props: CardViewProps) {
                   title="Edit summary"
                   onClick={() => props.onStartEditSummary(card.id)}
                 >
-                  <Icon name="edit" />
+                  <Icon name="edit" size={14} />
                 </button>
                 <button
                   type="button"
@@ -207,7 +213,7 @@ export function CardView(props: CardViewProps) {
                   title="Regenerate"
                   onClick={() => props.onRegenerate(card.id)}
                 >
-                  <Icon name="redo" />
+                  <Icon name="redo" size={14} />
                 </button>
                 <button
                   type="button"
@@ -215,7 +221,7 @@ export function CardView(props: CardViewProps) {
                   title="Delete"
                   onClick={() => props.onDelete(card.id)}
                 >
-                  <Icon name="x" />
+                  <Icon name="x" size={14} />
                 </button>
               </>
             )}
@@ -229,24 +235,29 @@ export function CardView(props: CardViewProps) {
                 class={props.activeMenu === 'lens' || activeLens ? 'active' : undefined}
                 onClick={() => props.onToggleMenu(card.id, 'lens')}
               >
-                <Icon name="lens" />
+                <Icon name="lens" size={14} />
                 Lenses{lenses.length > 0 ? ` (${lenses.length})` : ''}
               </button>
               <button
                 type="button"
                 data-a="unfold"
-                class={props.activeMenu === 'unfold' || props.activeMenu === 'parts' ? 'active' : undefined}
+                class={
+                  props.activeMenu === 'unfold' || props.activeMenu === 'parts'
+                    ? 'active'
+                    : undefined
+                }
                 onClick={() => props.onToggleMenu(card.id, 'unfold')}
               >
-                <Icon name="unfold" />
+                <Icon name="unfold" size={14} />
                 Unfold
               </button>
               <button
                 type="button"
                 data-a="stress"
+                class={props.pendingPreview?.mode === 'stress_test' ? 'active' : undefined}
                 onClick={() => props.onSelectUnfoldMode(card.id, 'stress_test')}
               >
-                <Icon name="stress" />
+                <Icon name="stress" size={14} />
                 Stress-Test
               </button>
               <button
@@ -254,18 +265,24 @@ export function CardView(props: CardViewProps) {
                 data-a="image"
                 onClick={() => props.onGenerateImage(card.id)}
               >
-                <Icon name="image" />
+                <Icon name="image" size={14} />
                 Image
               </button>
-              {props.hasBackHistory && (
-                <button type="button" data-a="back" onClick={() => props.onBack(card.id)}>
-                  <Icon name="back" />
-                  Back
+              {/* Hide Back while a PreviewDrawer is open to avoid accidental card undo */}
+              {props.backLabel && !props.pendingPreview && (
+                <button
+                  type="button"
+                  data-a="back"
+                  title={props.backLabel}
+                  onClick={() => props.onBack(card.id)}
+                >
+                  <Icon name="back" size={14} />
+                  {props.backLabel}
                 </button>
               )}
-              {multi && (
+              {multi && !props.pendingPreview && (
                 <button type="button" data-a="orig" onClick={() => props.onOriginals(card.id)}>
-                  <Icon name="orig" />
+                  <Icon name="orig" size={14} />
                   Originals
                 </button>
               )}
@@ -291,7 +308,7 @@ export function CardView(props: CardViewProps) {
                   data-a={`l:${mode}`}
                   onClick={() => props.onSelectUnfoldMode(card.id, mode)}
                 >
-                  <Icon name={mode} />
+                  <Icon name={mode} size={14} />
                   {mode[0].toUpperCase() + mode.slice(1)}
                 </button>
               ))}
@@ -300,7 +317,7 @@ export function CardView(props: CardViewProps) {
 
           {props.activeMenu === 'parts' && (
             <div class="menu">
-              <Icon name="parts" /> Parts:
+              <Icon name="parts" size={14} /> Parts:
               {[2, 3, 4].map(n => (
                 <button
                   key={n}
@@ -331,9 +348,19 @@ export function CardView(props: CardViewProps) {
                 >
                   <Icon name="chevLeft" size={14} />
                 </button>
-                <span class="lens-name">
-                  {activeLens ? `Lens: ${activeLens.label}` : 'Original'}
+                <span class="lens-name" title={activeLens ? activeLens.label : 'Original'}>
+                  {activeLens ? activeLens.label : 'Original'}
                 </span>
+                {activeLens && (
+                  <button
+                    type="button"
+                    data-lens-copy="1"
+                    title="Copy lens text"
+                    onClick={copyActiveLens}
+                  >
+                    <Icon name="copy" size={12} />
+                  </button>
+                )}
                 {activeLens && !props.isArrangeMode && (
                   <button
                     type="button"
@@ -341,7 +368,7 @@ export function CardView(props: CardViewProps) {
                     title="Pull out as standalone card"
                     onClick={() => props.onDetachLens(card.id, clampedLensIdx - 1)}
                   >
-                    <Icon name="detach" size={13} /> Pull out
+                    <Icon name="detach" size={12} /> Pull out
                   </button>
                 )}
                 <button
@@ -440,7 +467,7 @@ export function CardView(props: CardViewProps) {
             {card.status === 'offline' && !activeLens && <i class="tn">offline</i>}
           </div>
 
-          <p class="syn">
+          <p class="syn selectable">
             {props.isEditingSummary && !activeLens ? (
               <textarea
                 ref={summaryTaRef}
@@ -468,11 +495,9 @@ export function CardView(props: CardViewProps) {
             )}
           </p>
 
-          {activeLens && level === 2 && (
-            <>
-              <p class="syn" style={{ fontStyle: 'normal', borderLeft: 'none', paddingLeft: 0 }}>
-                {activeLens.body}
-              </p>
+          {activeLens && (
+            <div class="lens-body selectable">
+              {level === 2 && <p class="lens-prose">{activeLens.body}</p>}
               {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
                 <ul class="lens-points">
                   {activeLens.keyPoints.map((pt, i) => (
@@ -480,7 +505,7 @@ export function CardView(props: CardViewProps) {
                   ))}
                 </ul>
               )}
-            </>
+            </div>
           )}
 
           {level === 1 && props.highlightedSentence !== null && activePartIds.size > 0 && (
@@ -525,6 +550,16 @@ export function CardView(props: CardViewProps) {
                 ? `↳ ${props.branchChildCount} folded (expand)`
                 : `Hide ${props.branchChildCount} ${props.branchChildCount === 1 ? 'branch' : 'branches'}`}
             </button>
+          )}
+
+          {/* Subtle right-edge resize handle */}
+          {!props.isArrangeMode && (
+            <div
+              class="resize-edge"
+              data-resize-handle="1"
+              title="Drag to resize card width"
+              onPointerDown={e => props.onResizePointerDown(e as unknown as PointerEvent, card)}
+            />
           )}
         </>
       )}

@@ -226,7 +226,11 @@ const defaultConfig = {
   maxConcurrentRequests: 2,
   lensPresets: [
     { id: 'reverse', label: 'Reverse', prompt: 'Produce the strongest opposing statement.' },
+    { id: 'skeptical_reviewer', label: 'Skeptical Reviewer', prompt: 'Critique as a skeptical reviewer.' },
+    { id: 'non_technical', label: 'Non-Technical Reader', prompt: 'Explain for non-technical readers.' },
+    { id: 'first_principles', label: 'First-Principles Core', prompt: 'Strip to first principles.' },
     { id: 'operational_risks', label: 'Operational Risks', prompt: 'What are the operational risks?' },
+    { id: 'spec_readiness', label: 'Spec Readiness', prompt: 'Evaluate spec readiness.' },
   ],
 };
 
@@ -356,6 +360,16 @@ const defaultConfig = {
   await page.waitForTimeout(80);
   ok('SelectionBar appears for 2+ selected cards', await page.evaluate(() => Boolean(document.getElementById('sel-bar'))));
   await page.click('[data-sel="lens"]');
+  ok(
+    'LensPicker shows 4 universal core presets first with + More toggle for domain presets',
+    await page.evaluate(() => {
+      const picker = document.querySelector('.sel-lens-popover [data-lens-picker="1"]');
+      const hasRiskBeforeMore = Boolean(picker?.querySelector('[data-preset="operational_risks"]'));
+      const hasMoreBtn = Boolean(picker?.querySelector('[data-lens-more="1"]'));
+      return !hasRiskBeforeMore && hasMoreBtn;
+    })
+  );
+  await page.click('.sel-lens-popover [data-lens-more="1"]');
   await page.click('.sel-lens-popover [data-preset="operational_risks"]');
   await page.waitForTimeout(250);
   ok(
@@ -369,6 +383,51 @@ const defaultConfig = {
       );
     })
   );
+
+  // Selectable lens text + one-click Copy + Comfortable Reader modal + Right-edge resize
+  ok(
+    'lens summary & prose are user-selectable text',
+    await page.evaluate(() => {
+      const syn = document.querySelector('.card .syn');
+      return getComputedStyle(syn).userSelect === 'text';
+    })
+  );
+  await page.click('.card [data-lens-copy="1"]');
+  ok('Lens Copy button copies lens text to clipboard', (await outs(page, 'copyText')).some(m => m.text.includes('Operational Risk View')));
+
+  await page.click('.card [data-a="read"]');
+  await page.waitForTimeout(60);
+  ok('Comfortable Reader modal opens with lens tabs and copy button', await page.evaluate(() =>
+    Boolean(document.getElementById('reader-sheet')) &&
+    document.querySelectorAll('.reader-tabs button').length === 2
+  ));
+  await page.click('[data-reader-close="1"]');
+  await page.waitForTimeout(40);
+
+  // Test LensPicker strictly stays inside card boundaries (zero overflow!)
+  await page.click('.card [data-a="lens"]');
+  await page.waitForTimeout(50);
+  ok(
+    'in-card LensPicker + Apply button fit strictly inside card border (zero overflow)',
+    await page.evaluate(() => {
+      const cardEl = document.querySelector('.card');
+      const cardRect = cardEl.getBoundingClientRect();
+      const applyRect = cardEl.querySelector('[data-lens-go="1"]').getBoundingClientRect();
+      return applyRect.right <= cardRect.right + 1;
+    })
+  );
+  await page.click('.card [data-a="lens"]');
+
+  // Test card edge drag resize updates card.width
+  const widthBefore = await page.evaluate(() => window.__SC__.getDoc().cards[0].width || 250);
+  const handleRect = await page.evaluate(() => document.querySelector('.card [data-resize-handle="1"]').getBoundingClientRect());
+  await page.mouse.move(handleRect.x + handleRect.width / 2, handleRect.y + handleRect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleRect.x + 80, handleRect.y + handleRect.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  const widthAfter = await page.evaluate(() => window.__SC__.getDoc().cards[0].width || 250);
+  ok('dragging right edge resizes card width', widthAfter > widthBefore + 40);
 
   // Flip carousel to Original and back, then Pull out one lens slide as standalone card
   await page.click('.card [data-lens-prev="1"]');
@@ -437,11 +496,27 @@ const defaultConfig = {
     })
   );
 
-  // Stress-Test also uses Preview-and-Pick drawer
+  // Stress-Test uses Preview-and-Pick drawer, stays inside card border, hides Back, and shows explicit close button
   await page.click('.card [data-a="stress"]');
   await page.waitForTimeout(200);
-  ok('Stress-Test opens Preview-and-Pick drawer', await page.evaluate(() => Boolean(document.querySelector('.preview-drawer'))));
-  await page.click('.preview-drawer [data-p="dismiss"]');
+  ok(
+    'Stress-Test PreviewDrawer fits strictly inside card border, hides Back, and has header close button',
+    await page.evaluate(() => {
+      const cardEl = document.querySelector('.card');
+      const cardRect = cardEl.getBoundingClientRect();
+      const drawer = cardEl.querySelector('.preview-drawer');
+      const itemRect = drawer.querySelector('.preview-item').getBoundingClientRect();
+      const hasClose = Boolean(drawer.querySelector('[data-p="close"]'));
+      const backVisible = Boolean(cardEl.querySelector('[data-a="back"]'));
+      return itemRect.right <= cardRect.right + 1 && hasClose && !backVisible;
+    })
+  );
+  await page.click('.preview-drawer [data-p="close"]');
+  await page.waitForTimeout(60);
+  ok(
+    'after closing Stress-Test drawer, Back shows specific contextual label (Undo unfold)',
+    await page.evaluate(() => /Undo unfold/.test(document.querySelector('.card [data-a="back"]')?.textContent || ''))
+  );
 
   // Collapsible child branch: fold -> persists in .semcanvas -> reload stays folded -> expand
   await page.click('.card [data-branch-toggle="1"]');

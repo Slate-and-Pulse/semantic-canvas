@@ -8,8 +8,21 @@ export interface LensPickerProps {
   onClose: () => void;
 }
 
+const CORE_LENS_IDS = new Set([
+  'reverse',
+  'skeptical_reviewer',
+  'non_technical',
+  'first_principles',
+]);
+
 export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
   const [customPrompt, setCustomPrompt] = useState('');
+  const [showMore, setShowMore] = useState(false);
+
+  const corePresets = presets.filter(p => CORE_LENS_IDS.has(p.id));
+  const extraPresets = presets.filter(p => !CORE_LENS_IDS.has(p.id));
+  const visiblePresets =
+    corePresets.length > 0 ? (showMore ? [...corePresets, ...extraPresets] : corePresets) : presets;
 
   const submitCustom = () => {
     const trimmed = customPrompt.trim();
@@ -22,7 +35,7 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
   return (
     <div class="lens-picker" data-lens-picker="1" onPointerDown={e => e.stopPropagation()}>
       <div class="lens-picker-grid">
-        {presets.map(p => (
+        {visiblePresets.map(p => (
           <button
             key={p.id}
             type="button"
@@ -33,6 +46,16 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
             {p.label}
           </button>
         ))}
+        {corePresets.length > 0 && extraPresets.length > 0 && (
+          <button
+            type="button"
+            class="lens-more-btn"
+            data-lens-more="1"
+            onClick={() => setShowMore(v => !v)}
+          >
+            {showMore ? 'Less' : `+ More (${extraPresets.length})`}
+          </button>
+        )}
       </div>
       <div class="lens-picker-custom">
         <input

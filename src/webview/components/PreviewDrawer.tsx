@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { ParsedUnfoldItem } from '../../shared/parsers';
 import { UnfoldMode } from '../../shared/schema';
+import { Icon } from '../icons';
 
 export interface PreviewDrawerProps {
   mode: UnfoldMode;
@@ -44,32 +45,42 @@ export function PreviewDrawer({ mode, items, onPlace, onDismiss }: PreviewDrawer
   return (
     <div class="preview-drawer" data-preview-drawer="1" onPointerDown={e => e.stopPropagation()}>
       <div class="preview-hd">
-        <span>
-          {MODE_LABELS[mode]} — pick items to place
-        </span>
-        <button type="button" data-p="select-all" onClick={toggleAll}>
-          {allChecked ? 'Clear all' : 'Select all'}
-        </button>
+        <span class="preview-hd-title">{MODE_LABELS[mode]}</span>
+        <div class="preview-hd-actions">
+          <button type="button" data-p="select-all" onClick={toggleAll}>
+            {allChecked ? 'Clear' : 'All'}
+          </button>
+          <button
+            type="button"
+            class="preview-close"
+            data-p="close"
+            title="Dismiss preview (Esc)"
+            aria-label="Dismiss preview"
+            onClick={onDismiss}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
       </div>
-      {items.map((item, idx) => (
-        <label key={idx} class="preview-item">
-          <input
-            type="checkbox"
-            checked={checked.has(idx)}
-            onChange={() => toggle(idx)}
-          />
-          <div class="preview-item-body">
-            <div class="preview-item-title">
-              <span>{item.title}</span>
-              <span class="preview-item-kind">{item.kind}</span>
+
+      <div class="preview-list">
+        {items.map((item, idx) => (
+          <label key={idx} class="preview-item">
+            <input type="checkbox" checked={checked.has(idx)} onChange={() => toggle(idx)} />
+            <div class="preview-item-body">
+              <div class="preview-item-title">
+                <span>{item.title}</span>
+                <span class="preview-item-kind">{item.kind.replace(/_/g, ' ')}</span>
+              </div>
+              <div class="preview-item-text">{item.text}</div>
             </div>
-            <div class="preview-item-text">{item.text}</div>
-          </div>
-        </label>
-      ))}
+          </label>
+        ))}
+      </div>
+
       <div class="preview-actions">
         <button type="button" class="btn-ghost" data-p="dismiss" onClick={onDismiss}>
-          Dismiss
+          Cancel
         </button>
         <button
           type="button"
