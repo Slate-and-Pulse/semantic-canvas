@@ -400,6 +400,56 @@ body {
 }
 
 /* Distill Group Floating Action Pill (expanded & collapsed groups) */
+.group-drag-handle {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  width: max-content;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--acc) 45%, var(--line));
+  color: var(--acc);
+  border-radius: 99px;
+  padding: 4px 11px 4px 8px;
+  font: 700 12.5px/1 var(--ui);
+  cursor: grab;
+  z-index: 60;
+  transform-origin: bottom left;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.group-drag-handle:hover {
+  border-color: var(--acc);
+  background: var(--card);
+}
+
+.group-drag-handle:active {
+  cursor: grabbing;
+}
+
+.group-drag-count {
+  font: 600 10.5px/1 var(--ui);
+  color: var(--mute);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 2px 6px;
+}
+
+.group-rename-inp {
+  font: 700 12.5px/1.2 var(--ui);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-width: 110px;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .group-distill-btn {
   position: absolute;
   display: inline-flex;
@@ -412,11 +462,17 @@ body {
   color: var(--acc);
   border-radius: 99px;
   padding: 5px 12px;
-  font: 600 12px var(--ui);
+  font: 600 12px/1 var(--ui);
   cursor: pointer;
   z-index: 60;
   transform-origin: bottom right;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.group-distill-btn .ic,
+.gn-distill .ic {
+  display: block;
+  flex-shrink: 0;
 }
 
 .group-distill-btn:hover {
@@ -434,8 +490,8 @@ body {
   background: var(--accbg);
   color: var(--acc);
   border-radius: 99px;
-  padding: 4px 11px;
-  font: 600 11.5px var(--ui);
+  padding: 5px 11px;
+  font: 600 11.5px/1 var(--ui);
   cursor: pointer;
 }
 
@@ -546,6 +602,117 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   font: 700 13px var(--ui);
+  cursor: text;
+}
+
+.title-edit-inline {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.title-inp {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  font: 700 13px var(--ui);
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--acc);
+  background: var(--bg);
+  color: var(--ink);
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.title-done-btn {
+  flex-shrink: 0;
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lab-edit-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.title-inp-abs {
+  flex: none;
+  width: 100%;
+  text-align: center;
+  padding: 5px 8px;
+}
+
+.lab-edit {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--mute);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: top right;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  z-index: 6;
+}
+
+.card:hover .lab-edit,
+.card.selected .lab-edit,
+.lab-edit:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lab-edit:hover {
+  background: var(--accbg);
+  color: var(--acc);
+  border-color: var(--acc);
+}
+
+.reader-title-input {
+  width: 100%;
+  font: 700 18px/1.3 var(--ui);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.reader-title-input:hover {
+  border-color: var(--line);
+}
+
+.reader-title-input:focus {
+  border-color: var(--acc);
+  background: var(--bg);
 }
 
 .hd button {
@@ -2054,7 +2221,7 @@ textarea.hl {
   left: 50%;
   transform: translateX(-50%);
   bottom: 62px;
-  width: min(468px, calc(100vw - 20px));
+  width: min(544px, calc(100vw - 20px));
   background: var(--card);
   border: 1.5px solid var(--acc);
   border-radius: 12px;
@@ -2099,7 +2266,7 @@ textarea.hl {
 
 #intent .ib {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
   min-width: 0;

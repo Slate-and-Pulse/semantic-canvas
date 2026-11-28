@@ -9,6 +9,7 @@ export interface MergeSheetProps {
   initialSteer?: string;
   preferredIntent?: MergeIntent;
   onConfirm: (intent: MergeIntent, steer: string) => void;
+  onGroup: (groupName: string) => void;
   onCancel: () => void;
 }
 
@@ -18,15 +19,16 @@ export function MergeSheet({
   initialSteer = '',
   preferredIntent,
   onConfirm,
+  onGroup,
   onCancel,
 }: MergeSheetProps) {
   const [steer, setSteer] = useState(initialSteer);
 
   return (
-    <div id="intent" role="dialog" aria-label="Merge cards">
+    <div id="intent" role="dialog" aria-label="Merge or group cards">
       <div class="it">
         <span id="itt">
-          Merge “{source.title || 'Note'}” + “{target.title || 'Note'}”
+          Combine “{source.title || 'Note'}” + “{target.title || 'Note'}”
         </span>
         <button id="itx" type="button" aria-label="Cancel" onClick={onCancel}>
           <Icon name="x" />
@@ -63,12 +65,21 @@ export function MergeSheet({
           Resolve
           <small>reconcile a conflict</small>
         </button>
+        <button
+          type="button"
+          data-i="group"
+          onClick={() => onGroup(steer)}
+        >
+          <Icon name="themes" />
+          Group
+          <small>keep separate, group</small>
+        </button>
       </div>
       <input
         id="steer"
         value={steer}
         onInput={e => setSteer(e.currentTarget.value)}
-        placeholder="Steer (optional): toward a decision, a question…"
+        placeholder="Optional: steer merge, or enter a name for the group…"
         autocomplete="off"
       />
     </div>

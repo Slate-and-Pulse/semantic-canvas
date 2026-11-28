@@ -28,6 +28,7 @@ export interface CardViewProps {
   isDimmed: boolean;
   isSpotlightHit: boolean;
   spotlightReason?: string;
+  isEditingTitle: boolean;
   isEditingSummary: boolean;
   activeMenu: false | 'unfold' | 'parts' | 'lens';
   activeLensIndex: number; // 0 = Original, 1..N = card.lenses[i - 1]
@@ -48,6 +49,9 @@ export interface CardViewProps {
   onRemoveFromGroup: (cardId: string) => void;
   onUnlinkCard: (cardId: string) => void;
   onToggleSentence: (cardId: string, sentenceIndex: number) => void;
+  onStartEditTitle: (cardId: string) => void;
+  onCommitEditTitle: (cardId: string, value: string) => void;
+  onCancelEditTitle: () => void;
   onStartEditSummary: (cardId: string) => void;
   onCommitEditSummary: (cardId: string, value: string) => void;
   onRegenerate: (cardId: string) => void;
@@ -77,6 +81,8 @@ function autoGrow(el: HTMLTextAreaElement | null) {
 export function CardView(props: CardViewProps) {
   const { card, level, scale } = props;
   const elRef = useRef<HTMLDivElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titleCancelledRef = useRef(false);
   const summaryTaRef = useRef<HTMLTextAreaElement | null>(null);
   const [editingPartIdx, setEditingPartIdx] = useState<number | null>(null);
 
@@ -105,11 +111,21 @@ export function CardView(props: CardViewProps) {
     props.branchChildCount,
     props.groupLabel,
     props.isEditingSummary,
+    props.isEditingTitle,
     props.isHidden,
     props.onMeasureHeight,
     props.pendingPreview,
     props.spotlightReason,
   ]);
+
+  useEffect(() => {
+    if (props.isEditingTitle && titleInputRef.current) {
+      titleCancelledRef.current = false;
+      const inp = titleInputRef.current;
+      inp.focus();
+      inp.select();
+    }
+  }, [props.isEditingTitle]);
 
   useEffect(() => {
     if (props.isEditingSummary && summaryTaRef.current) {
@@ -208,7 +224,31 @@ export function CardView(props: CardViewProps) {
       onPointerLeave={() => props.onHoverChange(null)}
     >
       {level === 0 ? (
-        <div class="lab" style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}>
+        <div
+          class="lab"
+          style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}
+          onDblClick={e => {
+            if (props.isArrangeMode || activeLens) return;
+            e.stopPropagation();
+            props.onStartEditTitle(card.id);
+          }}
+        >
+          {!props.isArrangeMode && !activeLens && !props.isEditingTitle && (
+            <button
+              type="button"
+              class="lab-edit"
+              data-a="edit-title"
+              title="Edit title"
+              style={{ transform: `scale(${Math.min(1 / scale, 2.4).toFixed(3)})` }}
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => {
+                e.stopPropagation();
+                props.onStartEditTitle(card.id);
+              }}
+            >
+              <Icon name="edit" size={13} />
+            </button>
+          )}
           {card.svg && (
             <img
               class="th0"
@@ -217,15 +257,110 @@ export function CardView(props: CardViewProps) {
               style={{ width: `${Math.min(84 / scale, 220).toFixed(0)}px` }}
             />
           )}
-          {displayTitle}
+          {props.isEditingTitle && !activeLens ? (
+            <div class="lab-edit-wrap" onPointerDown={e => e.stopPropagation()}>
+              <input
+                ref={titleInputRef}
+                class="title-inp title-inp-abs"
+                data-t="1"
+                defaultValue={card.title}
+                placeholder="Card title"
+                style={{ fontSize: `${Math.min(16 / scale, 40).toFixed(1)}px` }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    titleCancelledRef.current = true;
+                    props.onCancelEditTitle();
+                  }
+                }}
+                onBlur={e => {
+                  if (titleCancelledRef.current) {
+                    titleCancelledRef.current = false;
+                    return;
+                  }
+                  props.onCommitEditTitle(card.id, e.currentTarget.value);
+                }}
+              />
+              <button
+                type="button"
+                class="edit-done-btn"
+                data-edit-done="title"
+                style={{ fontSize: `${Math.min(12 / scale, 24).toFixed(1)}px` }}
+                onPointerDown={e => {
+                  e.preventDefault();
+                  titleInputRef.current?.blur();
+                }}
+              >
+                <Icon name="check" size={13} /> Done
+              </button>
+            </div>
+          ) : (
+            displayTitle
+          )}
         </div>
       ) : (
         <>
           <div class="hd">
             <Icon name="grip" />
-            <span class="ttl" title={displayTitle}>
-              {displayTitle}
-            </span>
+            {props.isEditingTitle && !activeLens ? (
+              <div class="title-edit-inline" onPointerDown={e => e.stopPropagation()}>
+                <input
+                  ref={titleInputRef}
+                  class="title-inp"
+                  data-t="1"
+                  defaultValue={card.title}
+                  placeholder="Card title"
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      titleCancelledRef.current = true;
+                      props.onCancelEditTitle();
+                    }
+                  }}
+                  onBlur={e => {
+                    if (titleCancelledRef.current) {
+                      titleCancelledRef.current = false;
+                      return;
+                    }
+                    props.onCommitEditTitle(card.id, e.currentTarget.value);
+                  }}
+                />
+                <button
+                  type="button"
+                  class="title-done-btn"
+                  data-edit-done="title"
+                  title="Save title (Enter)"
+                  onPointerDown={e => {
+                    e.preventDefault();
+                    titleInputRef.current?.blur();
+                  }}
+                >
+                  <Icon name="check" size={13} />
+                </button>
+              </div>
+            ) : (
+              <span
+                class="ttl"
+                title={
+                  !props.isArrangeMode && !activeLens
+                    ? `${displayTitle} (double-click to edit title)`
+                    : displayTitle
+                }
+                onDblClick={e => {
+                  if (props.isArrangeMode || activeLens) return;
+                  e.stopPropagation();
+                  props.onStartEditTitle(card.id);
+                }}
+              >
+                {displayTitle}
+              </span>
+            )}
             <button
               type="button"
               data-a="read"
@@ -581,7 +716,14 @@ export function CardView(props: CardViewProps) {
             {card.status === 'offline' && !activeLens && <i class="tn">offline</i>}
           </div>
 
-          <p class="syn selectable">
+          <p
+            class="syn selectable"
+            onDblClick={e => {
+              if (props.isArrangeMode || activeLens || props.isEditingSummary) return;
+              e.stopPropagation();
+              props.onStartEditSummary(card.id);
+            }}
+          >
             {props.isEditingSummary && !activeLens ? (
               <div class="edit-ta-wrap">
                 <textarea

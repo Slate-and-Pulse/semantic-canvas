@@ -7,6 +7,7 @@ export interface SelectionBarProps {
   onOpenLenses: () => void;
   onMergeTwo?: () => void;
   onBridgeTwo?: () => void;
+  onGroupSelected: () => void;
   onSynthesize: () => void;
   onUngroupSelected: () => void;
   onDeleteSelected: () => void;
@@ -19,6 +20,7 @@ export function SelectionBar({
   onOpenLenses,
   onMergeTwo,
   onBridgeTwo,
+  onGroupSelected,
   onSynthesize,
   onUngroupSelected,
   onDeleteSelected,
@@ -40,6 +42,9 @@ export function SelectionBar({
           <Icon name="merge" /> Merge
         </button>
       )}
+      <button type="button" data-sel="group" onClick={onGroupSelected}>
+        <Icon name="themes" /> Group
+      </button>
       <button type="button" data-sel="synthesize" onClick={onSynthesize}>
         <Icon name="sparkle" /> Synthesize .md
       </button>

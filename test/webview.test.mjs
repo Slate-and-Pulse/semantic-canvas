@@ -985,6 +985,129 @@ const defaultConfig = {
     }, posBeforeQuadrant)
   );
 
+  // ---------------- Inline Title Editing (Abstract & Summary Zoom), Manual Grouping & Group Drag ----------------
+  const titleCardId = await page.evaluate(() => {
+    const c = window.__SC__.getDoc().cards[0];
+    window.__SC__.setView({ S: 0.6, PX: 120 - c.x * 0.6, PY: 140 - c.y * 0.6 });
+    return c.id;
+  });
+  await page.waitForTimeout(80);
+  await page.dblclick(`.card[data-id="${titleCardId}"] .lab`);
+  await page.waitForTimeout(50);
+  ok(
+    'double-clicking Abstract-zoom card title opens inline title editor',
+    await page.evaluate(id => Boolean(document.querySelector(`.card[data-id="${id}"] input[data-t="1"]`)), titleCardId)
+  );
+  await page.fill(`.card[data-id="${titleCardId}"] input[data-t="1"]`, 'Edited Abstract Title');
+  await page.click(`.card[data-id="${titleCardId}"] [data-edit-done="title"]`);
+  await page.waitForTimeout(60);
+  ok(
+    'editing title at Abstract zoom updates card.title and pins card.heading',
+    await page.evaluate(id => {
+      const c = window.__SC__.getDoc().cards.find(x => x.id === id);
+      return c?.title === 'Edited Abstract Title' && c?.heading === 'Edited Abstract Title';
+    }, titleCardId)
+  );
+
+  // Double-click title at Summary zoom
+  await page.evaluate(id => {
+    const c = window.__SC__.getDoc().cards.find(x => x.id === id);
+    window.__SC__.setView({ S: 1.0, PX: 120 - c.x, PY: 140 - c.y });
+  }, titleCardId);
+  await page.waitForTimeout(60);
+  await page.dblclick(`.card[data-id="${titleCardId}"] .ttl`);
+  await page.waitForTimeout(40);
+  await page.fill(`.card[data-id="${titleCardId}"] input[data-t="1"]`, 'Renamed Card Header');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(60);
+  ok(
+    'double-clicking card header title at Summary zoom commits new title on Enter',
+    await page.evaluate(id => window.__SC__.getDoc().cards.find(x => x.id === id)?.title === 'Renamed Card Header', titleCardId)
+  );
+
+  // Manual grouping via drag-onto-card -> MergeSheet Group option
+  await page.evaluate(() => {
+    const c = window.__SC__.getDoc().cards[0];
+    window.__SC__.setView({ S: 0.75, PX: 60 - c.x * 0.75, PY: 100 - c.y * 0.75 });
+  });
+  await page.waitForTimeout(60);
+  await dragCards(page, 0, 1);
+  await page.waitForTimeout(60);
+  ok(
+    'MergeSheet includes Group button with zero horizontal overflow',
+    await page.evaluate(() => {
+      const sheet = document.getElementById('intent');
+      const grpBtn = sheet?.querySelector('[data-i="group"]');
+      if (!sheet || !grpBtn) return false;
+      return sheet.scrollWidth <= sheet.clientWidth + 2;
+    })
+  );
+  await page.fill('#steer', 'Manual Cluster');
+  await page.click('#intent [data-i="group"]');
+  await page.waitForTimeout(100);
+  const manualGroup = await page.evaluate(() => {
+    const g = window.__SC__.getDoc().groups.find(x => x.label === 'Manual Cluster');
+    return g ? { id: g.id, cardIds: g.cardIds } : null;
+  });
+  ok('picking Group in MergeSheet creates a named group with both cards', Boolean(manualGroup && manualGroup.cardIds.length >= 2));
+
+  // Verify crisp SVG arrow icon inside Distill -> Card pill on expanded group
+  ok(
+    'Distill -> Card pill uses crisp inline SVG icons on a single centered line',
+    await page.evaluate(gid => {
+      const btn = document.querySelector(`.group-distill-btn[data-distill-group="${gid}"]`);
+      if (!btn) return false;
+      const svgs = btn.querySelectorAll('svg').length;
+      const r = btn.getBoundingClientRect();
+      return svgs === 2 && r.width > r.height * 2 && r.height < 48;
+    }, manualGroup?.id)
+  );
+
+  // Drag expanded group handle to move all member cards together
+  const beforeGroupMove = await page.evaluate(gid => {
+    const d = window.__SC__.getDoc();
+    const g = d.groups.find(x => x.id === gid);
+    return g.cardIds.map(id => {
+      const c = d.cards.find(x => x.id === id);
+      return { id, x: c.x, y: c.y };
+    });
+  }, manualGroup?.id);
+
+  await page.evaluate(gid => {
+    const d = window.__SC__.getDoc();
+    const g = d.groups.find(x => x.id === gid);
+    const first = d.cards.find(c => c.id === g.cardIds[0]);
+    window.__SC__.setView({ S: 1.0, PX: 120 - first.x, PY: 140 - first.y });
+  }, manualGroup?.id);
+  await page.waitForTimeout(60);
+  const handleBox = await page.locator(`.group-drag-handle[data-group-drag="${manualGroup?.id}"]`).boundingBox();
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x + handleBox.width / 2 + 120, handleBox.y + handleBox.height / 2 + 80, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  ok(
+    'dragging expanded group header moves all member cards together',
+    await page.evaluate(({ gid, before }) => {
+      const d = window.__SC__.getDoc();
+      return before.every(b => {
+        const c = d.cards.find(x => x.id === b.id);
+        return c && c.x >= b.x + 80 && c.y >= b.y + 50;
+      });
+    }, { gid: manualGroup?.id, before: beforeGroupMove })
+  );
+
+  // Double-click expanded group header to rename
+  await page.dblclick(`.group-drag-handle[data-group-drag="${manualGroup?.id}"]`);
+  await page.waitForTimeout(50);
+  await page.fill(`input[data-group-rename="${manualGroup?.id}"]`, 'Renamed Cluster');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(60);
+  ok(
+    'double-clicking expanded group header renames the group',
+    await page.evaluate(gid => window.__SC__.getDoc().groups.find(g => g.id === gid)?.label === 'Renamed Cluster', manualGroup?.id)
+  );
+
   // ---------------- Phase 5: Large-Canvas Smoke Test (60 cards) ----------------
   await page.evaluate(() => {
     const bigCards = Array.from({ length: 60 }, (_, i) => ({

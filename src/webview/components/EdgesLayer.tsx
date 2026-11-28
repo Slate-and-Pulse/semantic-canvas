@@ -83,9 +83,6 @@ export function EdgesLayer({
           return (
             <g key={g.id}>
               <rect class="gb" x={x0} y={y0} width={w} height={hBox} rx={18} />
-              <text class="gt" x={x0 + 10} y={y0 - fontSize * 0.35} font-size={fontSize.toFixed(1)}>
-                {g.label}
-              </text>
             </g>
           );
         })}

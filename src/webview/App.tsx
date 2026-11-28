@@ -299,7 +299,9 @@ export function App() {
 
   const [busyCards, setBusyCards] = useState<Record<string, boolean>>({});
   const [imgBusyCards, setImgBusyCards] = useState<Record<string, boolean>>({});
+  const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editingSummaryId, setEditingSummaryId] = useState<string | null>(null);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [cardMenus, setCardMenus] = useState<Record<string, false | 'unfold' | 'parts' | 'lens'>>(
     {}
   );
@@ -514,6 +516,126 @@ export function App() {
       );
     },
     [toast, updateDoc]
+  );
+
+  const handleRenameGroup = useCallback(
+    (groupId: string, label: string) => {
+      setEditingGroupId(null);
+      const trimmed = label.trim();
+      if (!trimmed) return;
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const g = next.groups.find(x => x.id === groupId);
+        if (g && g.label !== trimmed) {
+          g.label = trimmed.slice(0, 60);
+        }
+        return next;
+      });
+    },
+    [updateDoc]
+  );
+
+  const handleGroupCards = useCallback(
+    (cardIds: string[], customLabel?: string, anchorPair?: { sourceId: string; targetId: string }) => {
+      const uniqueIds = [...new Set(cardIds)];
+      if (uniqueIds.length < 2) return;
+      const idSet = new Set(uniqueIds);
+      const cleanLabel = (customLabel || '').trim().slice(0, 60);
+
+      let joinedExistingLabel: string | null = null;
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        // When grouping from drag-and-drop (source onto target), place source neatly beside target
+        if (anchorPair) {
+          const src = next.cards.find(c => c.id === anchorPair.sourceId);
+          const tgt = next.cards.find(c => c.id === anchorPair.targetId);
+          if (src && tgt) {
+            const tgtRect = getCardRect(tgt, measuredHeightsRef.current);
+            const srcRect = getCardRect(src, measuredHeightsRef.current);
+            const [fx, fy] = findFreeSpot(
+              tgtRect.x + tgtRect.w + 28,
+              tgtRect.y,
+              srcRect.w,
+              srcRect.h,
+              next.cards,
+              new Set([src.id]),
+              measuredHeightsRef.current
+            );
+            src.x = fx;
+            src.y = fy;
+          }
+        }
+
+        // If dragging onto a card that already belongs to a group (or vice versa) and no explicit new name was given, join that group
+        let existingGroup: Group | undefined;
+        if (anchorPair && !cleanLabel) {
+          const tgtCard = next.cards.find(c => c.id === anchorPair.targetId);
+          const srcCard = next.cards.find(c => c.id === anchorPair.sourceId);
+          const preferredGid = tgtCard?.groupId || srcCard?.groupId || null;
+          if (preferredGid) {
+            existingGroup = next.groups.find(g => g.id === preferredGid);
+          }
+        }
+
+        if (existingGroup) {
+          joinedExistingLabel = existingGroup.label;
+          for (const g of next.groups) {
+            if (g.id !== existingGroup.id) {
+              g.cardIds = g.cardIds.filter(id => !idSet.has(id));
+            }
+          }
+          for (const id of uniqueIds) {
+            if (!existingGroup.cardIds.includes(id)) existingGroup.cardIds.push(id);
+            const c = next.cards.find(x => x.id === id);
+            if (c) c.groupId = existingGroup.id;
+          }
+          next.groups = next.groups.filter(g => g.cardIds.length > 0);
+        } else {
+          for (const g of next.groups) {
+            g.cardIds = g.cardIds.filter(id => !idSet.has(id));
+          }
+          next.groups = next.groups.filter(g => g.cardIds.length > 0);
+          const newGroup: Group = {
+            id: generateId('g'),
+            label: cleanLabel || 'New Group',
+            kind: 'theme',
+            overview: '',
+            cardIds: uniqueIds,
+            source: null,
+          };
+          next.groups.push(newGroup);
+          for (const c of next.cards) {
+            if (idSet.has(c.id)) c.groupId = newGroup.id;
+          }
+        }
+        return next;
+      });
+      setSelectedIds(new Set());
+      if (joinedExistingLabel) {
+        toast(`Added to group “${joinedExistingLabel}”.`);
+      } else {
+        toast(`Grouped ${uniqueIds.length} cards. Drag the group label to move or double-click to rename.`);
+      }
+    },
+    [toast, updateDoc]
+  );
+
+  const handleCommitEditTitle = useCallback(
+    (id: string, val: string) => {
+      setEditingTitleId(null);
+      const trimmed = val.trim();
+      if (!trimmed) return;
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const target = next.cards.find(c => c.id === id);
+        if (target && trimmed !== target.title) {
+          target.title = trimmed.slice(0, 80);
+          target.heading = target.title;
+        }
+        return next;
+      });
+    },
+    [updateDoc]
   );
 
   const handleCutEdge = useCallback(
@@ -1954,6 +2076,16 @@ export function App() {
     [pendingMerge, performMerge]
   );
 
+  const handleGroupFromMerge = useCallback(
+    (groupName: string) => {
+      if (!pendingMerge) return;
+      const { sourceId, targetId } = pendingMerge;
+      setPendingMerge(null);
+      handleGroupCards([targetId, sourceId], groupName, { sourceId, targetId });
+    },
+    [handleGroupCards, pendingMerge]
+  );
+
   const handleCancelMerge = useCallback(() => {
     if (!pendingMerge) return;
     const { sourceId, origin } = pendingMerge;
@@ -2623,6 +2755,7 @@ export function App() {
   const marqueeRef = useRef<{ x0: number; y0: number } | null>(null);
   const groupDragRef = useRef<{
     groupId: string;
+    isCollapsedNode: boolean;
     wx: number;
     wy: number;
     sx: number;
@@ -2677,9 +2810,13 @@ export function App() {
     setZIndices(prev => ({ ...prev, [card.id]: zCounterRef.current }));
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY, cardId: card.id });
-    viewElRef.current?.setPointerCapture(e.pointerId);
 
     if (pointersRef.current.size === 2) {
+      try {
+        viewElRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer already released
+      }
       dragStateRef.current = null;
       setDraggingId(null);
       panStateRef.current = null;
@@ -2711,9 +2848,6 @@ export function App() {
       shiftOrMeta: e.shiftKey || e.metaKey || e.ctrlKey,
       targetId: null,
     };
-    if (modeRef.current === 'edit') {
-      setDraggingId(card.id);
-    }
     e.stopPropagation();
   }, []);
 
@@ -2730,34 +2864,39 @@ export function App() {
     };
   }, []);
 
-  const handleGroupPointerDown = useCallback((e: PointerEvent, group: Group) => {
-    setHintHidden(true);
-    setOrgMenuOpen(false);
-    setExpMenuOpen(false);
-    setCfgOpen(false);
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    viewElRef.current?.setPointerCapture(e.pointerId);
+  const handleGroupPointerDown = useCallback(
+    (e: PointerEvent, group: Group, isCollapsedNode = true) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input,button')) return;
+      setHintHidden(true);
+      setOrgMenuOpen(false);
+      setExpMenuOpen(false);
+      setCfgOpen(false);
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-    const idSet = new Set(group.cardIds);
-    const origins = docRef.current.cards
-      .filter(c => idSet.has(c.id))
-      .map(c => ({ id: c.id, x: c.x, y: c.y }));
-    groupDragRef.current = {
-      groupId: group.id,
-      wx,
-      wy,
-      sx: e.clientX,
-      sy: e.clientY,
-      moved: false,
-      origins,
-    };
-    e.stopPropagation();
-  }, []);
+      const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+      const idSet = new Set(group.cardIds);
+      const origins = docRef.current.cards
+        .filter(c => idSet.has(c.id))
+        .map(c => ({ id: c.id, x: c.x, y: c.y }));
+      groupDragRef.current = {
+        groupId: group.id,
+        isCollapsedNode,
+        wx,
+        wy,
+        sx: e.clientX,
+        sy: e.clientY,
+        moved: false,
+        origins,
+      };
+      e.stopPropagation();
+    },
+    []
+  );
 
   const handleViewPointerDown = useCallback((e: PointerEvent) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('textarea,input,button,a,.ss,.card,.gn,.sug')) return;
+    if (target?.closest('textarea,input,button,a,.ss,.card,.gn,.sug,.group-drag-handle')) return;
     setHintHidden(true);
     setOrgMenuOpen(false);
     setExpMenuOpen(false);
@@ -2856,7 +2995,15 @@ export function App() {
       if (dragStateRef.current) {
         const d = dragStateRef.current;
         if (modeRef.current === 'arrange') return;
-        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4) d.moved = true;
+        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4) {
+          d.moved = true;
+          setDraggingId(d.cardId);
+          try {
+            viewElRef.current?.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore if pointer capture unavailable
+          }
+        }
         if (!d.moved) return;
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const nx = Math.round(wx - d.ox);
@@ -2879,7 +3026,14 @@ export function App() {
       if (groupDragRef.current) {
         const gd = groupDragRef.current;
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-        if (Math.hypot(e.clientX - gd.sx, e.clientY - gd.sy) > 6) gd.moved = true;
+        if (!gd.moved && Math.hypot(e.clientX - gd.sx, e.clientY - gd.sy) > 6) {
+          gd.moved = true;
+          try {
+            viewElRef.current?.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore if pointer capture unavailable
+          }
+        }
         if (gd.moved) {
           const dx = wx - gd.wx;
           const dy = wy - gd.wy;
@@ -2947,7 +3101,7 @@ export function App() {
     if (groupDragRef.current) {
       const gd = groupDragRef.current;
       groupDragRef.current = null;
-      if (!gd.moved) {
+      if (!gd.moved && gd.isCollapsedNode) {
         const g = docRef.current.groups.find(x => x.id === gd.groupId);
         if (g) {
           const bbox = computeGroupBBox(g, docRef.current.cards, measuredHeightsRef.current);
@@ -3130,32 +3284,89 @@ export function App() {
             onCutEdge={handleCutEdge}
           />
 
-          {/* Floating Distill Group -> Card pill on expanded group boxes */}
+          {/* Draggable & renameable header handle + Distill Group pill on expanded group boxes */}
           {!collapsed &&
-            mode === 'edit' &&
             doc.groups.map(g => {
               const visibleMembers = g.cardIds.filter(id => !hiddenCardIds.has(id));
-              if (visibleMembers.length < 2) return null;
-              const bbox = computeGroupBBox({ ...g, cardIds: visibleMembers }, doc.cards, measuredHeightsRef.current);
+              if (visibleMembers.length === 0) return null;
+              const bbox = computeGroupBBox(
+                { ...g, cardIds: visibleMembers },
+                doc.cards,
+                measuredHeightsRef.current
+              );
               if (!bbox) return null;
+              const pillScale = clamp(1 / view.S, 0.85, 1.8).toFixed(3);
               return (
-                <button
-                  key={`distill-${g.id}`}
-                  type="button"
-                  class="group-distill-btn"
-                  data-distill-group={g.id}
-                  disabled={distillingGroupId === g.id}
-                  style={{
-                    left: `${bbox.x1 + 22}px`,
-                    top: `${bbox.y0 - 26}px`,
-                    transform: `translate(-100%, -100%) scale(${clamp(1 / view.S, 0.85, 1.8).toFixed(3)})`,
-                  }}
-                  onPointerDown={e => e.stopPropagation()}
-                  onClick={() => void handleDistillGroup(g.id)}
-                >
-                  <Icon name="distill" size={12} />
-                  {distillingGroupId === g.id ? 'Distilling…' : 'Distill → Card'}
-                </button>
+                <div key={`ghd-${g.id}`}>
+                  <div
+                    class="group-drag-handle"
+                    data-group-drag={g.id}
+                    title="Drag to move group. Double-click title to rename."
+                    style={{
+                      left: `${bbox.x0 - 22}px`,
+                      top: `${bbox.y0 - 26}px`,
+                      transform: `translateY(-100%) scale(${pillScale})`,
+                    }}
+                    onPointerDown={e =>
+                      handleGroupPointerDown(e as unknown as PointerEvent, g, false)
+                    }
+                    onDblClick={e => {
+                      if (mode !== 'edit') return;
+                      e.stopPropagation();
+                      setEditingGroupId(g.id);
+                    }}
+                  >
+                    <Icon name="grip" size={13} />
+                    {editingGroupId === g.id ? (
+                      <input
+                        class="group-rename-inp"
+                        data-group-rename={g.id}
+                        defaultValue={g.label}
+                        autoFocus
+                        onPointerDown={e => e.stopPropagation()}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingGroupId(null);
+                          }
+                        }}
+                        onBlur={e => handleRenameGroup(g.id, e.currentTarget.value)}
+                      />
+                    ) : (
+                      <span class="group-drag-label">{g.label}</span>
+                    )}
+                    <span class="group-drag-count">{visibleMembers.length}</span>
+                  </div>
+                  {mode === 'edit' && visibleMembers.length >= 2 && (
+                    <button
+                      type="button"
+                      class="group-distill-btn"
+                      data-distill-group={g.id}
+                      disabled={distillingGroupId === g.id}
+                      style={{
+                        left: `${bbox.x1 + 22}px`,
+                        top: `${bbox.y0 - 26}px`,
+                        transform: `translate(-100%, -100%) scale(${pillScale})`,
+                      }}
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={() => void handleDistillGroup(g.id)}
+                    >
+                      <Icon name="distill" size={12} />
+                      {distillingGroupId === g.id ? (
+                        <span>Distilling…</span>
+                      ) : (
+                        <>
+                          <span>Distill</span>
+                          <Icon name="arrowRight" size={12} />
+                          <span>Card</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               );
             })}
 
@@ -3172,7 +3383,7 @@ export function App() {
                     top: `${(bbox.y0 + bbox.y1) / 2}px`,
                     transform: `translate(-50%, -50%) scale(${clamp(0.9 / view.S, 1, 4).toFixed(3)})`,
                   }}
-                  onPointerDown={e => handleGroupPointerDown(e as unknown as PointerEvent, g)}
+                  onPointerDown={e => handleGroupPointerDown(e as unknown as PointerEvent, g, true)}
                 >
                   <b>{g.label}</b>
                   <small>
@@ -3187,7 +3398,10 @@ export function App() {
                       onPointerDown={e => e.stopPropagation()}
                       onClick={() => void handleDistillGroup(g.id)}
                     >
-                      <Icon name="distill" size={11} /> Distill → Card
+                      <Icon name="distill" size={11} />
+                      <span>Distill</span>
+                      <Icon name="arrowRight" size={11} />
+                      <span>Card</span>
                     </button>
                   )}
                 </div>
@@ -3220,6 +3434,7 @@ export function App() {
                   ? semanticMatches.get(card.id)
                   : undefined
               }
+              isEditingTitle={editingTitleId === card.id}
               isEditingSummary={editingSummaryId === card.id}
               activeMenu={cardMenus[card.id] || false}
               activeLensIndex={activeLensIdx[card.id] ?? 0}
@@ -3247,6 +3462,9 @@ export function App() {
               onToggleSentence={(id, k) =>
                 setHighlightedSents(prev => ({ ...prev, [id]: prev[id] === k ? null : k }))
               }
+              onStartEditTitle={id => setEditingTitleId(id)}
+              onCommitEditTitle={handleCommitEditTitle}
+              onCancelEditTitle={() => setEditingTitleId(null)}
               onStartEditSummary={id => setEditingSummaryId(id)}
               onCommitEditSummary={(id, val) => {
                 setEditingSummaryId(null);
@@ -3704,6 +3922,7 @@ export function App() {
                 }
               : undefined
           }
+          onGroupSelected={() => handleGroupCards([...selectedIds])}
           onSynthesize={() => setExportSheetOpen(true)}
           onUngroupSelected={() => handleRemoveFromGroup([...selectedIds])}
           onDeleteSelected={() => deleteCards([...selectedIds])}
@@ -3755,6 +3974,7 @@ export function App() {
           initialSteer={pendingMerge?.initialSteer}
           preferredIntent={pendingMerge?.preferredIntent}
           onConfirm={handleConfirmMerge}
+          onGroup={handleGroupFromMerge}
           onCancel={handleCancelMerge}
         />
       )}
@@ -3802,6 +4022,7 @@ export function App() {
           if (!readerCard) return null;
           return (
             <ReaderModal
+              key={readerCard.id}
               card={readerCard}
               activeLensIndex={activeLensIdx[readerCard.id] ?? 0}
               onSelectLensIndex={idx =>
@@ -3814,6 +4035,7 @@ export function App() {
                 postToHost({ type: 'copyText', text });
                 toast('Copied to clipboard.');
               }}
+              onTitleCommit={handleCommitEditTitle}
               onPartTextChange={(id, partIdx, text) => {
                 updateDoc(prev => {
                   const next = cloneDoc(prev);

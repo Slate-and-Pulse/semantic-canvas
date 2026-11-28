@@ -9,6 +9,7 @@ export interface ReaderModalProps {
   onSelectLensIndex: (idx: number) => void;
   onOpenSource: (card: Card) => void;
   onCopyText: (text: string) => void;
+  onTitleCommit: (cardId: string, value: string) => void;
   onPartTextChange: (cardId: string, partIndex: number, text: string) => void;
   onPartTextBlur: (cardId: string) => void;
   onClose: () => void;
@@ -24,11 +25,13 @@ export function ReaderModal({
   onSelectLensIndex,
   onOpenSource,
   onCopyText,
+  onTitleCommit,
   onPartTextChange,
   onPartTextBlur,
   onClose,
 }: ReaderModalProps) {
   const [fontSize, setFontSize] = useState<number>(DEFAULT_FONT);
+  const [titleDraft, setTitleDraft] = useState<string>(card.title || '');
 
   const lenses = card.lenses || [];
   const clampedIdx = Math.max(0, Math.min(activeLensIndex, lenses.length));
@@ -74,7 +77,24 @@ export function ReaderModal({
       >
         <div class="reader-hd">
           <div class="reader-title-wrap">
-            <h2>{title}</h2>
+            {activeLens ? (
+              <h2>{title}</h2>
+            ) : (
+              <input
+                class="reader-title-input"
+                data-reader-title="1"
+                value={titleDraft}
+                placeholder="Card title"
+                onInput={e => setTitleDraft(e.currentTarget.value)}
+                onBlur={() => onTitleCommit(card.id, titleDraft)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+            )}
             {card.source && (
               <a
                 class="reader-source"
