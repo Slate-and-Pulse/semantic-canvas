@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ParsedUnfoldItem, splitSentences } from '../../shared/parsers';
 import { Card, LensPreset, UnfoldMode } from '../../shared/schema';
 import { Icon } from '../icons';
@@ -63,6 +63,7 @@ export interface CardViewProps {
   onGenerateImage: (cardId: string) => void;
   onBack: (cardId: string) => void;
   onOriginals: (cardId: string) => void;
+  onFlattenToCleanNote: (cardId: string, activeLensIndex: number) => void;
   onPartTextChange: (cardId: string, partIndex: number, text: string) => void;
   onPartTextBlur: (cardId: string) => void;
 }
@@ -77,6 +78,7 @@ export function CardView(props: CardViewProps) {
   const { card, level, scale } = props;
   const elRef = useRef<HTMLDivElement | null>(null);
   const summaryTaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [editingPartIdx, setEditingPartIdx] = useState<number | null>(null);
 
   useEffect(() => {
     const el = elRef.current;
@@ -296,6 +298,18 @@ export function CardView(props: CardViewProps) {
                   Originals
                 </button>
               )}
+              {(props.backLabel || multi || card.kind !== 'note' || Boolean(activeLens)) &&
+                !props.pendingPreview && (
+                  <button
+                    type="button"
+                    data-a="flatten"
+                    title="Save as a fresh standalone note without history or links"
+                    onClick={() => props.onFlattenToCleanNote(card.id, clampedLensIdx)}
+                  >
+                    <Icon name="doc" size={14} />
+                    Clean note
+                  </button>
+                )}
             </div>
           )}
 
@@ -539,15 +553,37 @@ export function CardView(props: CardViewProps) {
 
           <p class="syn selectable">
             {props.isEditingSummary && !activeLens ? (
-              <textarea
-                ref={summaryTaRef}
-                class="synta"
-                data-s="1"
-                rows={3}
-                defaultValue={card.summary}
-                onInput={e => autoGrow(e.currentTarget)}
-                onBlur={e => props.onCommitEditSummary(card.id, e.currentTarget.value)}
-              />
+              <div class="edit-ta-wrap">
+                <textarea
+                  ref={summaryTaRef}
+                  class="synta"
+                  data-s="1"
+                  rows={3}
+                  defaultValue={card.summary}
+                  onInput={e => autoGrow(e.currentTarget)}
+                  onKeyDown={e => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={e => props.onCommitEditSummary(card.id, e.currentTarget.value)}
+                />
+                <div class="edit-done-row">
+                  <button
+                    type="button"
+                    class="edit-done-btn"
+                    data-edit-done="summary"
+                    title="Done editing summary (Ctrl+Enter)"
+                    onPointerDown={e => {
+                      e.preventDefault();
+                      summaryTaRef.current?.blur();
+                    }}
+                  >
+                    <Icon name="check" size={13} /> Done
+                  </button>
+                </div>
+              </div>
             ) : showSentenceAttributions ? (
               sentences.map((sent, idx) => (
                 <span key={idx}>
@@ -591,21 +627,50 @@ export function CardView(props: CardViewProps) {
           {!activeLens &&
             level === 2 &&
             card.parts.map((part, idx) => (
-              <textarea
-                key={part.id}
-                data-i={idx}
-                data-card-id={card.id}
-                class={activePartIds.has(part.id) ? 'hl' : undefined}
-                rows={2}
-                placeholder="Write here"
-                readOnly={props.isArrangeMode}
-                value={part.text}
-                onInput={e => {
-                  autoGrow(e.currentTarget);
-                  props.onPartTextChange(card.id, idx, e.currentTarget.value);
-                }}
-                onBlur={() => props.onPartTextBlur(card.id)}
-              />
+              <div key={part.id} class="edit-ta-wrap">
+                <textarea
+                  data-i={idx}
+                  data-card-id={card.id}
+                  class={activePartIds.has(part.id) ? 'hl' : undefined}
+                  rows={2}
+                  placeholder="Write here"
+                  readOnly={props.isArrangeMode}
+                  value={part.text}
+                  onFocus={() => setEditingPartIdx(idx)}
+                  onInput={e => {
+                    autoGrow(e.currentTarget);
+                    props.onPartTextChange(card.id, idx, e.currentTarget.value);
+                  }}
+                  onKeyDown={e => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={() => {
+                    setEditingPartIdx(cur => (cur === idx ? null : cur));
+                    props.onPartTextBlur(card.id);
+                  }}
+                />
+                {!props.isArrangeMode && editingPartIdx === idx && (
+                  <div class="edit-done-row">
+                    <button
+                      type="button"
+                      class="edit-done-btn"
+                      data-edit-done="part"
+                      title="Finish editing and abstract (Ctrl+Enter)"
+                      onPointerDown={e => {
+                        e.preventDefault();
+                        if (document.activeElement instanceof HTMLElement) {
+                          document.activeElement.blur();
+                        }
+                      }}
+                    >
+                      <Icon name="check" size={13} /> Done
+                    </button>
+                  </div>
+                )}
+              </div>
             ))}
 
           {/* Persisted Collapsible Child Branch toggle */}

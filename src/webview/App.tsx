@@ -1979,6 +1979,67 @@ export function App() {
     [updateDoc]
   );
 
+  const handleFlattenToCleanNote = useCallback(
+    (cardId: string, lensIdx: number) => {
+      const card = docRef.current.cards.find(c => c.id === cardId);
+      if (!card) return;
+      const activeLens = lensIdx > 0 ? card.lenses?.[lensIdx - 1] || null : null;
+
+      const cleanTitle = activeLens ? activeLens.title : card.title;
+      const cleanSummary = activeLens ? activeLens.summary : card.summary;
+      const cleanText = activeLens
+        ? [
+            activeLens.body,
+            ...(activeLens.keyPoints?.length
+              ? ['', ...activeLens.keyPoints.map(k => `- ${k}`)]
+              : []),
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : card.parts.length > 1
+          ? [card.summary, '', ...card.parts.map(p => p.text.trim())]
+              .filter(Boolean)
+              .join('\n\n')
+          : card.parts[0]?.text || card.summary || '';
+
+      const cleanCard = createCard({
+        id: card.id,
+        kind: 'note',
+        x: card.x,
+        y: card.y,
+        width: card.width || DEFAULT_CARD_WIDTH,
+        groupId: card.groupId,
+        title: cleanTitle,
+        summary: cleanSummary,
+        summaryPinned: card.summaryPinned || Boolean(activeLens),
+        status: 'ready',
+        parts: [createPart(cleanText, card.source)],
+        source: card.source,
+        svg: card.svg,
+      });
+
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.cards = next.cards.map(c => (c.id === cardId ? cleanCard : c));
+        // Sever semantic edges connected to this card
+        next.edges = next.edges.filter(
+          e => e.kind === 'import_hierarchy' || (e.from !== cardId && e.to !== cardId)
+        );
+        // Strip history entries owned by this card so Back / Originals disappear cleanly
+        next.history = next.history.filter(
+          h =>
+            h.op === 'layout' ||
+            (!h.targetIds.includes(cardId) && !h.createdIds.cards.includes(cardId))
+        );
+        return next;
+      });
+      setActiveLensIdx(prev => ({ ...prev, [cardId]: 0 }));
+      setHighlightedSents(prev => ({ ...prev, [cardId]: null }));
+      toast('Saved as a clean standalone note (Ctrl+Z to undo).');
+    },
+    [toast, updateDoc]
+  );
+
   const handlePullOut = useCallback(() => {
     if (!pullSel) return;
     const { cardId, partIndex, start, end } = pullSel;
@@ -2929,6 +2990,7 @@ export function App() {
               onGenerateImage={id => void handleGenerateImage(id)}
               onBack={handleBack}
               onOriginals={handleOriginals}
+              onFlattenToCleanNote={handleFlattenToCleanNote}
               onPartTextChange={(id, partIdx, text) => {
                 updateDoc(prev => {
                   const next = cloneDoc(prev);

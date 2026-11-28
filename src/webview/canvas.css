@@ -1354,6 +1354,34 @@ textarea.hl {
   box-shadow: inset 3px 0 0 var(--acc);
 }
 
+.edit-ta-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.edit-done-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.edit-done-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font: 600 11.5px var(--ui);
+  cursor: pointer;
+}
+
+.edit-done-btn:hover {
+  filter: brightness(1.08);
+}
+
 /* Collapsed Group Nodes */
 .gn {
   position: absolute;

@@ -315,12 +315,23 @@ const defaultConfig = {
   );
 
   // Regression test: clicking + Note on empty canvas MUST keep the note (ready sent strictly ONCE!)
+  // AND show explicit ✓ Done button while editing!
   await page.click('#e1');
   await page.waitForTimeout(120);
   ok(
-    'clicking + Note on empty canvas persists card and never re-fires ready',
+    'clicking + Note on empty canvas persists card, shows Done tick while editing, and never re-fires ready',
     (await outs(page, 'ready')).length === 1 &&
-      (await page.evaluate(() => window.__SC__.getDoc().cards.length === 1 && !document.getElementById('empty')))
+      (await page.evaluate(() =>
+        window.__SC__.getDoc().cards.length === 1 &&
+        !document.getElementById('empty') &&
+        Boolean(document.querySelector('[data-edit-done="part"]'))
+      ))
+  );
+  await page.click('[data-edit-done="part"]');
+  await page.waitForTimeout(150);
+  ok(
+    'clicking Done tick finishes editing and hides Done button',
+    await page.evaluate(() => !document.querySelector('[data-edit-done="part"]'))
   );
 
   // Save, Copy Markdown, Synthesize to Markdown, and Clear Canvas
@@ -829,6 +840,25 @@ const defaultConfig = {
   await page.click('#intent [data-i="compare"]');
   await page.waitForTimeout(220);
   ok('merge produces merged card with sentence provenance', await page.evaluate(() => window.__SC__.getDoc().cards.some(c => c.kind === 'merged')));
+
+  // Clean note (flatten) converts merged card into standalone kind:note with 1 part and zero history/Originals
+  const mergedCardId = await page.evaluate(() => {
+    const c = window.__SC__.getDoc().cards.find(x => x.kind === 'merged');
+    window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
+    return c.id;
+  });
+  await page.waitForTimeout(60);
+  await page.click(`.card[data-id="${mergedCardId}"] [data-a="flatten"]`);
+  await page.waitForTimeout(80);
+  ok(
+    'Clean note flattens merged card into standalone 1-part note without history',
+    await page.evaluate((id) => {
+      const d = window.__SC__.getDoc();
+      const c = d.cards.find(x => x.id === id);
+      const hasBack = Boolean(document.querySelector(`.card[data-id="${id}"] [data-a="back"]`));
+      return c?.kind === 'note' && c.parts.length === 1 && !c.mergeMeta && !hasBack;
+    }, mergedCardId)
+  );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));
 
