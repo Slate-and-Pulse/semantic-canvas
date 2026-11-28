@@ -40,7 +40,7 @@ export function buildWebviewHtml(webview: vscode.Webview, extensionUri: vscode.U
   <title>Semantic Canvas</title>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app" data-logo="${distUri('icon.png')}" data-logo-mark="${distUri('sc_logo.png')}"></div>
   <script nonce="${nonce}" src="${distUri('webview.js')}"></script>
 </body>
 </html>`;

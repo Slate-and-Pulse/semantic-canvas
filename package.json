@@ -4,6 +4,7 @@
   "description": "A zoomable optical canvas for prose and Markdown where language models abstract, merge, reframe, arrange, and crystallize your ideas.",
   "version": "0.2.0",
   "publisher": "semantic-canvas-dev",
+  "icon": "assets/icon.png",
   "license": "MIT",
   "engines": {
     "vscode": "^1.95.0"

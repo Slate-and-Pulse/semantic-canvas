@@ -69,6 +69,7 @@ import {
   requestLlm,
   saveViewState,
 } from './bridge';
+import { AboutModal } from './components/AboutModal';
 import { ArrangeBar } from './components/ArrangeBar';
 import { CardView, PendingPreview } from './components/CardView';
 import { CustomAxisSheet } from './components/CustomAxisSheet';
@@ -312,7 +313,12 @@ export function App() {
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [readerCardId, setReaderCardId] = useState<string | null>(null);
+  const logoUrl = useMemo(
+    () => (typeof document !== 'undefined' ? document.getElementById('app')?.dataset.logo || '' : ''),
+    []
+  );
   const [customAxisOpen, setCustomAxisOpen] = useState(false);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [spotlightQuery, setSpotlightQuery] = useState('');
@@ -1468,6 +1474,10 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (aboutOpen) {
+          setAboutOpen(false);
+          return;
+        }
         if (customAxisOpen) {
           setCustomAxisOpen(false);
           return;
@@ -1545,6 +1555,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    aboutOpen,
     addBlankNote,
     cancelArrangeMode,
     clearConfirmOpen,
@@ -2986,6 +2997,7 @@ export function App() {
 
       {doc.cards.length === 0 && (
         <div id="empty">
+          {logoUrl && <img class="empty-logo" src={logoUrl} alt="Semantic Canvas logo" />}
           <h2>Semantic Canvas</h2>
           <p>
             Zoom out to see concepts, zoom in to read notes. Add a note, import an article or
@@ -3003,8 +3015,24 @@ export function App() {
         </div>
       )}
 
-      {/* Top Toolbar with Prominent Edit | Arrange Mode Switch */}
+      {/* Top Toolbar with Brand Logo + Prominent Edit | Arrange Mode Switch */}
       <div id="bar">
+        {logoUrl && (
+          <button
+            id="brand-btn"
+            class="brand-btn"
+            type="button"
+            title="About Semantic Canvas"
+            onClick={() => {
+              setAboutOpen(true);
+              setCfgOpen(false);
+              setOrgMenuOpen(false);
+              setExpMenuOpen(false);
+            }}
+          >
+            <img src={logoUrl} alt="Semantic Canvas" />
+          </button>
+        )}
         <div class="mode-switch" role="tablist" aria-label="Canvas mode">
           <button
             type="button"
@@ -3228,9 +3256,22 @@ export function App() {
                 : `Reasoning runs on ${hostConfig.modelLabel}.`
               : 'No language model found. Sign in to GitHub Copilot or switch to Demo mode.'}
           </p>
-          <button id="pick" type="button" onClick={() => postToHost({ type: 'pickModel' })}>
-            Select language model…
-          </button>
+          <div class="cfg-actions">
+            <button id="pick" type="button" onClick={() => postToHost({ type: 'pickModel' })}>
+              Select language model…
+            </button>
+            <button
+              id="about-btn"
+              class="btn-secondary"
+              type="button"
+              onClick={() => {
+                setCfgOpen(false);
+                setAboutOpen(true);
+              }}
+            >
+              About…
+            </button>
+          </div>
         </div>
       )}
 
@@ -3328,6 +3369,14 @@ export function App() {
           busy={importBusy}
           onConfirm={(strategy, chosen) => void executeImport(strategy, chosen)}
           onCancel={() => setPendingImport(null)}
+        />
+      )}
+
+      {aboutOpen && (
+        <AboutModal
+          logoUrl={logoUrl}
+          hostConfig={hostConfig}
+          onClose={() => setAboutOpen(false)}
         />
       )}
 

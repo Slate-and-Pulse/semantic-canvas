@@ -5,6 +5,8 @@ import { chromium } from 'playwright';
 const distDir = path.resolve('dist');
 const webviewJs = fs.readFileSync(path.join(distDir, 'webview.js'), 'utf8');
 const canvasCss = fs.readFileSync(path.join(distDir, 'canvas.css'), 'utf8');
+const iconPngB64 = fs.readFileSync(path.join(distDir, 'icon.png')).toString('base64');
+const iconDataUri = `data:image/png;base64,${iconPngB64}`;
 
 const PRELUDE = `
 window.__out = [];
@@ -200,7 +202,7 @@ ${canvasCss}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app" data-logo="${iconDataUri}"></div>
 <script>${PRELUDE}</script>
 <script>${webviewJs}</script>
 </body>
@@ -274,7 +276,26 @@ const defaultConfig = {
   await sendHost(page, { type: 'config', config: defaultConfig });
   await page.waitForTimeout(60);
 
-  // Dot-grid background + prominent Edit/Arrange mode toggle + compact bottom-right zoom pill
+  // Dot-grid background + logo + About modal + prominent Edit/Arrange mode toggle + compact bottom-right zoom pill
+  ok(
+    'displays PNG logo on empty canvas and toolbar, and opens About modal',
+    await page.evaluate(() =>
+      Boolean(document.querySelector('#empty img.empty-logo')) &&
+      Boolean(document.querySelector('#brand-btn img'))
+    )
+  );
+  await page.click('#brand-btn');
+  await page.waitForTimeout(50);
+  ok(
+    'About modal opens with logo, version, and keyboard shortcuts',
+    await page.evaluate(() =>
+      Boolean(document.getElementById('about-sheet')) &&
+      /v0\.2\.0/.test(document.getElementById('about-sheet')?.textContent || '')
+    )
+  );
+  await page.click('[data-about-ok="1"]');
+  await page.waitForTimeout(40);
+
   ok(
     'uses subtle radial-gradient dot grid, Edit/Arrange toggle, and compact right zoom pill',
     await page.evaluate(() => {

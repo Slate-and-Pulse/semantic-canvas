@@ -6,17 +6,23 @@ const watch = process.argv.includes('--watch');
 const outDir = path.resolve('dist');
 fs.mkdirSync(outDir, { recursive: true });
 
-function copyCss() {
+function copyAssets() {
   const srcCss = path.resolve('src/webview/canvas.css');
   if (fs.existsSync(srcCss)) {
     fs.copyFileSync(srcCss, path.join(outDir, 'canvas.css'));
   }
+  for (const asset of ['sc_logo.png', 'icon.png']) {
+    const srcAsset = path.resolve('assets', asset);
+    if (fs.existsSync(srcAsset)) {
+      fs.copyFileSync(srcAsset, path.join(outDir, asset));
+    }
+  }
 }
 
 const cssPlugin = {
-  name: 'copy-css',
+  name: 'copy-assets',
   setup(build) {
-    build.onEnd(() => copyCss());
+    build.onEnd(() => copyAssets());
   },
 };
 
@@ -84,7 +90,7 @@ async function run() {
     }
   }
   await Promise.all(builds);
-  copyCss();
+  copyAssets();
 }
 
 run().catch(err => {
