@@ -31,6 +31,8 @@ export interface CardViewProps {
   lensPresets: LensPreset[];
   pendingPreview: PendingPreview | null;
   branchChildCount: number;
+  groupLabel: string | null;
+  hasSemanticLinks: boolean;
   highlightedSentence: number | null;
   backLabel: string | null;
   onMeasureHeight: (cardId: string, height: number) => void;
@@ -40,6 +42,8 @@ export interface CardViewProps {
   onOpenReader: (cardId: string) => void;
   onCopyText: (text: string) => void;
   onOpenSource: (card: Card) => void;
+  onRemoveFromGroup: (cardId: string) => void;
+  onUnlinkCard: (cardId: string) => void;
   onToggleSentence: (cardId: string, sentenceIndex: number) => void;
   onStartEditSummary: (cardId: string) => void;
   onCommitEditSummary: (cardId: string, value: string) => void;
@@ -300,34 +304,57 @@ export function CardView(props: CardViewProps) {
           )}
 
           {props.activeMenu === 'unfold' && (
-            <div class="menu">
-              {(['parts', 'logic', 'terms', 'examples'] as const).map(mode => (
+            <div class="submenu" data-submenu="unfold" onPointerDown={e => e.stopPropagation()}>
+              <div class="submenu-hd">
+                <span>Unfold by…</span>
                 <button
-                  key={mode}
                   type="button"
-                  data-a={`l:${mode}`}
-                  onClick={() => props.onSelectUnfoldMode(card.id, mode)}
+                  aria-label="Close unfold menu"
+                  onClick={() => props.onToggleMenu(card.id, 'unfold')}
                 >
-                  <Icon name={mode} size={14} />
-                  {mode[0].toUpperCase() + mode.slice(1)}
+                  <Icon name="x" size={12} />
                 </button>
-              ))}
+              </div>
+              <div class="submenu-items">
+                {(['parts', 'logic', 'terms', 'examples'] as const).map(mode => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-a={`l:${mode}`}
+                    onClick={() => props.onSelectUnfoldMode(card.id, mode)}
+                  >
+                    <Icon name={mode} size={13} />
+                    {mode[0].toUpperCase() + mode.slice(1)}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           {props.activeMenu === 'parts' && (
-            <div class="menu">
-              <Icon name="parts" size={14} /> Parts:
-              {[2, 3, 4].map(n => (
+            <div class="submenu" data-submenu="parts" onPointerDown={e => e.stopPropagation()}>
+              <div class="submenu-hd">
+                <span>Split into how many parts?</span>
                 <button
-                  key={n}
                   type="button"
-                  data-a={`p${n}`}
-                  onClick={() => props.onSelectUnfoldMode(card.id, 'parts', n)}
+                  aria-label="Close parts menu"
+                  onClick={() => props.onToggleMenu(card.id, 'unfold')}
                 >
-                  {n}
+                  <Icon name="x" size={12} />
                 </button>
-              ))}
+              </div>
+              <div class="submenu-items">
+                {[2, 3, 4].map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    data-a={`p${n}`}
+                    onClick={() => props.onSelectUnfoldMode(card.id, 'parts', n)}
+                  >
+                    {n} parts
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -443,6 +470,34 @@ export function CardView(props: CardViewProps) {
             )}
             {multi && <i>{card.parts.length} notes</i>}
             {kindChip && <i>{kindChip}</i>}
+            {props.groupLabel && !props.isArrangeMode && (
+              <i class="chip-action">
+                <span>{props.groupLabel}</span>
+                <button
+                  type="button"
+                  class="chip-x"
+                  data-remove-group="1"
+                  title={`Remove from group “${props.groupLabel}”`}
+                  aria-label="Remove from group"
+                  onClick={() => props.onRemoveFromGroup(card.id)}
+                >
+                  ×
+                </button>
+              </i>
+            )}
+            {props.hasSemanticLinks && !props.isArrangeMode && (
+              <i class="chip-action">
+                <button
+                  type="button"
+                  class="chip-btn"
+                  data-unlink-card="1"
+                  title="Cut links to connected cards"
+                  onClick={() => props.onUnlinkCard(card.id)}
+                >
+                  <Icon name="cut" size={11} /> Unlink
+                </button>
+              </i>
+            )}
             {themes.map(w => (
               <i key={`t:${w}`} class="sh">
                 {w}

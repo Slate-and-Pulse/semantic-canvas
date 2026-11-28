@@ -8,11 +8,18 @@ export type SynthesisFormat =
   | 'Executive Brief'
   | 'Custom';
 
+export type SynthesisDestination = 'tab' | 'file';
+
 export interface ExportSheetProps {
   totalCards: number;
   selectedCount: number;
   busy: boolean;
-  onSynthesize: (format: SynthesisFormat, useSelection: boolean, customInstructions: string) => void;
+  onSynthesize: (
+    format: SynthesisFormat,
+    useSelection: boolean,
+    customInstructions: string,
+    destination: SynthesisDestination
+  ) => void;
   onClose: () => void;
 }
 
@@ -39,9 +46,10 @@ export function ExportSheet({
       <div class="import-sheet" id="export-sheet" role="dialog" aria-label="Synthesize to Markdown">
         <div class="import-sheet-hd">
           <div>
-            <h3>Synthesize to Markdown</h3>
+            <h3>Synthesize into Markdown Document</h3>
             <small>
-              Opens a new unsaved Markdown tab in VS Code ready to review, edit, or share.
+              Turn your spatial canvas into a cohesive document — open in a new tab or save directly
+              to a `.md` file.
             </small>
           </div>
           <button type="button" aria-label="Close" onClick={onClose}>
@@ -96,12 +104,21 @@ export function ExportSheet({
           </button>
           <button
             type="button"
+            class="btn-ghost"
+            data-exp-save-file="1"
+            disabled={busy || totalCards === 0}
+            onClick={() => onSynthesize(format, useSelection, custom, 'file')}
+          >
+            {busy ? 'Synthesizing…' : 'Save to .md File…'}
+          </button>
+          <button
+            type="button"
             class="btn-primary"
             data-exp-confirm="1"
             disabled={busy || totalCards === 0}
-            onClick={() => onSynthesize(format, useSelection, custom)}
+            onClick={() => onSynthesize(format, useSelection, custom, 'tab')}
           >
-            {busy ? 'Synthesizing…' : 'Open Markdown Tab'}
+            {busy ? 'Synthesizing…' : 'Open in Editor Tab'}
           </button>
         </div>
       </div>

@@ -20,6 +20,7 @@ export type WebviewToHostMessage =
   | { type: 'pickModel' }
   | { type: 'open'; src: CardSource | string }
   | { type: 'openMarkdown'; content: string; title?: string }
+  | { type: 'saveMarkdown'; content: string; suggestedName?: string }
   | { type: 'copyText'; text: string }
   | { type: 'exportJson'; text: string; suggestedName?: string };
 

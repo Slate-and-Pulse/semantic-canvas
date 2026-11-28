@@ -3,16 +3,22 @@ import { Icon } from '../icons';
 
 export interface SelectionBarProps {
   count: number;
+  hasGroupedCards: boolean;
   onOpenLenses: () => void;
   onMergeTwo?: () => void;
+  onSynthesize: () => void;
+  onUngroupSelected: () => void;
   onDeleteSelected: () => void;
   onClear: () => void;
 }
 
 export function SelectionBar({
   count,
+  hasGroupedCards,
   onOpenLenses,
   onMergeTwo,
+  onSynthesize,
+  onUngroupSelected,
   onDeleteSelected,
   onClear,
 }: SelectionBarProps) {
@@ -25,6 +31,14 @@ export function SelectionBar({
       {count === 2 && onMergeTwo && (
         <button type="button" data-sel="merge" onClick={onMergeTwo}>
           <Icon name="merge" /> Merge
+        </button>
+      )}
+      <button type="button" data-sel="synthesize" onClick={onSynthesize}>
+        <Icon name="sparkle" /> Synthesize .md
+      </button>
+      {hasGroupedCards && (
+        <button type="button" data-sel="ungroup" onClick={onUngroupSelected}>
+          Ungroup
         </button>
       )}
       <button type="button" class="danger" data-sel="del" onClick={onDeleteSelected}>

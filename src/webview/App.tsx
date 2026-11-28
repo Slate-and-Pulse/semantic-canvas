@@ -64,7 +64,7 @@ import {
 import { ArrangeBar } from './components/ArrangeBar';
 import { CardView, PendingPreview } from './components/CardView';
 import { EdgesLayer } from './components/EdgesLayer';
-import { ExportSheet, SynthesisFormat } from './components/ExportSheet';
+import { ExportSheet, SynthesisDestination, SynthesisFormat } from './components/ExportSheet';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
@@ -391,18 +391,30 @@ export function App() {
   }, []);
 
   const handleSynthesizeToMarkdown = useCallback(
-    async (format: SynthesisFormat, useSelection: boolean, customInstructions: string) => {
+    async (
+      format: SynthesisFormat,
+      useSelection: boolean,
+      customInstructions: string,
+      destination: SynthesisDestination
+    ) => {
       setExportBusy(true);
       try {
-        const subset = useSelection && selectedIdsRef.current.size >= 2 ? selectedIdsRef.current : undefined;
+        const subset =
+          useSelection && selectedIdsRef.current.size >= 2 ? selectedIdsRef.current : undefined;
         const serialized = serializeForSynthesis(docRef.current, subset);
         const prompt = synthesizeMarkdownPrompt(format, serialized, customInstructions);
         const { promise } = requestLlm(prompt, 'smart');
         const raw = await promise;
         const md = unwrapMarkdown(raw);
-        postToHost({ type: 'openMarkdown', content: md });
+        if (destination === 'file') {
+          const slug = format.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          postToHost({ type: 'saveMarkdown', content: md, suggestedName: `${slug}.md` });
+          toast('Choose where to save your synthesized Markdown file.');
+        } else {
+          postToHost({ type: 'openMarkdown', content: md });
+          toast('Opened synthesized Markdown in a new editor tab.');
+        }
         setExportSheetOpen(false);
-        toast('Opened synthesized Markdown in a new editor tab.');
       } catch (err) {
         toast(formatLlmError(err));
       } finally {
@@ -410,6 +422,81 @@ export function App() {
       }
     },
     [toast]
+  );
+
+  const handleRemoveFromGroup = useCallback(
+    (cardIds: string[]) => {
+      if (cardIds.length === 0) return;
+      const removeSet = new Set(cardIds);
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        for (const c of next.cards) {
+          if (removeSet.has(c.id)) c.groupId = null;
+        }
+        next.groups = next.groups
+          .map(g => ({ ...g, cardIds: g.cardIds.filter(id => !removeSet.has(id)) }))
+          .filter(g => g.cardIds.length > 0);
+        return next;
+      });
+      toast(
+        cardIds.length === 1
+          ? 'Removed card from group.'
+          : `Removed ${cardIds.length} cards from groups.`
+      );
+    },
+    [toast, updateDoc]
+  );
+
+  const handleCutEdge = useCallback(
+    (edgeId: string) => {
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const edge = next.edges.find(e => e.id === edgeId);
+        if (!edge) return prev;
+        next.edges = next.edges.filter(e => e.id !== edgeId);
+        // Detach derived parent linkage on the target card so it becomes a standalone card
+        const target = next.cards.find(c => c.id === edge.to);
+        if (target) {
+          if (target.unfoldMeta?.parentCardId === edge.from) {
+            delete target.unfoldMeta;
+          }
+          if (target.lensMeta?.sourceCardIds?.includes(edge.from)) {
+            target.lensMeta.sourceCardIds = target.lensMeta.sourceCardIds.filter(
+              id => id !== edge.from
+            );
+          }
+        }
+        return next;
+      });
+      toast('Link cut.');
+    },
+    [toast, updateDoc]
+  );
+
+  const handleUnlinkCard = useCallback(
+    (cardId: string) => {
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.edges = next.edges.filter(
+          e => e.kind === 'import_hierarchy' || (e.from !== cardId && e.to !== cardId)
+        );
+        const card = next.cards.find(c => c.id === cardId);
+        if (card) {
+          delete card.unfoldMeta;
+          if (card.lensMeta) card.lensMeta.sourceCardIds = [];
+          card.branchCollapsed = false;
+        }
+        for (const other of next.cards) {
+          if (other.unfoldMeta?.parentCardId === cardId) delete other.unfoldMeta;
+          if (other.lensMeta?.sourceCardIds?.includes(cardId)) {
+            other.lensMeta.sourceCardIds = other.lensMeta.sourceCardIds.filter(id => id !== cardId);
+          }
+        }
+        return next;
+      });
+      toast('Card unlinked from connected cards.');
+    },
+    [toast, updateDoc]
   );
 
   const triggerGlide = useCallback((ids: string[]) => {
@@ -2293,6 +2380,8 @@ export function App() {
             selectedIds={selectedIds}
             hiddenCardIds={hiddenCardIds}
             measuredHeights={measuredHeightsRef.current}
+            isArrangeMode={mode === 'arrange'}
+            onCutEdge={handleCutEdge}
           />
 
           {collapsed &&
@@ -2344,6 +2433,14 @@ export function App() {
               lensPresets={hostConfig.lensPresets}
               pendingPreview={pendingPreviews[card.id] || null}
               branchChildCount={branchChildCounts.get(card.id) || 0}
+              groupLabel={
+                card.groupId
+                  ? doc.groups.find(g => g.id === card.groupId)?.label || null
+                  : null
+              }
+              hasSemanticLinks={doc.edges.some(
+                e => e.kind !== 'import_hierarchy' && (e.from === card.id || e.to === card.id)
+              )}
               highlightedSentence={highlightedSents[card.id] ?? null}
               backLabel={getBackLabelForCard(doc, card.id)}
               onMeasureHeight={(id, hVal) => measuredHeightsRef.current.set(id, hVal)}
@@ -2358,6 +2455,8 @@ export function App() {
               onOpenSource={c => {
                 if (c.source) postToHost({ type: 'open', src: c.source });
               }}
+              onRemoveFromGroup={id => handleRemoveFromGroup([id])}
+              onUnlinkCard={handleUnlinkCard}
               onToggleSentence={(id, k) =>
                 setHighlightedSents(prev => ({ ...prev, [id]: prev[id] === k ? null : k }))
               }
@@ -2686,6 +2785,9 @@ export function App() {
       {mode === 'edit' && selectedIds.size >= 2 && !pendingMerge && (
         <SelectionBar
           count={selectedIds.size}
+          hasGroupedCards={[...selectedIds].some(
+            id => Boolean(doc.cards.find(c => c.id === id)?.groupId)
+          )}
           onOpenLenses={() => setSelLensOpen(o => !o)}
           onMergeTwo={
             selectedIds.size === 2
@@ -2695,6 +2797,8 @@ export function App() {
                 }
               : undefined
           }
+          onSynthesize={() => setExportSheetOpen(true)}
+          onUngroupSelected={() => handleRemoveFromGroup([...selectedIds])}
           onDeleteSelected={() => deleteCards([...selectedIds])}
           onClear={() => {
             setSelectedIds(new Set());
@@ -2792,8 +2896,8 @@ export function App() {
           totalCards={doc.cards.length}
           selectedCount={selectedIds.size}
           busy={exportBusy}
-          onSynthesize={(fmt, useSel, custom) =>
-            void handleSynthesizeToMarkdown(fmt, useSel, custom)
+          onSynthesize={(fmt, useSel, custom, dest) =>
+            void handleSynthesizeToMarkdown(fmt, useSel, custom, dest)
           }
           onClose={() => setExportSheetOpen(false)}
         />

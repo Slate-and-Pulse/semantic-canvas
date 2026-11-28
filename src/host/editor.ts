@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
 import { HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
 import { createEmptyCanvas, serializeCanvas } from '../shared/schema';
-import { openMarkdownDocument } from './export';
+import { openMarkdownDocument, saveMarkdownDocument } from './export';
 import { WithCanvasFn, importPicker, openSource } from './import';
 import { LlmQueue, getHostConfigState, selectModelCommand } from './lm';
 
@@ -174,6 +174,12 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
             break;
           case 'openMarkdown':
             await openMarkdownDocument(String(msg.content || ''));
+            break;
+          case 'saveMarkdown':
+            await saveMarkdownDocument(
+              String(msg.content || ''),
+              typeof msg.suggestedName === 'string' ? msg.suggestedName : undefined
+            );
             break;
           case 'copyText':
             await vscode.env.clipboard.writeText(String(msg.text || ''));

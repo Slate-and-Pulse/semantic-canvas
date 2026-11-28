@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { useState } from 'preact/hooks';
 import { Card } from '../../shared/schema';
 import { Icon } from '../icons';
 
@@ -13,6 +14,10 @@ export interface ReaderModalProps {
   onClose: () => void;
 }
 
+const MIN_FONT = 14;
+const MAX_FONT = 26;
+const DEFAULT_FONT = 18;
+
 export function ReaderModal({
   card,
   activeLensIndex,
@@ -23,6 +28,8 @@ export function ReaderModal({
   onPartTextBlur,
   onClose,
 }: ReaderModalProps) {
+  const [fontSize, setFontSize] = useState<number>(DEFAULT_FONT);
+
   const lenses = card.lenses || [];
   const clampedIdx = Math.max(0, Math.min(activeLensIndex, lenses.length));
   const activeLens = clampedIdx > 0 ? lenses[clampedIdx - 1] : null;
@@ -58,7 +65,13 @@ export function ReaderModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="reader-sheet" id="reader-sheet" role="dialog" aria-label="Comfortable reader">
+      <div
+        class="reader-sheet"
+        id="reader-sheet"
+        role="dialog"
+        aria-label="Comfortable reader"
+        style={{ '--reader-fs': `${fontSize}px` } as Record<string, string>}
+      >
         <div class="reader-hd">
           <div class="reader-title-wrap">
             <h2>{title}</h2>
@@ -76,6 +89,27 @@ export function ReaderModal({
             )}
           </div>
           <div class="reader-hd-actions">
+            <div class="reader-font-ctl" aria-label="Reading text size">
+              <button
+                type="button"
+                data-reader-fs-dec="1"
+                title="Decrease text size"
+                disabled={fontSize <= MIN_FONT}
+                onClick={() => setFontSize(s => Math.max(MIN_FONT, s - 2))}
+              >
+                A&minus;
+              </button>
+              <span class="reader-fs-val">{fontSize}px</span>
+              <button
+                type="button"
+                data-reader-fs-inc="1"
+                title="Increase text size"
+                disabled={fontSize >= MAX_FONT}
+                onClick={() => setFontSize(s => Math.min(MAX_FONT, s + 2))}
+              >
+                A+
+              </button>
+            </div>
             <button
               type="button"
               data-reader-copy="1"
@@ -144,7 +178,7 @@ export function ReaderModal({
                 <textarea
                   key={part.id}
                   class="reader-textarea"
-                  rows={Math.max(4, Math.min(18, Math.ceil(part.text.length / 72) + 1))}
+                  rows={Math.max(4, Math.min(18, Math.ceil(part.text.length / 64) + 1))}
                   value={part.text}
                   onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
                   onBlur={() => onPartTextBlur(card.id)}

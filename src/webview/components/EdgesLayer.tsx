@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { useState } from 'preact/hooks';
 import { Card, Edge, Group } from '../../shared/schema';
 import {
   AxisVisual,
@@ -26,6 +27,8 @@ export interface EdgesLayerProps {
   selectedIds: Set<string>;
   hiddenCardIds: Set<string>;
   measuredHeights: Map<string, number>;
+  isArrangeMode: boolean;
+  onCutEdge: (edgeId: string) => void;
 }
 
 export function EdgesLayer({
@@ -39,7 +42,10 @@ export function EdgesLayer({
   selectedIds,
   hiddenCardIds,
   measuredHeights,
+  isArrangeMode,
+  onCutEdge,
 }: EdgesLayerProps) {
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const collapsed = isGroupCollapsed(scale);
   const byId = new Map(cards.map(c => [c.id, c]));
   const fontSize = clamp(16 / scale, 16, 90);
@@ -128,7 +134,7 @@ export function EdgesLayer({
         </g>
       )}
 
-      {/* Smooth cubic Bézier curves for semantic edges (no noisy import spiderweb lines) */}
+      {/* Smooth cubic Bézier curves for semantic edges — hover to highlight & click to cut */}
       {edges.map(edge => {
         if (edge.kind === 'import_hierarchy') return null;
         const from = byId.get(edge.from);
@@ -139,7 +145,9 @@ export function EdgesLayer({
         const fromRect = getCardRect(from, measuredHeights);
         const toRect = getCardRect(to, measuredHeights);
         const curve = computeBezierEdge(fromRect, toRect);
+        const isEdgeHovered = hoveredEdgeId === edge.id;
         const active =
+          isEdgeHovered ||
           hoveredCardId === from.id ||
           hoveredCardId === to.id ||
           selectedIds.has(from.id) ||
@@ -151,10 +159,29 @@ export function EdgesLayer({
         ]
           .filter(Boolean)
           .join(' ');
+        const btnRadius = clamp(10 / scale, 9, 16);
 
         return (
-          <g key={edge.id}>
+          <g
+            key={edge.id}
+            onPointerEnter={() => setHoveredEdgeId(edge.id)}
+            onPointerLeave={() => setHoveredEdgeId(cur => (cur === edge.id ? null : cur))}
+          >
             <path class={cls} d={curve.path} />
+            {!isArrangeMode && (
+              <path
+                class="edge-hit"
+                d={curve.path}
+                data-edge-id={edge.id}
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => {
+                  e.stopPropagation();
+                  onCutEdge(edge.id);
+                }}
+              >
+                <title>Click to cut link</title>
+              </path>
+            )}
             <circle
               class={active ? 'edge-port-active' : 'edge-port'}
               cx={curve.x1}
@@ -167,10 +194,32 @@ export function EdgesLayer({
               cy={curve.y2}
               r={active ? 3.5 : 2.5}
             />
-            {active && edge.label && (
+            {active && edge.label && !isEdgeHovered && (
               <text class="edge-label" x={curve.mx} y={curve.my - 6} text-anchor="middle">
                 {edge.label}
               </text>
+            )}
+            {isEdgeHovered && !isArrangeMode && (
+              <g
+                class="edge-cut-btn"
+                data-cut-edge={edge.id}
+                transform={`translate(${curve.mx}, ${curve.my})`}
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => {
+                  e.stopPropagation();
+                  onCutEdge(edge.id);
+                }}
+              >
+                <title>Cut link</title>
+                <circle r={btnRadius} />
+                <text
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  font-size={(btnRadius * 1.25).toFixed(1)}
+                >
+                  ×
+                </text>
+              </g>
             )}
           </g>
         );

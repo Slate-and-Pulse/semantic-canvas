@@ -286,6 +286,12 @@ const defaultConfig = {
   ok('Synthesize to Markdown opens unsaved markdown tab via openMarkdown', (await outs(page, 'openMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
 
   await page.click('#exp-btn');
+  await page.click('[data-exp="synthesize"]');
+  await page.click('[data-exp-save-file="1"]');
+  await page.waitForTimeout(120);
+  ok('Synthesize Save to .md File sends saveMarkdown message', (await outs(page, 'saveMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
+
+  await page.click('#exp-btn');
   await page.click('[data-exp="clear"]');
   await page.click('[data-clear-confirm="1"]');
   await page.waitForTimeout(80);
@@ -397,10 +403,13 @@ const defaultConfig = {
 
   await page.click('.card [data-a="read"]');
   await page.waitForTimeout(60);
-  ok('Comfortable Reader modal opens with lens tabs and copy button', await page.evaluate(() =>
+  ok('Comfortable Reader modal opens with 18px default, font-size stepper, lens tabs, and copy button', await page.evaluate(() =>
     Boolean(document.getElementById('reader-sheet')) &&
-    document.querySelectorAll('.reader-tabs button').length === 2
+    document.querySelectorAll('.reader-tabs button').length === 2 &&
+    document.querySelector('.reader-fs-val')?.textContent === '18px'
   ));
+  await page.click('[data-reader-fs-inc="1"]');
+  ok('Reader A+ increases font size to 20px', await page.evaluate(() => document.querySelector('.reader-fs-val')?.textContent === '20px'));
   await page.click('[data-reader-close="1"]');
   await page.waitForTimeout(40);
 
@@ -457,6 +466,7 @@ const defaultConfig = {
   });
   await page.waitForTimeout(60);
   await page.click('.card [data-a="unfold"]');
+  ok('Unfold opens distinct inset submenu container', await page.evaluate(() => Boolean(document.querySelector('.card .submenu[data-submenu="unfold"]'))));
   await page.click('.card [data-a="l:logic"]');
   await page.waitForTimeout(220);
   ok(
@@ -496,6 +506,12 @@ const defaultConfig = {
     })
   );
 
+  // Cut link directly via SVG edge hit-path, and test Unlink chip on the remaining linked card
+  const edgesBeforeCut = await page.evaluate(() => window.__SC__.getDoc().edges.length);
+  await page.evaluate(() => document.querySelector('#lk path.edge-hit')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForTimeout(60);
+  ok('clicking curved edge cuts the link', (await page.evaluate(() => window.__SC__.getDoc().edges.length)) === edgesBeforeCut - 1);
+
   // Stress-Test uses Preview-and-Pick drawer, stays inside card border, hides Back, and shows explicit close button
   await page.click('.card [data-a="stress"]');
   await page.waitForTimeout(200);
@@ -528,7 +544,7 @@ const defaultConfig = {
       const d = window.__SC__.getDoc();
       const parent = d.cards.find(c => c.branchCollapsed);
       const hiddenKids = document.querySelectorAll('.card.gh').length;
-      return Boolean(parent) && hiddenKids === 2;
+      return Boolean(parent) && hiddenKids === 1;
     }) && JSON.parse(savedAfterCollapse).cards.some(c => c.branchCollapsed === true)
   );
 
@@ -547,7 +563,7 @@ const defaultConfig = {
   await sendHost(page, { type: 'config', config: defaultConfig });
   await sendHost(page, { type: 'load', text: savedAfterCollapse });
   await page.waitForTimeout(500);
-  ok('reload preserves collapsed child branch state with zero echo', (await outs(page, 'edit')).length === 0 && (await page.evaluate(() => document.querySelectorAll('.card.gh').length === 2)));
+  ok('reload preserves collapsed child branch state with zero echo', (await outs(page, 'edit')).length === 0 && (await page.evaluate(() => document.querySelectorAll('.card.gh').length === 1)));
   await page.close();
 
   // Optical Import Sheet: Distill Concepts (4-7 cards, zero spiderweb lines!) + Outline Sections
@@ -578,6 +594,25 @@ const defaultConfig = {
         d.cards[0].title === 'Capacity Lag'
       );
     })
+  );
+
+  // Group cards via Arrange -> Apply, then remove 1 card from its group via group chip ×
+  await page.click('[data-mode="arrange"]');
+  await page.click('[data-arr="themes"]');
+  await page.waitForTimeout(200);
+  await page.click('[data-arr="apply"]');
+  await page.waitForTimeout(80);
+  const groupedCountBefore = await page.evaluate(() => window.__SC__.getDoc().cards.filter(c => c.groupId).length);
+  await page.evaluate(() => {
+    const c = window.__SC__.getDoc().cards.find(x => x.groupId);
+    window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
+  });
+  await page.waitForTimeout(60);
+  await page.click('.card [data-remove-group="1"]');
+  await page.waitForTimeout(60);
+  ok(
+    'clicking × on group chip removes card from group',
+    (await page.evaluate(() => window.__SC__.getDoc().cards.filter(c => c.groupId).length)) === groupedCountBefore - 1
   );
 
   // Merge flow still works end-to-end
