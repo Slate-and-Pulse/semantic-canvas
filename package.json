@@ -131,6 +131,12 @@
           "description": "Configurable analytical lens presets shown in the in-place Lens Carousel picker.",
           "default": [
             {
+              "id": "why",
+              "label": "Why?",
+              "prompt": "Ask \"Why?\" recursively (root cause & purpose): what deeper motivation, underlying need, or systemic driver explains why this idea exists and why it matters?",
+              "bestFor": "Uncovering root causes, deeper purpose, and underlying motivations"
+            },
+            {
               "id": "reverse",
               "label": "Reverse",
               "prompt": "Produce the strongest opposing, inverted, or contrarian statement to this idea. What is the most compelling argument that the opposite is true?",

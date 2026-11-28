@@ -334,6 +334,8 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
+  const [, setMeasureTick] = useState(0);
+  const measureRafRef = useRef<number | null>(null);
   const revMapRef = useRef<Map<string, number>>(new Map());
   const groupOverviewBusyRef = useRef<Set<string>>(new Set());
   const loadedRef = useRef(false);
@@ -341,6 +343,20 @@ export function App() {
   const lastPushedRef = useRef('');
   const viewRestoredRef = useRef(Boolean(initialView));
   const persistTimerRef = useRef<number | null>(null);
+
+  const handleMeasureHeight = useCallback((id: string, hVal: number) => {
+    if (hVal <= 0) return;
+    const prev = measuredHeightsRef.current.get(id);
+    if (prev !== hVal) {
+      measuredHeightsRef.current.set(id, hVal);
+      if (measureRafRef.current === null) {
+        measureRafRef.current = window.requestAnimationFrame(() => {
+          measureRafRef.current = null;
+          setMeasureTick(t => t + 1);
+        });
+      }
+    }
+  }, []);
 
   const toast = useCallback((message: string) => {
     setToastMsg(message);
@@ -2845,7 +2861,7 @@ export function App() {
               )}
               highlightedSentence={highlightedSents[card.id] ?? null}
               backLabel={getBackLabelForCard(doc, card.id)}
-              onMeasureHeight={(id, hVal) => measuredHeightsRef.current.set(id, hVal)}
+              onMeasureHeight={handleMeasureHeight}
               onHoverChange={setHoveredCardId}
               onCardPointerDown={handleCardPointerDown}
               onResizePointerDown={handleResizePointerDown}
@@ -3100,6 +3116,24 @@ export function App() {
             ? 'Arrange Mode: preview spatial layouts without mutating prose. Apply to commit or Cancel to restore.'
             : 'Drag cards onto each other to merge. Shift+Drag selects multiple cards. Press N for a new note.'}
         </div>
+        {mode === 'edit' && (
+          <button
+            id="clear-btn"
+            class="danger-btn"
+            type="button"
+            disabled={doc.cards.length === 0}
+            title="Clear entire canvas"
+            onClick={() => {
+              setOrgMenuOpen(false);
+              setExpMenuOpen(false);
+              setCfgOpen(false);
+              setClearConfirmOpen(true);
+            }}
+          >
+            <Icon name="trash" />
+            Clear
+          </button>
+        )}
         <button
           id="save-btn"
           type="button"
@@ -3113,7 +3147,7 @@ export function App() {
         <button
           id="exp-btn"
           type="button"
-          title="Export, share, or clear canvas"
+          title="Export or share canvas"
           onClick={() => {
             setExpMenuOpen(o => !o);
             setOrgMenuOpen(false);
@@ -3155,19 +3189,6 @@ export function App() {
           </button>
           <button type="button" data-exp="json" onClick={handleExportJson}>
             <Icon name="doc" /> Export .semcanvas copy…
-          </button>
-          <div class="menu-sep" />
-          <button
-            type="button"
-            class="danger"
-            data-exp="clear"
-            disabled={doc.cards.length === 0}
-            onClick={() => {
-              setExpMenuOpen(false);
-              setClearConfirmOpen(true);
-            }}
-          >
-            <Icon name="trash" /> Clear canvas…
           </button>
         </div>
       )}

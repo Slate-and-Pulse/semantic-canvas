@@ -290,16 +290,17 @@ describe('extension host', () => {
     assert.ok(!/<script(?![^>]*src=)[^>]*>/.test(html));
   });
 
-  it('sends document and config (including 8 lens presets) on ready', async () => {
+  it('sends document and config (including 9 lens presets with Why?) on ready', async () => {
     ed.posted.length = 0;
     await ed.send({ type: 'ready' });
     const loadMsg = ed.posted.find(m => m.type === 'load');
     const cfgMsg = ed.posted.find(m => m.type === 'config') as {
-      config: { modelLabel: string; lensPresets: unknown[]; maxConcurrentRequests: number };
+      config: { modelLabel: string; lensPresets: { id: string }[]; maxConcurrentRequests: number };
     };
     assert.equal(loadMsg?.text, emptyV2);
     assert.equal(cfgMsg.config.modelLabel, 'GPT-4O');
-    assert.equal(cfgMsg.config.lensPresets.length, 8);
+    assert.equal(cfgMsg.config.lensPresets.length, 9);
+    assert.equal(cfgMsg.config.lensPresets[0].id, 'why');
     assert.equal(cfgMsg.config.maxConcurrentRequests, 2);
   });
 

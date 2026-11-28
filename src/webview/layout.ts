@@ -41,7 +41,7 @@ export function getCardRect(card: Card, measuredHeights?: Map<string, number>): 
     x: card.x,
     y: card.y,
     w,
-    h: Math.max(measured, estimateCardHeight(card)),
+    h: measured > 0 ? measured : estimateCardHeight(card),
   };
 }
 

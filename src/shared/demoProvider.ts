@@ -130,8 +130,17 @@ export function runDemoPrompt(prompt: string): string {
     const lensMatch = prompt.match(/<lens>([^<]*)<\/lens>/i);
     const lensText = (lensMatch ? lensMatch[1] : '').trim();
     const isReverse = /opposing|inverted|contrarian/i.test(lensText);
+    const isWhy = /ask "why\?"|root cause|deeper motivation/i.test(lensText);
     const base = cards[0]?.text || 'this idea';
     const first = splitSentences(base)[0] || base.slice(0, 100);
+    if (isWhy) {
+      return JSON.stringify({
+        title: 'Root Purpose',
+        summary: `Beneath "${cards[0]?.title || 'this note'}", the deeper driver is solving an underlying structural need.`,
+        body: `Asking "why" reveals that "${first}" is not an end in itself—it responds to a more fundamental constraint that shapes every downstream choice.`,
+        keyPoints: ['Traces surface claim to root need', 'Clarifies why it matters in practice'],
+      });
+    }
     if (isReverse) {
       return JSON.stringify({
         title: 'Inverted Perspective',

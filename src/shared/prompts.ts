@@ -39,11 +39,11 @@ export function mergePrompt(
 ): string {
   const intentInstructions: Record<MergeIntent, string> = {
     synthesize:
-      'SYNTHESIZE the notes: write at most two sentences giving a NEW insight, relationship, or implication that emerges from combining them (not a concatenation). List up to 3 shared themes in "themes". Leave "agreements", "divergences", and "unresolved" as [].',
+      'SYNTHESIZE the notes: write at most two sentences giving a NEW insight, relationship, or implication that emerges from combining them (not a concatenation). List up to 3 short shared themes (1 to 3 words each) in "themes". Leave "agreements", "divergences", and "unresolved" as [].',
     compare:
-      'COMPARE the notes: write at most two sentences stating what they agree on and where they pull apart. List up to 3 points of agreement in "agreements" and up to 3 points of friction/divergence in "divergences". Leave "unresolved" as [].',
+      'COMPARE the notes: write at most two sentences stating what they agree on and where they pull apart. List up to 3 concise points of agreement (2 to 4 words each) in "agreements" and up to 3 concise points of friction/divergence (2 to 4 words each) in "divergences". Leave "unresolved" as [].',
     resolve:
-      'RESOLVE the notes: identify the underlying conflict or gap and write at most two sentences proposing a position, condition, or reframing under which both can hold (or state which gives way and why). List common ground in "agreements" (up to 3) and what remains unresolved in "unresolved" (up to 3).',
+      'RESOLVE the notes: identify the underlying conflict or gap and write at most two sentences proposing a position, condition, or reframing under which both can hold (or state which gives way and why). List concise common ground (2 to 4 words each) in "agreements" (up to 3) and concise remaining tensions in "unresolved" (up to 3).',
   };
 
   const lines = [

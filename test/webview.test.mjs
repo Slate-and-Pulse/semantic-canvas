@@ -258,6 +258,7 @@ const defaultConfig = {
   isDemo: false,
   maxConcurrentRequests: 2,
   lensPresets: [
+    { id: 'why', label: 'Why?', prompt: 'Ask "Why?" recursively to uncover root purpose.' },
     { id: 'reverse', label: 'Reverse', prompt: 'Produce the strongest opposing statement.' },
     { id: 'skeptical_reviewer', label: 'Skeptical Reviewer', prompt: 'Critique as a skeptical reviewer.' },
     { id: 'non_technical', label: 'Non-Technical Reader', prompt: 'Explain for non-technical readers.' },
@@ -343,11 +344,10 @@ const defaultConfig = {
   await page.waitForTimeout(120);
   ok('Synthesize Save to .md File sends saveMarkdown message', (await outs(page, 'saveMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
 
-  await page.click('#exp-btn');
-  await page.click('[data-exp="clear"]');
+  await page.click('#clear-btn');
   await page.click('[data-clear-confirm="1"]');
   await page.waitForTimeout(80);
-  ok('Clear canvas empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
+  ok('standalone Clear button empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
 
   // Add two notes + check source chip
   const src1 = { type: 'file', uri: 'file:///ws/spec.md', range: { startLine: 1, endLine: 2 }, title: 'spec.md:2-3' };
@@ -419,12 +419,13 @@ const defaultConfig = {
   ok('SelectionBar appears for 2+ selected cards', await page.evaluate(() => Boolean(document.getElementById('sel-bar'))));
   await page.click('[data-sel="lens"]');
   ok(
-    'LensPicker shows 4 universal core presets first with + More toggle for domain presets',
+    'LensPicker shows universal core presets (including Why?) first with + More toggle',
     await page.evaluate(() => {
       const picker = document.querySelector('.sel-lens-popover [data-lens-picker="1"]');
+      const hasWhy = Boolean(picker?.querySelector('[data-preset="why"]'));
       const hasRiskBeforeMore = Boolean(picker?.querySelector('[data-preset="operational_risks"]'));
       const hasMoreBtn = Boolean(picker?.querySelector('[data-lens-more="1"]'));
-      return !hasRiskBeforeMore && hasMoreBtn;
+      return hasWhy && !hasRiskBeforeMore && hasMoreBtn;
     })
   );
   await page.click('.sel-lens-popover [data-lens-more="1"]');
@@ -708,13 +709,40 @@ const defaultConfig = {
   await page.click('.sug.contradiction [data-sug-action="1"]');
   await page.waitForTimeout(60);
   ok(
-    'clicking Resolve on contradiction opens MergeSheet pre-highlighted for Resolve',
-    await page.evaluate(() =>
-      Boolean(document.querySelector('#intent [data-i="resolve"].preferred')) &&
-      (document.getElementById('steer')?.value || '').includes('capacity')
-    )
+    'clicking Resolve on contradiction opens MergeSheet pre-highlighted for Resolve with zero right overflow',
+    await page.evaluate(() => {
+      const sheet = document.getElementById('intent');
+      const resolveBtn = sheet?.querySelector('[data-i="resolve"]');
+      const sr = sheet.getBoundingClientRect();
+      const rr = resolveBtn.getBoundingClientRect();
+      return (
+        Boolean(resolveBtn?.classList.contains('preferred')) &&
+        (document.getElementById('steer')?.value || '').includes('capacity') &&
+        rr.right <= sr.right + 1
+      );
+    })
   );
   await page.click('#itx');
+
+  // Verify Bézier edge port aligns cleanly with card box at Abstract zoom (no floating dots)
+  await page.evaluate(() => {
+    window.__SC__.setView({ S: 0.6, PX: 120, PY: 120 });
+  });
+  await page.waitForTimeout(100);
+  ok(
+    'at Abstract zoom, Bézier edge ports snap flush to actual rendered card bounds',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      const edge = d.edges.find(e => e.kind === 'bridge');
+      if (!edge) return false;
+      const fromEl = document.querySelector(`.card[data-id="${edge.from}"]`);
+      const fromCard = d.cards.find(c => c.id === edge.from);
+      const port = document.querySelector('#lk circle.edge-port, #lk circle.edge-port-active');
+      if (!fromEl || !fromCard || !port) return false;
+      const cy = Number(port.getAttribute('cy'));
+      return cy >= fromCard.y - 2 && cy <= fromCard.y + fromEl.offsetHeight + 2;
+    })
+  );
 
   // Custom Axis via Organize -> Custom axis...
   await page.click('#org');
@@ -738,6 +766,15 @@ const defaultConfig = {
   await page.click('[data-arr="apply"]');
   await page.waitForTimeout(80);
   const groupIdToDistill = await page.evaluate(() => window.__SC__.getDoc().groups.find(g => g.cardIds.length >= 2)?.id);
+  ok(
+    'Distill -> Card pill renders on a single horizontal line (no oval wrapping)',
+    await page.evaluate((gid) => {
+      const btn = document.querySelector(`[data-distill-group="${gid}"]`);
+      if (!btn) return false;
+      const r = btn.getBoundingClientRect();
+      return r.width > r.height * 2;
+    }, groupIdToDistill)
+  );
   const cardsBeforeDistill = await page.evaluate(() => window.__SC__.getDoc().cards.length);
   await page.evaluate(gid => window.__SC__.distillGroup(gid), groupIdToDistill);
   await page.waitForTimeout(240);

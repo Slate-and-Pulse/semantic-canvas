@@ -9,6 +9,7 @@ export interface LensPickerProps {
 }
 
 const CORE_LENS_IDS = new Set([
+  'why',
   'reverse',
   'skeptical_reviewer',
   'non_technical',

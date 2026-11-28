@@ -197,6 +197,13 @@ export interface LensPreset {
 
 export const DEFAULT_LENS_PRESETS: LensPreset[] = [
   {
+    id: 'why',
+    label: 'Why?',
+    prompt:
+      'Ask "Why?" recursively (root cause & purpose): what deeper motivation, underlying need, or systemic driver explains why this idea exists and why it matters?',
+    bestFor: 'Uncovering root causes, deeper purpose, and underlying motivations',
+  },
+  {
     id: 'reverse',
     label: 'Reverse',
     prompt:
