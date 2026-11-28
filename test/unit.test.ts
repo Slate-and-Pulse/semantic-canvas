@@ -13,6 +13,7 @@ import {
   parseAbstractResult,
   parseAxisScoresResult,
   parseBridgeResult,
+  parseDistillDocumentResult,
   parseDistillGroupResult,
   parseLensResult,
   parseMergeResult,
@@ -25,6 +26,7 @@ import {
   axisScorePrompt,
   bridgePrompt,
   customLensPrompt,
+  distillDocumentPrompt,
   distillGroupPrompt,
   mergePrompt,
   synthesizeMarkdownPrompt,
@@ -41,6 +43,8 @@ import {
   serializeCanvas,
 } from '../src/shared/schema';
 import { sanitizeSvg } from '../src/shared/svg';
+import { parseDocumentIntoSections } from '../src/webview/importParser';
+import { computeBezierEdge, computeSiblingColumnLayout } from '../src/webview/layout';
 
 describe('schema v2 & canonical serialization', () => {
   it('parses empty text into a valid empty v2 canvas', () => {
@@ -289,5 +293,52 @@ describe('demoProvider round-trip against all prompt contracts', () => {
       runDemoPrompt(synthesizeMarkdownPrompt('Structured Document', '<card title="A">Body</card>'))
     );
     assert.ok(md.includes('# Synthesized Canvas Document'));
+
+    const docDistill = parseDistillDocumentResult(
+      runDemoPrompt(
+        distillDocumentPrompt(
+          'Long Essay',
+          'First major theme paragraph with details.\n\nSecond major theme paragraph with evidence.\n\nThird major theme paragraph.\n\nFourth conclusion paragraph.'
+        )
+      )
+    );
+    assert.ok(docDistill.concepts.length >= 4 && docDistill.overview.length > 0);
+  });
+});
+
+describe('Phase 2 layout & optical import helpers', () => {
+  it('places unfolded siblings in an aligned vertical column to the right of parent', () => {
+    const parent = createCard({ id: 'c_root', x: 100, y: 200, width: 250, parts: [createPart('Root')] });
+    const positions = computeSiblingColumnLayout(parent, [140, 140, 140], 230, [parent]);
+    assert.equal(positions.length, 3);
+    assert.equal(positions[0].x, positions[1].x);
+    assert.equal(positions[1].x, positions[2].x);
+    assert.ok(positions[0].x > parent.x + 250);
+    assert.ok(positions[1].y > positions[0].y && positions[2].y > positions[1].y);
+  });
+
+  it('computes edge-to-edge cubic Bézier curves between card ports', () => {
+    const curve = computeBezierEdge(
+      { x: 0, y: 0, w: 250, h: 120 },
+      { x: 350, y: 40, w: 230, h: 120 }
+    );
+    assert.ok(curve.path.startsWith('M 250.0 60.0 C'));
+    assert.equal(curve.x1, 250);
+    assert.equal(curve.x2, 350);
+  });
+
+  it('consolidates long multi-heading articles without 80-card micro-chunk explosion', () => {
+    const bigMd =
+      '# Long Article\n\n' +
+      Array.from(
+        { length: 40 },
+        (_, i) =>
+          `## Chapter ${i + 1}\n` +
+          `### Sub ${i + 1}a\n` +
+          'Detailed analysis sentence for this section. '.repeat(8)
+      ).join('\n\n');
+    const parsed = parseDocumentIntoSections(bigMd, 'article');
+    assert.ok(parsed.sections.length <= 16, `expected <= 16 sections, got ${parsed.sections.length}`);
+    assert.ok(parsed.sections.every(s => !/\(\d+\)$/.test(s.title)));
   });
 });

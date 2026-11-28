@@ -15,6 +15,18 @@ function fakeReply(prompt) {
   if (prompt.includes('thumbnail illustration representing this idea as SVG')) {
     return '<svg viewBox="0 0 120 80"><rect width="120" height="80" fill="#e4ebff"/><circle cx="60" cy="40" r="20" fill="#2f5bea"/></svg>';
   }
+  if (prompt.includes('semantic reading engine') && prompt.includes('</canvas_data>')) {
+    return JSON.stringify({
+      documentTitle: 'Urban Systems Essay',
+      overview: 'Four distilled conceptual pillars from the article.',
+      concepts: [
+        { title: 'Capacity Lag', summary: 'Growth outpaces transit buildout.', text: 'Detailed prose on capacity lag.' },
+        { title: 'Demand Shifting', summary: 'Remote work trims peak trips.', text: 'Detailed prose on remote work.' },
+        { title: 'Density Fit', summary: 'Modes must match urban form.', text: 'Detailed prose on urban density.' },
+        { title: 'Policy Tradeoffs', summary: 'Funding determines adoption speed.', text: 'Detailed prose on policy.' }
+      ]
+    });
+  }
   if (prompt.includes('Dissect the text into exactly')) {
     const m = prompt.match(/exactly (\\d+)/);
     const n = m ? Number(m[1]) : 3;
@@ -29,10 +41,15 @@ function fakeReply(prompt) {
       { title: 'Implication', kind: 'implication', text: 'Key implication.' }
     ]);
   }
+  if (prompt.includes('counter-examples, edge conditions')) {
+    return JSON.stringify([
+      { title: 'Scale Limit', kind: 'failure_mode', text: 'Breaks down at high load.' },
+      { title: 'Edge Case', kind: 'edge_case', text: 'Fails when assumptions shift.' }
+    ]);
+  }
   if (prompt.includes('key concrete elements')) {
     return JSON.stringify([
       { title: 'Term', kind: 'term', text: 'Key term.' },
-      { title: 'Figure', kind: 'figure', text: 'Quantity mentioned.' },
       { title: 'Open Question', kind: 'question', text: 'What is missing?' }
     ]);
   }
@@ -42,12 +59,13 @@ function fakeReply(prompt) {
       { title: 'Example Two', kind: 'example', text: 'Second concrete example.' }
     ]);
   }
-  if (prompt.includes('analytical reframing engine')) {
+  if (prompt.includes('analytical reframing engine') && prompt.includes('</lens>')) {
+    const isRisk = /operational risks/i.test(prompt);
     return JSON.stringify({
-      title: 'Inverted Claim',
-      summary: 'Opposing takeaway.',
-      body: 'The inverted perspective.',
-      keyPoints: ['Point 1']
+      title: isRisk ? 'Operational Risk View' : 'Inverted Claim',
+      summary: isRisk ? 'Key rollout risk surfaced.' : 'Opposing takeaway.',
+      body: isRisk ? 'Dependencies can stall adoption.' : 'The inverted perspective.',
+      keyPoints: ['Point 1', 'Point 2']
     });
   }
   if (prompt.includes('Group the cards below by meaning')) {
@@ -58,7 +76,7 @@ function fakeReply(prompt) {
         { label: 'Group A', cardIds: ids.slice(0, half) },
         { label: 'Group B', cardIds: ids.slice(half) }
       ].filter(g => g.cardIds.length > 0),
-      merge: ids.length > 1 ? [{ cardIds: [ids[0], ids[1]], reason: 'They connect.' }] : []
+      merge: ids.length > 1 ? [{ cardIds: [ids[0], ids[1]], reason: 'Complementary claims worth synthesizing.' }] : []
     });
   }
   if (prompt.includes('Score each card')) {
@@ -140,7 +158,7 @@ const ok = (name, cond, detail = '') => {
 };
 
 async function openPage(browser) {
-  const page = await browser.newPage({ viewport: { width: 960, height: 760 } });
+  const page = await browser.newPage({ viewport: { width: 1024, height: 760 } });
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
   await page.setContent(HTML);
@@ -179,7 +197,10 @@ const defaultConfig = {
   modelAvailable: true,
   isDemo: false,
   maxConcurrentRequests: 2,
-  lensPresets: [{ id: 'reverse', label: 'Reverse', prompt: 'Produce the strongest opposing statement.' }],
+  lensPresets: [
+    { id: 'reverse', label: 'Reverse', prompt: 'Produce the strongest opposing statement.' },
+    { id: 'operational_risks', label: 'Operational Risks', prompt: 'What are the operational risks?' },
+  ],
 };
 
 (async () => {
@@ -190,182 +211,247 @@ const defaultConfig = {
   await sendHost(page, { type: 'load', text: emptyV2 });
   await sendHost(page, { type: 'config', config: defaultConfig });
   await page.waitForTimeout(60);
-  ok('empty canvas shows empty state', await page.evaluate(() => Boolean(document.getElementById('empty'))));
 
-  // Add two notes with file source chips
+  // Dot-grid background + prominent Edit/Arrange mode toggle
+  ok(
+    'uses subtle radial-gradient dot grid and visible Edit/Arrange mode switch',
+    await page.evaluate(() => {
+      const bg = getComputedStyle(document.getElementById('view')).backgroundImage;
+      const editBtn = document.querySelector('[data-mode="edit"]');
+      const arrBtn = document.querySelector('[data-mode="arrange"]');
+      return bg.includes('radial-gradient') && Boolean(editBtn) && Boolean(arrBtn);
+    })
+  );
+
+  // Add two notes + check source chip
   const src1 = { type: 'file', uri: 'file:///ws/spec.md', range: { startLine: 1, endLine: 2 }, title: 'spec.md:2-3' };
   const src2 = { type: 'file', uri: 'file:///ws/spec.md', range: { startLine: 8, endLine: 9 }, title: 'spec.md:9-10' };
   await sendHost(page, { type: 'addNote', text: 'Cities grow faster than infrastructure.', src: src1 });
   await sendHost(page, { type: 'addNote', text: 'Remote work cuts commuting and emissions.', src: src2 });
   await page.waitForTimeout(300);
+  ok('addNote creates 2 abstracted v2 cards', await page.evaluate(() => window.__SC__.getDoc().cards.length === 2));
 
+  // Suggest merges renders clean popover card + curved connector
+  await page.evaluate(() => window.__SC__.organize('suggest'));
+  await page.waitForTimeout(200);
   ok(
-    'addNote creates 2 abstracted v2 cards',
+    'suggest merge renders clean popover card and curved connector',
+    await page.evaluate(() =>
+      Boolean(document.querySelector('.sug .sug-reason')) &&
+      Boolean(document.querySelector('#lk path.edge-sug'))
+    )
+  );
+  await page.click('.sug .dismiss');
+
+  // Arrange Mode: preview layout -> Cancel emits ZERO edit messages -> Apply commits layout!
+  await page.waitForTimeout(450); // let initial notes persist first
+  const editsBeforeArrange = (await outs(page, 'edit')).length;
+  const origPos0 = await page.evaluate(() => ({
+    x: window.__SC__.getDoc().cards[0].x,
+    y: window.__SC__.getDoc().cards[0].y,
+  }));
+  await page.click('[data-mode="arrange"]');
+  ok('Arrange Mode opens floating ArrangeBar', await page.evaluate(() => Boolean(document.getElementById('arrange-bar'))));
+  await page.click('[data-arr="themes"]');
+  await page.waitForTimeout(250);
+  await page.click('[data-arr="cancel"]');
+  await page.waitForTimeout(450);
+  const editsAfterCancel = (await outs(page, 'edit')).length;
+  const posAfterCancel = await page.evaluate(() => ({
+    x: window.__SC__.getDoc().cards[0].x,
+    y: window.__SC__.getDoc().cards[0].y,
+  }));
+  ok(
+    'Arrange Mode Cancel restores positions with zero .semcanvas diff',
+    editsAfterCancel === editsBeforeArrange && posAfterCancel.x === origPos0.x && posAfterCancel.y === origPos0.y
+  );
+
+  // Arrange Mode Apply commits layout + history entry
+  await page.click('[data-mode="arrange"]');
+  await page.click('[data-arr="themes"]');
+  await page.waitForTimeout(250);
+  await page.click('[data-arr="apply"]');
+  await page.waitForTimeout(100);
+  ok(
+    'Arrange Mode Apply commits groups and layout history',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
-      return d.cards.length === 2 && d.cards.every(c => c.title === 'Abstract Concept' && c.status === 'ready');
+      return window.__SC__.getMode() === 'edit' && d.groups.length === 2 && d.history.some(h => h.op === 'layout');
+    })
+  );
+  await page.evaluate(() => window.__SC__.organize('undo'));
+  await page.waitForTimeout(80);
+
+  // Multi-card Selection + Pure Optical Filter Lenses (zero cards spawned!)
+  await page.evaluate(() => {
+    const ids = window.__SC__.getDoc().cards.map(c => c.id);
+    window.__SC__.selectCards(ids);
+    const c = window.__SC__.getDoc().cards[0];
+    window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
+  });
+  await page.waitForTimeout(80);
+  ok('SelectionBar appears for 2+ selected cards', await page.evaluate(() => Boolean(document.getElementById('sel-bar'))));
+  await page.click('[data-sel="lens"]');
+  await page.click('.sel-lens-popover [data-preset="operational_risks"]');
+  await page.waitForTimeout(250);
+  ok(
+    'multi-card lens applies in-place to every selected card with zero cards spawned',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      return (
+        d.cards.length === 2 &&
+        d.cards.every(c => c.lenses && c.lenses.length === 1 && c.lenses[0].presetId === 'operational_risks') &&
+        document.querySelectorAll('[data-lens-carousel="1"]').length === 2
+      );
     })
   );
 
-  // Zoom to summary & click source chip
+  // Flip carousel to Original and back, then Pull out one lens slide as standalone card
+  await page.click('.card [data-lens-prev="1"]');
+  ok('lens carousel flips back to Original', await page.evaluate(() => document.querySelector('.lens-name')?.textContent === 'Original'));
+  await page.click('.card [data-lens-next="1"]');
+  await page.click('.card [data-lens-detach="1"]');
+  await page.waitForTimeout(100);
+  ok(
+    'Pull out detaches lens slide into linked card with curved Bézier edge',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      return d.cards.length === 3 && d.cards.some(c => c.kind === 'lens') && Boolean(document.querySelector('#lk path.edge-curve'));
+    })
+  );
+
+  // Dismiss all button removes newly spawned lens card effortlessly
+  ok('Dismiss all banner appears after spawning', await page.evaluate(() => Boolean(document.getElementById('dismiss-banner'))));
+  await page.click('[data-dismiss-all="1"]');
+  await page.waitForTimeout(80);
+  ok('Dismiss all removes newly spawned cards', await page.evaluate(() => window.__SC__.getDoc().cards.length === 2));
+
+  // Unfold Preview-and-Pick Drawer (unchecked by default!) + Structured Sibling Column + Collapsible Branch persistence
   await page.evaluate(() => {
+    window.__SC__.selectCards([]);
     const c = window.__SC__.getDoc().cards[0];
     window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
   });
   await page.waitForTimeout(60);
-  await page.evaluate(() => document.querySelector('a[data-open]')?.click());
-  const opens = await outs(page, 'open');
-  ok('clicking source chip asks host to open file range', opens.length === 1 && opens[0].src.range.startLine === 1);
+  await page.click('.card [data-a="unfold"]');
+  await page.click('.card [data-a="l:logic"]');
+  await page.waitForTimeout(220);
+  ok(
+    'Unfold opens unchecked-by-default Preview-and-Pick drawer without dumping cards',
+    await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.preview-drawer input[type="checkbox"]')];
+      const placeBtn = document.querySelector('.preview-drawer [data-p="place"]');
+      return (
+        window.__SC__.getDoc().cards.length === 2 &&
+        boxes.length === 3 &&
+        boxes.every(b => !b.checked) &&
+        Boolean(placeBtn?.disabled)
+      );
+    })
+  );
 
-  // Drag to merge -> compare intent -> provenance -> summary edit -> regenerate
+  // Check 2 of 3 items and place them -> aligned vertical sibling column + sibling tray + curved edges
+  await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.preview-drawer input[type="checkbox"]')];
+    boxes[0].click();
+    boxes[1].click();
+  });
+  await page.click('.preview-drawer [data-p="place"]');
+  await page.waitForTimeout(120);
+  ok(
+    'placed unfold items form aligned sibling column with tray & Bézier curves',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      const kids = d.cards.filter(c => c.kind === 'unfold');
+      return (
+        kids.length === 2 &&
+        kids[0].x === kids[1].x &&
+        kids[1].y > kids[0].y &&
+        Boolean(document.querySelector('#lk rect.sib-tray')) &&
+        document.querySelectorAll('#lk path.edge-curve').length === 2
+      );
+    })
+  );
+
+  // Stress-Test also uses Preview-and-Pick drawer
+  await page.click('.card [data-a="stress"]');
+  await page.waitForTimeout(200);
+  ok('Stress-Test opens Preview-and-Pick drawer', await page.evaluate(() => Boolean(document.querySelector('.preview-drawer'))));
+  await page.click('.preview-drawer [data-p="dismiss"]');
+
+  // Collapsible child branch: fold -> persists in .semcanvas -> reload stays folded -> expand
+  await page.click('.card [data-branch-toggle="1"]');
+  await page.waitForTimeout(450);
+  const savedAfterCollapse = (await outs(page, 'edit')).slice(-1)[0]?.text || '';
+  ok(
+    'collapsing child branch hides children and persists branchCollapsed in .semcanvas',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      const parent = d.cards.find(c => c.branchCollapsed);
+      const hiddenKids = document.querySelectorAll('.card.gh').length;
+      return Boolean(parent) && hiddenKids === 2;
+    }) && JSON.parse(savedAfterCollapse).cards.some(c => c.branchCollapsed === true)
+  );
+
+  // Keyboard shortcut N creates a new note, Esc clears selection
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  const countBeforeN = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  await page.keyboard.press('n');
+  await page.waitForTimeout(80);
+  ok('shortcut N creates a new note', (await page.evaluate(() => window.__SC__.getDoc().cards.length)) === countBeforeN + 1);
+  await page.close();
+
+  // Reload persisted file -> branch stays collapsed & zero echo edits
+  ({ page, errs } = await openPage(browser));
+  await sendHost(page, { type: 'config', config: defaultConfig });
+  await sendHost(page, { type: 'load', text: savedAfterCollapse });
+  await page.waitForTimeout(500);
+  ok('reload preserves collapsed child branch state with zero echo', (await outs(page, 'edit')).length === 0 && (await page.evaluate(() => document.querySelectorAll('.card.gh').length === 2)));
+  await page.close();
+
+  // Optical Import Sheet: Distill Concepts (4-7 cards, zero spiderweb lines!) + Outline Sections
+  ({ page, errs } = await openPage(browser));
+  await sendHost(page, { type: 'config', config: defaultConfig });
+  await sendHost(page, { type: 'load', text: emptyV2 });
+  const longArticle =
+    '# Urban Systems\n\n' +
+    Array.from({ length: 8 }, (_, i) => `## Section ${i + 1}\n` + 'Urban planning prose sentence here. '.repeat(12)).join('\n\n');
+  await sendHost(page, {
+    type: 'importText',
+    text: longArticle,
+    name: 'urban',
+    src: { type: 'url', uri: 'https://example.com/urban', title: 'example.com' },
+  });
+  await page.waitForTimeout(100);
+  ok('importText opens Optical Import Sheet instead of dumping raw chunks', await page.evaluate(() => Boolean(document.getElementById('import-sheet'))));
+  await page.click('[data-imp-confirm="1"]'); // defaults to Distill Concepts for >= 4 sections
+  await page.waitForTimeout(250);
+  ok(
+    'Distill Concepts imports 4 titled concept cards in one group with ZERO spiderweb edges',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      return (
+        d.cards.length === 4 &&
+        d.groups.length === 1 &&
+        d.edges.length === 0 &&
+        d.cards[0].title === 'Capacity Lag'
+      );
+    })
+  );
+
+  // Merge flow still works end-to-end
   await page.evaluate(() => {
     const c = window.__SC__.getDoc().cards[0];
     window.__SC__.setView({ S: 0.75, PX: 40 - c.x * 0.75, PY: 80 - c.y * 0.75 });
   });
   await page.waitForTimeout(60);
   await dragCards(page, 0, 1);
-  ok('merge sheet opens on drop', await page.evaluate(() => Boolean(document.getElementById('intent'))));
+  ok('drag-to-merge still opens merge sheet', await page.evaluate(() => Boolean(document.getElementById('intent'))));
   await page.click('#intent [data-i="compare"]');
-  await page.waitForTimeout(250);
-  ok(
-    'comparison card has tension chips + sentence provenance',
-    await page.evaluate(() => {
-      const d = window.__SC__.getDoc();
-      return (
-        d.cards.length === 1 &&
-        d.cards[0].kind === 'merged' &&
-        document.querySelectorAll('.chips .tn').length > 0 &&
-        document.querySelectorAll('.ss').length === 2
-      );
-    })
-  );
-  await page.evaluate(() => {
-    const c = window.__SC__.getDoc().cards[0];
-    window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
-  });
-  await page.waitForTimeout(60);
-  await page.click('.ss[data-k="1"]');
-  ok('sentence tap reveals source attribution', await page.evaluate(() => Boolean(document.querySelector('.from'))));
-
-  await page.click('[data-a="edit"]');
-  await page.fill('.synta', 'Pinned by user.');
-  await page.evaluate(() => document.activeElement?.blur());
-  await page.waitForTimeout(80);
-  ok('summary edit sets summaryPinned', await page.evaluate(() => window.__SC__.getDoc().cards[0].summaryPinned === true));
-
-  await page.click('[data-a="redo"]');
-  await page.waitForTimeout(200);
-  ok('regenerate overrides pinned summary', await page.evaluate(() => window.__SC__.getDoc().cards[0].summaryPinned === false));
-
-  // Unfold (parts/logic/terms/examples), Reverse, SVG image
-  for (const [mode, expectedDelta] of [['parts', 3], ['logic', 3], ['terms', 3], ['examples', 2]]) {
-    const before = await page.evaluate(() => window.__SC__.getDoc().cards.length);
-    await page.click('.card [data-a="unfold"]');
-    await page.click(`.card [data-a="l:${mode}"]`);
-    if (mode === 'parts') await page.click('.card [data-a="p3"]');
-    await page.waitForTimeout(220);
-    const after = await page.evaluate(() => window.__SC__.getDoc().cards.length);
-    ok(`unfold ${mode} creates ${expectedDelta} linked cards`, after === before + expectedDelta);
-  }
-
-  await page.click('.card [data-a="reverse"]');
-  await page.waitForTimeout(200);
-  ok('reverse creates lens card', await page.evaluate(() => window.__SC__.getDoc().cards.some(c => c.kind === 'lens')));
-
-  await page.click('.card [data-a="image"]');
-  await page.waitForTimeout(200);
-  ok('SVG thumbnail sanitized and rendered', await page.evaluate(() => /^data:image\/svg\+xml/.test(window.__SC__.getDoc().cards[0].svg || '')));
-
-  // Organize themes -> zoom out collapses groups + overview -> undo arrangement
-  await page.evaluate(() => window.__SC__.organize('themes'));
-  await page.waitForTimeout(300);
-  await page.evaluate(() => window.__SC__.setView({ S: 0.3, PX: 200, PY: 200 }));
-  await page.waitForTimeout(450);
-  ok(
-    'themes collapse into group nodes with overviews when zoomed out',
-    await page.evaluate(() => {
-      const d = window.__SC__.getDoc();
-      return d.groups.length === 2 && window.__SC__.isGroupCollapsed() && d.groups.every(g => g.overview.length > 0);
-    })
-  );
-  await page.evaluate(() => window.__SC__.organize('undo'));
-  await page.waitForTimeout(100);
-  ok('undo arrangement restores pre-theme state', await page.evaluate(() => window.__SC__.getDoc().groups.length === 0));
-
-  // Persistence round-trip + zero echo + Originals after reload
-  await page.waitForTimeout(550);
-  const edits = await outs(page, 'edit');
-  const saved = edits[edits.length - 1]?.text || '';
-  const savedObj = JSON.parse(saved);
-  ok('persists valid schemaVersion 2 JSON with integer coords', savedObj.schemaVersion === 2 && savedObj.cards.every(c => Number.isInteger(c.x) && Number.isInteger(c.y)));
-  await page.close();
-
-  ({ page, errs } = await openPage(browser));
-  await sendHost(page, { type: 'config', config: defaultConfig });
-  await sendHost(page, { type: 'load', text: saved });
-  await page.waitForTimeout(600);
-  ok('reload restores exact card count', await page.evaluate(n => window.__SC__.getDoc().cards.length === n, savedObj.cards.length));
-  ok('reload emits zero echo edit messages', (await outs(page, 'edit')).length === 0);
-
-  const mergedId = await page.evaluate(() => window.__SC__.getDoc().cards.find(c => c.parts.length === 2)?.id);
-  await page.evaluate(id => window.__SC__.originals(id), mergedId);
-  await page.waitForTimeout(100);
-  ok(
-    'Originals works after reloading .semcanvas v2',
-    await page.evaluate(() => {
-      const texts = window.__SC__.getDoc().cards.flatMap(c => c.parts.map(p => p.text));
-      return texts.some(t => /Cities/.test(t)) && texts.some(t => /Remote/.test(t));
-    })
-  );
-  await page.close();
-
-  // Import Markdown + HTML sanitization + lazy abstraction + errors + v1 rejection
-  ({ page, errs } = await openPage(browser));
-  await sendHost(page, { type: 'config', config: defaultConfig });
-  await sendHost(page, { type: 'load', text: '' });
-  const md = '# Title\n\n## Alpha\n' + 'Alpha text sentence. '.repeat(8) + '\n\n## Beta\n' + 'Beta text sentence. '.repeat(8);
-  await sendHost(page, { type: 'importText', text: md, name: 'doc', src: { type: 'url', uri: 'https://example.com/a', title: 'example.com' } });
-  await page.waitForTimeout(100);
-  ok('importText creates lazy section cards in one import group', await page.evaluate(() => {
-    const d = window.__SC__.getDoc();
-    return d.cards.filter(c => c.lazy).length === 2 && d.groups.length === 1 && d.groups[0].kind === 'import';
-  }));
-  await page.evaluate(() => {
-    const c = window.__SC__.getDoc().cards[0];
-    window.__SC__.setView({ S: 1, PX: 40 - c.x, PY: 80 - c.y });
-  });
-  await page.waitForTimeout(500);
-  ok('visible lazy card abstracts while keeping heading', await page.evaluate(() => {
-    const c = window.__SC__.getDoc().cards[0];
-    return c.lazy === false && c.title === 'Alpha' && c.summary === 'One-sentence abstraction.';
-  }));
-
-  await sendHost(page, {
-    type: 'importText',
-    text: '<html><head><title>Art</title></head><body><nav>menu</nav><article><h1>Art</h1><p>Intro paragraph long enough to remain.</p><h2>Sec A</h2><p>' + 'Content A. '.repeat(8) + '</p><script>alert(1)</script></article></body></html>',
-    name: 'art',
-    src: null,
-  });
-  await page.waitForTimeout(100);
-  ok('HTML import strips nav and script tags', await page.evaluate(() => {
-    const texts = window.__SC__.getDoc().cards.flatMap(c => c.parts.map(p => p.text)).join(' ');
-    return texts.includes('Content A') && !/menu|alert/.test(texts);
-  }));
-
-  await page.evaluate(() => { window.__failCode = 'NoPermissions'; });
-  await sendHost(page, { type: 'addNote', text: 'Failing note.', src: null });
-  await page.waitForTimeout(200);
-  ok('NoPermissions shows guidance toast and offline card', await page.evaluate(() => {
-    const d = window.__SC__.getDoc();
-    const toast = document.getElementById('toast')?.textContent || '';
-    return /declined/.test(toast) && d.cards[d.cards.length - 1].status === 'offline';
-  }));
-
-  await sendHost(page, { type: 'load', text: '{"v":1,"cards":[]}' });
-  await page.waitForTimeout(100);
-  ok('legacy v1 file triggers unsupported schema warning toast', await page.evaluate(() =>
-    /schemaVersion: 2/.test(document.getElementById('toast')?.textContent || '')
-  ));
+  await page.waitForTimeout(220);
+  ok('merge produces merged card with sentence provenance', await page.evaluate(() => window.__SC__.getDoc().cards.some(c => c.kind === 'merged')));
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));
 

@@ -40,6 +40,33 @@ export function runDemoPrompt(prompt: string): string {
     return fallbackGlyphSvg(seed);
   }
 
+  if (prompt.includes('semantic reading engine') && prompt.includes('</canvas_data>')) {
+    const titleMatch = prompt.match(/<canvas_data title="([^"]*)"/i);
+    const docTitle = titleMatch?.[1] || 'Imported Article';
+    const bodyMatch = prompt.match(/<canvas_data[^>]*>([\s\S]*?)<\/canvas_data>/i);
+    const bodyText = (bodyMatch?.[1] || '').trim();
+    const paragraphs = bodyText
+      .split(/\n{2,}/)
+      .map(p => p.trim())
+      .filter(p => p.length > 30);
+    const bucketCount = Math.max(4, Math.min(6, paragraphs.length || 4));
+    const bucketSize = Math.max(1, Math.ceil(paragraphs.length / bucketCount));
+    const concepts = Array.from({ length: bucketCount }, (_, i) => {
+      const slice = paragraphs.slice(i * bucketSize, (i + 1) * bucketSize).join('\n\n');
+      const fallback = localFallbackAbstract([{ id: `p_${i}`, text: slice || docTitle }]);
+      return {
+        title: fallback.title || `Key Theme ${i + 1}`,
+        summary: fallback.summary,
+        text: slice.slice(0, 900) || `Core insights from theme ${i + 1} of ${docTitle}.`,
+      };
+    });
+    return JSON.stringify({
+      documentTitle: docTitle,
+      overview: `Distilled overview of ${docTitle} across ${concepts.length} core concepts.`,
+      concepts,
+    });
+  }
+
   if (prompt.includes('</canvas_data>')) {
     const title = 'Synthesized Canvas Document';
     const body = cards.length

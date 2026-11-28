@@ -2,34 +2,49 @@ export interface ParsedSection {
   level: number;
   title: string;
   text: string;
+  wordCount: number;
 }
 
 export interface ParsedImportDoc {
   title: string;
   sections: ParsedSection[];
-  total: number;
+  totalWords: number;
+  rawText: string;
 }
 
-const MAX_IMPORT_SECTIONS = 30;
+const MAX_OUTLINE_SECTIONS = 16;
 
+function countWords(text: string): number {
+  return (text.trim().match(/\S+/g) || []).length;
+}
+
+/**
+ * Parses Markdown, HTML, or plain text into clean, navigable top-level sections.
+ * Avoids shattering articles into 30–80 "(2)/(3)" micro-chunks:
+ * - Groups subheadings/paragraphs under major headings (h1/h2 or lowest present heading level)
+ * - Falls back to balanced chapter blocks (4–8 sections) for heading-less essays
+ */
 export function parseDocumentIntoSections(raw: string, fallbackName: string): ParsedImportDoc {
   const trimmed = (raw || '').trim();
   let title = '';
-  const sections: ParsedSection[] = [];
-  const openSection = (level: number, heading: string): ParsedSection => {
-    const sec: ParsedSection = { level, title: heading, text: '' };
-    sections.push(sec);
+  const rawSections: { level: number; title: string; text: string }[] = [];
+  const openSection = (level: number, heading: string) => {
+    const sec = { level, title: heading, text: '' };
+    rawSections.push(sec);
     return sec;
   };
 
-  if (/<\s*(html|body|article|main|h[1-6]|p|div)\b/i.test(trimmed) && typeof DOMParser !== 'undefined') {
+  if (
+    /<\s*(html|body|article|main|h[1-6]|p|div)\b/i.test(trimmed) &&
+    typeof DOMParser !== 'undefined'
+  ) {
     const doc = new DOMParser().parseFromString(trimmed, 'text/html');
     doc
       .querySelectorAll('script,style,noscript,nav,footer,aside,header,form,svg,iframe')
       .forEach(node => node.remove());
     title = (doc.querySelector('title')?.textContent || '').trim();
     const root = doc.querySelector('article') || doc.querySelector('main') || doc.body;
-    let cur = openSection(1, title || 'Intro');
+    let cur = openSection(1, title || 'Overview');
     root?.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote').forEach(node => {
       const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
       if (!text) return;
@@ -39,10 +54,10 @@ export function parseDocumentIntoSections(raw: string, fallbackName: string): Pa
       }
       if (node.parentElement?.closest('li,blockquote,pre')) return;
       if (node.tagName === 'LI' && node.querySelector('li')) return;
-      cur.text += (cur.text ? '\n' : '') + text;
+      cur.text += (cur.text ? '\n\n' : '') + text;
     });
   } else {
-    let cur = openSection(1, 'Intro');
+    let cur = openSection(1, 'Overview');
     let inFence = false;
     for (const line of trimmed.split(/\r?\n/)) {
       if (/^\s*```/.test(line)) inFence = !inFence;
@@ -58,51 +73,93 @@ export function parseDocumentIntoSections(raw: string, fallbackName: string): Pa
     }
   }
 
-  const cleaned: ParsedSection[] = [];
-  for (const s of sections) {
-    s.text = s.text.trim();
-    if (!s.text) continue;
-    if (s.text.length < 40 && cleaned.length > 0) {
-      cleaned[cleaned.length - 1].text += `\n${s.title}: ${s.text}`;
-      continue;
-    }
-    cleaned.push(s);
-  }
-
+  // Extract document title from first H1 if not already found
   if (!title) {
     title =
-      sections.find(s => s.level === 1 && s.title && s.title !== 'Intro')?.title ||
+      rawSections.find(s => s.level === 1 && s.title && s.title !== 'Overview')?.title ||
       fallbackName ||
-      trimmed.split('\n')[0].replace(/[#<>]/g, '').slice(0, 60);
+      trimmed.split('\n')[0].replace(/[#<>]/g, '').trim().slice(0, 60) ||
+      'Imported Document';
   }
 
-  const chunked: ParsedSection[] = [];
-  for (const s of cleaned) {
-    if (s.text.length <= 1000) {
-      chunked.push(s);
+  // Drop empty sections and fold tiny stubs into previous section
+  const nonEmpty: { level: number; title: string; text: string }[] = [];
+  for (const s of rawSections) {
+    const cleanText = s.text.trim();
+    if (!cleanText) continue;
+    if (cleanText.length < 40 && nonEmpty.length > 0) {
+      nonEmpty[nonEmpty.length - 1].text += `\n\n${s.title}: ${cleanText}`;
       continue;
     }
-    const chunks: string[] = [''];
-    for (const para of s.text.split(/\n+/)) {
-      const lastIdx = chunks.length - 1;
-      if (chunks[lastIdx] && (chunks[lastIdx] + para).length > 900) {
-        chunks.push(para);
-      } else {
-        chunks[lastIdx] += (chunks[lastIdx] ? '\n' : '') + para;
-      }
-    }
-    chunks.forEach((chunk, idx) => {
-      chunked.push({
-        level: s.level + (idx > 0 ? 1 : 0),
-        title: s.title + (idx > 0 ? ` (${idx + 1})` : ''),
-        text: chunk,
-      });
-    });
+    nonEmpty.push({ level: s.level, title: s.title, text: cleanText });
   }
 
+  // Roll deep subheadings (h3..h6) up into their parent major heading (h1/h2) when there are many sections
+  let consolidated = nonEmpty;
+  if (nonEmpty.length > 10) {
+    const rolled: { level: number; title: string; text: string }[] = [];
+    for (const s of nonEmpty) {
+      if (s.level >= 3 && rolled.length > 0) {
+        rolled[rolled.length - 1].text += `\n\n### ${s.title}\n${s.text}`;
+      } else {
+        rolled.push({ ...s });
+      }
+    }
+    if (rolled.length >= 2) {
+      consolidated = rolled;
+    }
+  }
+
+  // If still > MAX_OUTLINE_SECTIONS, merge adjacent sections evenly to keep outline navigable
+  if (consolidated.length > MAX_OUTLINE_SECTIONS) {
+    const groupSize = Math.ceil(consolidated.length / MAX_OUTLINE_SECTIONS);
+    const merged: { level: number; title: string; text: string }[] = [];
+    for (let i = 0; i < consolidated.length; i += groupSize) {
+      const slice = consolidated.slice(i, i + groupSize);
+      merged.push({
+        level: slice[0].level,
+        title: slice[0].title,
+        text: slice.map((x, idx) => (idx === 0 ? x.text : `## ${x.title}\n${x.text}`)).join('\n\n'),
+      });
+    }
+    consolidated = merged;
+  }
+
+  // If there is only 1 long heading-less block (> 1600 chars), split by paragraphs into 4–6 balanced chapters
+  if (consolidated.length === 1 && consolidated[0].text.length > 1600) {
+    const paras = consolidated[0].text
+      .split(/\n{2,}/)
+      .map(p => p.trim())
+      .filter(Boolean);
+    if (paras.length >= 4) {
+      const targetBuckets = Math.min(6, Math.max(3, Math.ceil(consolidated[0].text.length / 1800)));
+      const perBucket = Math.ceil(paras.length / targetBuckets);
+      consolidated = [];
+      for (let i = 0; i < paras.length; i += perBucket) {
+        const chunk = paras.slice(i, i + perBucket).join('\n\n');
+        const firstLine = chunk.split(/[.!?\n]/)[0].trim().slice(0, 48);
+        consolidated.push({
+          level: 2,
+          title: firstLine || `${title} — Part ${consolidated.length + 1}`,
+          text: chunk,
+        });
+      }
+    }
+  }
+
+  const sections: ParsedSection[] = consolidated.map(s => ({
+    level: s.level,
+    title: s.title || title,
+    text: s.text,
+    wordCount: countWords(s.text),
+  }));
+
+  const rawText = sections.map(s => `## ${s.title}\n\n${s.text}`).join('\n\n');
+
   return {
-    title: title || 'Imported document',
-    sections: chunked.slice(0, MAX_IMPORT_SECTIONS),
-    total: chunked.length,
+    title,
+    sections,
+    totalWords: sections.reduce((sum, s) => sum + s.wordCount, 0),
+    rawText,
   };
 }

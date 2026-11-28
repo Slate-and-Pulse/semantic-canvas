@@ -1,0 +1,55 @@
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import { LensPreset } from '../../shared/schema';
+
+export interface LensPickerProps {
+  presets: LensPreset[];
+  onPick: (presetId: string | null, label: string, prompt: string) => void;
+  onClose: () => void;
+}
+
+export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
+  const [customPrompt, setCustomPrompt] = useState('');
+
+  const submitCustom = () => {
+    const trimmed = customPrompt.trim();
+    if (!trimmed) return;
+    const label = trimmed.length > 26 ? trimmed.slice(0, 26) + '…' : trimmed;
+    onPick(null, label, trimmed);
+    setCustomPrompt('');
+  };
+
+  return (
+    <div class="lens-picker" data-lens-picker="1" onPointerDown={e => e.stopPropagation()}>
+      <div class="lens-picker-grid">
+        {presets.map(p => (
+          <button
+            key={p.id}
+            type="button"
+            data-preset={p.id}
+            title={p.bestFor || p.prompt}
+            onClick={() => onPick(p.id, p.label, p.prompt)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div class="lens-picker-custom">
+        <input
+          value={customPrompt}
+          placeholder="Custom lens prompt…"
+          onInput={e => setCustomPrompt(e.currentTarget.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') submitCustom();
+            if (e.key === 'Escape') onClose();
+          }}
+        />
+        <button type="button" data-lens-go="1" onClick={submitCustom}>
+          Apply
+        </button>
+      </div>
+    </div>
+  );
+}
+
+void h;

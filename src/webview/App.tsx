@@ -10,9 +10,11 @@ import {
   hasLayoutHistory,
 } from '../shared/history';
 import {
+  ParsedUnfoldItem,
   localFallbackAbstract,
   parseAbstractResult,
   parseAxisScoresResult,
+  parseDistillDocumentResult,
   parseLensResult,
   parseMergeResult,
   parseThemeClustersResult,
@@ -23,6 +25,7 @@ import {
   abstractPrompt,
   axisScorePrompt,
   customLensPrompt,
+  distillDocumentPrompt,
   groupOverviewPrompt,
   mergePrompt,
   themeClusterPrompt,
@@ -33,6 +36,7 @@ import { HostConfigState, HostToWebviewMessage } from '../shared/protocol';
 import {
   CanvasDocument,
   Card,
+  CardLensView,
   CardSource,
   DEFAULT_LENS_PRESETS,
   Edge,
@@ -55,26 +59,35 @@ import {
   requestLlm,
   saveViewState,
 } from './bridge';
-import { CardView } from './components/CardView';
+import { ArrangeBar } from './components/ArrangeBar';
+import { CardView, PendingPreview } from './components/CardView';
 import { EdgesLayer } from './components/EdgesLayer';
+import { ImportSheet, ImportStrategy } from './components/ImportSheet';
+import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
+import { SelectionBar } from './components/SelectionBar';
 import { Icon } from './icons';
+import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
 import {
   AxisVisual,
   COLLAPSE_ZOOM_THRESHOLD,
   DEFAULT_CARD_WIDTH,
   clamp,
   computeAxisLayout,
+  computeBezierEdge,
   computeFitViewport,
   computeGroupBBox,
+  computeSiblingColumnLayout,
   computeThemeLayout,
   computeTidyLayout,
   estimateCardHeight,
   findFreeSpot,
+  getCardRect,
   isGroupCollapsed,
   zoomLevel,
 } from './layout';
-import { parseDocumentIntoSections } from './importParser';
+
+type CanvasMode = 'edit' | 'arrange';
 
 interface MergeSuggestion {
   id: string;
@@ -94,6 +107,24 @@ interface PullSelection {
   partIndex: number;
   start: number;
   end: number;
+}
+
+interface PendingImport {
+  parsed: ParsedImportDoc;
+  src: CardSource | null;
+}
+
+interface MarqueeBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+interface ArrangeBaseline {
+  positions: Record<string, { x: number; y: number }>;
+  groups: Group[];
+  axis: AxisVisual | null;
 }
 
 function formatLlmError(err: unknown): string {
@@ -122,6 +153,12 @@ function formatLlmError(err: unknown): string {
   return `Reasoning failed: ${msg}`;
 }
 
+function getParentIdOfDerivedCard(card: Card): string | null {
+  if (card.unfoldMeta?.parentCardId) return card.unfoldMeta.parentCardId;
+  if (card.lensMeta?.sourceCardIds?.length === 1) return card.lensMeta.sourceCardIds[0];
+  return null;
+}
+
 export function App() {
   const [doc, setDoc] = useState<CanvasDocument>(() => createEmptyCanvas());
   const docRef = useRef<CanvasDocument>(doc);
@@ -131,6 +168,12 @@ export function App() {
   const [view, setView] = useState(() => initialView || { S: 0.75, PX: 0, PY: 0 });
   const viewRef = useRef(view);
   viewRef.current = view;
+
+  const [mode, setMode] = useState<CanvasMode>('edit');
+  const modeRef = useRef<CanvasMode>(mode);
+  modeRef.current = mode;
+  const arrangeBaselineRef = useRef<ArrangeBaseline | null>(null);
+  const [arrangeDirty, setArrangeDirty] = useState(false);
 
   const [hostConfig, setHostConfig] = useState<HostConfigState>({
     modelLabel: '',
@@ -142,10 +185,21 @@ export function App() {
   const hostConfigRef = useRef(hostConfig);
   hostConfigRef.current = hostConfig;
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const selectedIdsRef = useRef<Set<string>>(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
+  const [selLensOpen, setSelLensOpen] = useState(false);
+
   const [busyCards, setBusyCards] = useState<Record<string, boolean>>({});
   const [imgBusyCards, setImgBusyCards] = useState<Record<string, boolean>>({});
   const [editingSummaryId, setEditingSummaryId] = useState<string | null>(null);
-  const [cardMenus, setCardMenus] = useState<Record<string, false | 'unfold' | 'parts'>>({});
+  const [cardMenus, setCardMenus] = useState<Record<string, false | 'unfold' | 'parts' | 'lens'>>(
+    {}
+  );
+  const [activeLensIdx, setActiveLensIdx] = useState<Record<string, number>>({});
+  const [pendingPreviews, setPendingPreviews] = useState<Record<string, PendingPreview>>({});
+  const [recentSpawnIds, setRecentSpawnIds] = useState<string[]>([]);
   const [highlightedSents, setHighlightedSents] = useState<Record<string, number | null>>({});
   const [zIndices, setZIndices] = useState<Record<string, number>>({});
   const zCounterRef = useRef(10);
@@ -156,8 +210,12 @@ export function App() {
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
 
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const [suggestions, setSuggestions] = useState<MergeSuggestion[]>([]);
   const [axis, setAxis] = useState<AxisVisual | null>(null);
+  const axisRef = useRef<AxisVisual | null>(axis);
+  axisRef.current = axis;
   const [pullSel, setPullSel] = useState<PullSelection | null>(null);
 
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
@@ -195,11 +253,14 @@ export function App() {
   }, []);
 
   const updateDoc = useCallback(
-    (updater: (prev: CanvasDocument) => CanvasDocument) => {
+    (updater: (prev: CanvasDocument) => CanvasDocument, options?: { persist?: boolean }) => {
+      const shouldPersist = options?.persist !== false;
       setDoc(prev => {
         const next = updater(prev);
         docRef.current = next;
-        schedulePersist(next);
+        if (shouldPersist) {
+          schedulePersist(next);
+        }
         return next;
       });
     },
@@ -211,17 +272,126 @@ export function App() {
     window.setTimeout(() => setGlidingIds(new Set()), 600);
   }, []);
 
-  const fitAll = useCallback((targetCards?: Card[]) => {
-    const list = targetCards ?? docRef.current.cards;
-    const fitted = computeFitViewport(
-      list,
-      window.innerWidth,
-      window.innerHeight,
-      measuredHeightsRef.current
-    );
-    if (fitted) setView(fitted);
+  // Compute hidden cards from collapsed groups AND persisted collapsed child branches
+  const { branchChildCounts, collapsedBranchHiddenIds } = useMemo(() => {
+    const counts = new Map<string, number>();
+    const childrenByParent = new Map<string, string[]>();
+    for (const c of doc.cards) {
+      const pid = getParentIdOfDerivedCard(c);
+      if (!pid) continue;
+      counts.set(pid, (counts.get(pid) || 0) + 1);
+      const list = childrenByParent.get(pid) || [];
+      list.push(c.id);
+      childrenByParent.set(pid, list);
+    }
+
+    const hidden = new Set<string>();
+    const queue: string[] = [];
+    for (const c of doc.cards) {
+      if (c.branchCollapsed) {
+        const kids = childrenByParent.get(c.id) || [];
+        queue.push(...kids);
+      }
+    }
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (hidden.has(id)) continue;
+      hidden.add(id);
+      const grandkids = childrenByParent.get(id) || [];
+      queue.push(...grandkids);
+    }
+
+    return { branchChildCounts: counts, collapsedBranchHiddenIds: hidden };
+  }, [doc.cards]);
+
+  const fitAll = useCallback(
+    (targetCards?: Card[]) => {
+      const list = (targetCards ?? docRef.current.cards).filter(
+        c => !collapsedBranchHiddenIds.has(c.id)
+      );
+      const fitted = computeFitViewport(
+        list,
+        window.innerWidth,
+        window.innerHeight,
+        measuredHeightsRef.current
+      );
+      if (fitted) setView(fitted);
+    },
+    [collapsedBranchHiddenIds]
+  );
+
+  /* ---------------- Edit Mode <-> Arrange Mode ---------------- */
+  const enterArrangeMode = useCallback(() => {
+    if (modeRef.current === 'arrange') return;
+    arrangeBaselineRef.current = {
+      positions: Object.fromEntries(docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])),
+      groups: structuredClone(docRef.current.groups),
+      axis: axisRef.current,
+    };
+    setArrangeDirty(false);
+    setSelectedIds(new Set());
+    setSelLensOpen(false);
+    setPendingMerge(null);
+    setOrgMenuOpen(false);
+    setMode('arrange');
   }, []);
 
+  const cancelArrangeMode = useCallback(() => {
+    const base = arrangeBaselineRef.current;
+    arrangeBaselineRef.current = null;
+    if (base && arrangeDirty) {
+      triggerGlide(docRef.current.cards.map(c => c.id));
+      updateDoc(
+        prev => {
+          const next = cloneDoc(prev);
+          const cardToGroup = new Map<string, string>();
+          for (const g of base.groups) {
+            for (const cid of g.cardIds) cardToGroup.set(cid, g.id);
+          }
+          for (const c of next.cards) {
+            const pos = base.positions[c.id];
+            if (pos) {
+              c.x = pos.x;
+              c.y = pos.y;
+            }
+            c.groupId = cardToGroup.get(c.id) ?? null;
+          }
+          next.groups = structuredClone(base.groups);
+          return next;
+        },
+        { persist: false }
+      );
+      setAxis(base.axis);
+    }
+    setArrangeDirty(false);
+    setMode('edit');
+  }, [arrangeDirty, triggerGlide, updateDoc]);
+
+  const applyArrangeMode = useCallback(() => {
+    const base = arrangeBaselineRef.current;
+    arrangeBaselineRef.current = null;
+    if (base && arrangeDirty) {
+      const entry = createHistoryEntry({
+        op: 'layout',
+        targetIds: docRef.current.cards.map(c => c.id),
+        createdIds: { groups: docRef.current.groups.map(g => g.id) },
+        snapshot: {
+          previousPositions: base.positions,
+          replacedGroups: base.groups,
+        },
+      });
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.history.push(entry);
+        return next;
+      });
+      toast('Arrangement applied. Undo arrangement reverts it.');
+    }
+    setArrangeDirty(false);
+    setMode('edit');
+  }, [arrangeDirty, toast, updateDoc]);
+
+  /* ---------------- Core LLM Reasoning ---------------- */
   const thinkCard = useCallback(
     async (cardId: string, force = false) => {
       const card = docRef.current.cards.find(c => c.id === cardId);
@@ -339,9 +509,7 @@ export function App() {
               return next;
             });
           })
-          .catch(() => {
-            // Keep silent on overview failure
-          })
+          .catch(() => {})
           .finally(() => {
             groupOverviewBusyRef.current.delete(g.id);
           });
@@ -352,7 +520,7 @@ export function App() {
     if (L === 0) return;
 
     for (const c of docRef.current.cards) {
-      if (!c.lazy) continue;
+      if (!c.lazy || collapsedBranchHiddenIds.has(c.id)) continue;
       const sx = c.x * v.S + v.PX;
       const sy = c.y * v.S + v.PY;
       const sw = (c.width || DEFAULT_CARD_WIDTH) * v.S;
@@ -367,22 +535,19 @@ export function App() {
       });
       void thinkCard(c.id);
     }
-  }, [thinkCard, updateDoc]);
+  }, [collapsedBranchHiddenIds, thinkCard, updateDoc]);
 
   useEffect(() => {
     const timer = window.setTimeout(lazyScan, 250);
     return () => window.clearTimeout(timer);
   }, [view, hostConfig.modelAvailable, lazyScan]);
 
-  // Save viewport state periodically (ephemeral per-window, never written to .semcanvas)
   useEffect(() => {
-    const id = window.setInterval(() => {
-      saveViewState(viewRef.current);
-    }, 1500);
+    const id = window.setInterval(() => saveViewState(viewRef.current), 1500);
     return () => window.clearInterval(id);
   }, []);
 
-  // Host message subscriptions
+  /* ---------------- Capture & Optical Import ---------------- */
   const addExternalNote = useCallback(
     (text: string, src: CardSource | null) => {
       const v = viewRef.current;
@@ -419,7 +584,7 @@ export function App() {
     [thinkCard, updateDoc]
   );
 
-  const importExternalDoc = useCallback(
+  const stageExternalImport = useCallback(
     (raw: string, src: CardSource | null, name: string) => {
       if (!raw || !raw.trim()) {
         toast('Nothing to import.');
@@ -430,29 +595,138 @@ export function App() {
         toast('Could not find any text to import.');
         return;
       }
+      setPendingImport({ parsed, src });
+    },
+    [toast]
+  );
 
-      const cardW = 300;
-      const cols = parsed.sections.length > 9 ? 4 : 3;
+  const executeImport = useCallback(
+    async (strategy: ImportStrategy, selectedSections: ParsedSection[]) => {
+      if (!pendingImport) return;
+      const { parsed, src } = pendingImport;
       const existing = docRef.current.cards;
       const x0 = existing.length
         ? Math.max(...existing.map(c => c.x + (c.width || DEFAULT_CARD_WIDTH))) + 140
         : 0;
       const y0 = existing.length ? Math.min(...existing.map(c => c.y)) : 0;
 
+      if (strategy === 'single') {
+        const part = createPart(parsed.rawText.slice(0, 12000), src);
+        const fb = localFallbackAbstract([part]);
+        const card = createCard({
+          x: x0,
+          y: y0,
+          width: 300,
+          title: parsed.title,
+          heading: parsed.title,
+          summary: fb.summary,
+          status: 'pending',
+          parts: [part],
+          source: src,
+        });
+        const entry = createHistoryEntry({
+          op: 'import',
+          targetIds: [card.id],
+          createdIds: { cards: [card.id] },
+        });
+        updateDoc(prev => {
+          const next = cloneDoc(prev);
+          next.cards.push(card);
+          next.history.push(entry);
+          return next;
+        });
+        setPendingImport(null);
+        void thinkCard(card.id);
+        window.setTimeout(() => fitAll(docRef.current.cards), 30);
+        toast(`Imported “${parsed.title}” as 1 card. Use Lenses or Unfold to explore it.`);
+        return;
+      }
+
+      if (strategy === 'distill') {
+        setImportBusy(true);
+        try {
+          const prompt = distillDocumentPrompt(parsed.title, parsed.rawText, 6);
+          const { promise } = requestLlm(prompt, 'smart');
+          const raw = await promise;
+          const distilled = parseDistillDocumentResult(raw);
+
+          const groupId = generateId('g');
+          const cardW = 280;
+          const cols = distilled.concepts.length > 4 ? 3 : 2;
+          const createdCards: Card[] = [];
+          let y = y0;
+
+          for (let i = 0; i < distilled.concepts.length; i += cols) {
+            const row = distilled.concepts.slice(i, i + cols);
+            let rowH = 0;
+            row.forEach((concept, colIdx) => {
+              const part = createPart(concept.text, src);
+              const c = createCard({
+                x: x0 + colIdx * (cardW + 32),
+                y,
+                width: cardW,
+                groupId,
+                title: concept.title,
+                summary: concept.summary,
+                status: 'ready',
+                parts: [part],
+                source: src,
+              });
+              createdCards.push(c);
+              rowH = Math.max(rowH, estimateCardHeight(c));
+            });
+            y += Math.round(rowH + 36);
+          }
+
+          const group: Group = {
+            id: groupId,
+            label: distilled.documentTitle || parsed.title,
+            kind: 'import',
+            overview: distilled.overview,
+            cardIds: createdCards.map(c => c.id),
+            source: src,
+          };
+          const entry = createHistoryEntry({
+            op: 'import',
+            targetIds: createdCards.map(c => c.id),
+            createdIds: { cards: createdCards.map(c => c.id), groups: [group.id] },
+          });
+
+          updateDoc(prev => {
+            const next = cloneDoc(prev);
+            next.cards.push(...createdCards);
+            next.groups.push(group);
+            next.history.push(entry);
+            return next;
+          });
+          setPendingImport(null);
+          setRecentSpawnIds(createdCards.map(c => c.id));
+          window.setTimeout(() => fitAll(docRef.current.cards), 30);
+          toast(`Distilled “${group.label}” into ${createdCards.length} concept cards.`);
+        } catch (err) {
+          toast(formatLlmError(err));
+        } finally {
+          setImportBusy(false);
+        }
+        return;
+      }
+
+      // strategy === 'outline': tidy numbered reading-order group with ZERO spiderweb lines
+      const chosen = selectedSections.length > 0 ? selectedSections : parsed.sections.slice(0, 8);
       const groupId = generateId('g');
+      const cardW = 290;
+      const cols = chosen.length > 6 ? 3 : 2;
       const createdCards: Card[] = [];
-      const createdEdges: Edge[] = [];
-      const headingStack: { level: number; cardId: string }[] = [];
       let y = y0;
 
-      for (let i = 0; i < parsed.sections.length; i += cols) {
-        let rowHeight = 0;
-        const slice = parsed.sections.slice(i, i + cols);
-        slice.forEach((sec, colIdx) => {
+      for (let i = 0; i < chosen.length; i += cols) {
+        const row = chosen.slice(i, i + cols);
+        let rowH = 0;
+        row.forEach((sec, colIdx) => {
           const sum = splitSentences(sec.text).slice(0, 2).join(' ').slice(0, 180);
           const part = createPart(sec.text, src);
-          const card = createCard({
-            x: x0 + colIdx * (cardW + 30),
+          const c = createCard({
+            x: x0 + colIdx * (cardW + 32),
             y,
             width: cardW,
             groupId,
@@ -464,24 +738,10 @@ export function App() {
             parts: [part],
             source: src,
           });
-          createdCards.push(card);
-          rowHeight = Math.max(rowHeight, 150 + (Math.min(sec.text.length, 900) / 36) * 23);
-
-          while (headingStack.length > 0 && headingStack[headingStack.length - 1].level >= sec.level) {
-            headingStack.pop();
-          }
-          if (headingStack.length > 0) {
-            createdEdges.push({
-              id: generateId('e'),
-              from: headingStack[headingStack.length - 1].cardId,
-              to: card.id,
-              kind: 'import_hierarchy',
-              style: 'solid',
-            });
-          }
-          headingStack.push({ level: sec.level, cardId: card.id });
+          createdCards.push(c);
+          rowH = Math.max(rowH, estimateCardHeight(c));
         });
-        y += Math.round(rowHeight + 40);
+        y += Math.round(rowH + 36);
       }
 
       const group: Group = {
@@ -492,38 +752,28 @@ export function App() {
         cardIds: createdCards.map(c => c.id),
         source: src,
       };
-
       const entry = createHistoryEntry({
         op: 'import',
         targetIds: createdCards.map(c => c.id),
-        createdIds: {
-          cards: createdCards.map(c => c.id),
-          groups: [group.id],
-          edges: createdEdges.map(e => e.id),
-        },
+        createdIds: { cards: createdCards.map(c => c.id), groups: [group.id] },
       });
 
       updateDoc(prev => {
         const next = cloneDoc(prev);
         next.cards.push(...createdCards);
         next.groups.push(group);
-        next.edges.push(...createdEdges);
         next.history.push(entry);
         return next;
       });
-
+      setPendingImport(null);
+      setRecentSpawnIds(createdCards.map(c => c.id));
       window.setTimeout(() => fitAll(docRef.current.cards), 30);
-      toast(
-        `Imported ${parsed.sections.length} sections${
-          parsed.total > parsed.sections.length
-            ? ` (first ${parsed.sections.length} of ${parsed.total})`
-            : ''
-        }. Zoom in to abstract them. Back removes the import.`
-      );
+      toast(`Imported ${createdCards.length} outline sections. Zoom in to abstract them.`);
     },
-    [fitAll, toast, updateDoc]
+    [fitAll, pendingImport, thinkCard, toast, updateDoc]
   );
 
+  /* ---------------- Host Messages ---------------- */
   useEffect(() => {
     const unsub = onHostMessage((msg: HostToWebviewMessage) => {
       if (msg.type === 'load') {
@@ -541,8 +791,10 @@ export function App() {
         docRef.current = parsed.doc;
         lastPushedRef.current = serializeCanvas(parsed.doc);
         setPendingMerge(null);
+        setPendingPreviews({});
         setSuggestions([]);
         setAxis(null);
+        setSelectedIds(new Set());
         loadingDocRef.current = false;
 
         if (!loadedRef.current) {
@@ -562,7 +814,7 @@ export function App() {
       } else if (msg.type === 'addNote') {
         addExternalNote(msg.text, msg.src);
       } else if (msg.type === 'importText') {
-        importExternalDoc(msg.text, msg.src, msg.name);
+        stageExternalImport(msg.text, msg.src, msg.name);
       } else if (msg.type === 'triggerSynthesize') {
         toast('Synthesize to Markdown sheet arrives in Phase 5.');
       }
@@ -570,7 +822,7 @@ export function App() {
 
     postToHost({ type: 'ready' });
     return unsub;
-  }, [addExternalNote, fitAll, importExternalDoc, thinkCard, toast]);
+  }, [addExternalNote, fitAll, stageExternalImport, thinkCard, toast]);
 
   // Selectionchange listener for Pull Out inside Detail textareas
   useEffect(() => {
@@ -598,8 +850,9 @@ export function App() {
     return () => document.removeEventListener('selectionchange', onSelChange);
   }, []);
 
-  // Card operations
+  /* ---------------- Card CRUD & Optical Operations ---------------- */
   const addBlankNote = useCallback(() => {
+    if (modeRef.current === 'arrange') return;
     const v = viewRef.current;
     const cx = (window.innerWidth / 2 - v.PX) / v.S;
     const cy = (window.innerHeight / 2 - v.PY) / v.S;
@@ -644,21 +897,331 @@ export function App() {
     }, 30);
   }, [updateDoc]);
 
-  const deleteCard = useCallback(
+  const deleteCards = useCallback(
+    (idsToDelete: string[]) => {
+      if (idsToDelete.length === 0) return;
+      const delSet = new Set(idsToDelete);
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.cards = next.cards.filter(c => !delSet.has(c.id));
+        next.edges = next.edges.filter(e => !delSet.has(e.from) && !delSet.has(e.to));
+        next.groups = next.groups
+          .map(g => ({ ...g, cardIds: g.cardIds.filter(id => !delSet.has(id)) }))
+          .filter(g => g.cardIds.length > 0);
+        return next;
+      });
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        for (const id of delSet) next.delete(id);
+        return next;
+      });
+      setRecentSpawnIds(prev => prev.filter(id => !delSet.has(id)));
+    },
+    [updateDoc]
+  );
+
+  // Keyboard shortcuts (N, F/0, Esc, Delete/Backspace)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const active = document.activeElement as HTMLElement | null;
+      const inInput =
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (pendingImport) {
+          setPendingImport(null);
+          return;
+        }
+        if (pendingMerge) {
+          setPendingMerge(null);
+          return;
+        }
+        if (selLensOpen) {
+          setSelLensOpen(false);
+          return;
+        }
+        if (modeRef.current === 'arrange') {
+          cancelArrangeMode();
+          return;
+        }
+        setOrgMenuOpen(false);
+        setCfgOpen(false);
+        setCardMenus({});
+        setSelectedIds(new Set());
+        return;
+      }
+
+      if (inInput || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        addBlankNote();
+      } else if (e.key === 'f' || e.key === 'F' || e.key === '0') {
+        e.preventDefault();
+        fitAll();
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        modeRef.current === 'edit' &&
+        selectedIdsRef.current.size > 0
+      ) {
+        e.preventDefault();
+        deleteCards([...selectedIdsRef.current]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [addBlankNote, cancelArrangeMode, deleteCards, fitAll, pendingImport, pendingMerge, selLensOpen]);
+
+  /* ---------------- In-Place Optical Lens Carousel (Single & Multi-Card) ---------------- */
+  const applyLensToCards = useCallback(
+    async (cardIds: string[], presetId: string | null, label: string, promptText: string) => {
+      setSelLensOpen(false);
+      setCardMenus(prev => {
+        const next = { ...prev };
+        for (const id of cardIds) next[id] = false;
+        return next;
+      });
+
+      const runOne = async (cardId: string) => {
+        const card = docRef.current.cards.find(c => c.id === cardId);
+        if (!card) return;
+        setBusyCards(prev => ({ ...prev, [cardId]: true }));
+        try {
+          const prompt = customLensPrompt(promptText, [
+            { id: card.id, title: card.title, text: card.parts.map(p => p.text).join('\n') },
+          ]);
+          const { promise } = requestLlm(prompt, 'smart');
+          const raw = await promise;
+          const parsed = parseLensResult(raw);
+
+          let targetSlideIndex = 1;
+          updateDoc(prev => {
+            const next = cloneDoc(prev);
+            const target = next.cards.find(c => c.id === cardId);
+            if (!target) return prev;
+            const lenses = target.lenses ? [...target.lenses] : [];
+            const existingIdx = lenses.findIndex(
+              l => (presetId && l.presetId === presetId) || (!presetId && l.prompt === promptText)
+            );
+            const viewObj: CardLensView = {
+              id: existingIdx >= 0 ? lenses[existingIdx].id : generateId('ln'),
+              presetId,
+              label,
+              prompt: promptText,
+              title: parsed.title,
+              summary: parsed.summary,
+              body: parsed.body,
+              ...(parsed.keyPoints.length > 0 ? { keyPoints: parsed.keyPoints } : {}),
+            };
+            if (existingIdx >= 0) {
+              lenses[existingIdx] = viewObj;
+              targetSlideIndex = existingIdx + 1;
+            } else {
+              lenses.push(viewObj);
+              targetSlideIndex = lenses.length;
+            }
+            target.lenses = lenses;
+            return next;
+          });
+          setActiveLensIdx(prev => ({ ...prev, [cardId]: targetSlideIndex }));
+        } catch (err) {
+          toast(formatLlmError(err));
+        } finally {
+          setBusyCards(prev => {
+            const copy = { ...prev };
+            delete copy[cardId];
+            return copy;
+          });
+        }
+      };
+
+      // Fires concurrently through host concurrency queue
+      await Promise.all(cardIds.map(id => runOne(id)));
+    },
+    [toast, updateDoc]
+  );
+
+  const handleDetachLens = useCallback(
+    (cardId: string, lensIndex: number) => {
+      const card = docRef.current.cards.find(c => c.id === cardId);
+      const lens = card?.lenses?.[lensIndex];
+      if (!card || !lens) return;
+
+      const partText =
+        lens.body +
+        (lens.keyPoints?.length ? '\n\n' + lens.keyPoints.map(k => `- ${k}`).join('\n') : '');
+      const part = createPart(partText, card.source);
+      const childW = 240;
+      const [pos] = computeSiblingColumnLayout(
+        card,
+        [estimateCardHeight({ width: childW, parts: [part] })],
+        childW,
+        docRef.current.cards,
+        measuredHeightsRef.current
+      );
+      const child = createCard({
+        kind: 'lens',
+        x: pos.x,
+        y: pos.y,
+        width: childW,
+        title: lens.title,
+        summary: lens.summary,
+        status: 'ready',
+        parts: [part],
+        lensMeta: {
+          presetId: lens.presetId,
+          prompt: lens.prompt,
+          sourceCardIds: [card.id],
+        },
+      });
+      const edge: Edge = {
+        id: generateId('e'),
+        from: card.id,
+        to: child.id,
+        kind: 'lens',
+        style: 'dashed',
+        label: lens.label,
+      };
+      const entry = createHistoryEntry({
+        op: 'lens',
+        targetIds: [card.id, child.id],
+        createdIds: { cards: [child.id], edges: [edge.id] },
+      });
+
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const parent = next.cards.find(c => c.id === card.id);
+        if (parent) parent.branchCollapsed = false;
+        next.cards.push(child);
+        next.edges.push(edge);
+        next.history.push(entry);
+        return next;
+      });
+      setRecentSpawnIds([child.id]);
+      toast(`Pulled out “${lens.label}” as a linked card.`);
+    },
+    [toast, updateDoc]
+  );
+
+  /* ---------------- Preview-and-Pick Unfold & Stress-Test ---------------- */
+  const handleStartUnfold = useCallback(
+    async (cardId: string, modeArg: UnfoldMode, count = 3) => {
+      const card = docRef.current.cards.find(c => c.id === cardId);
+      if (!card || busyCards[cardId]) return;
+      setCardMenus(prev => ({ ...prev, [cardId]: false }));
+      setBusyCards(prev => ({ ...prev, [cardId]: true }));
+
+      try {
+        const prompt = unfoldPrompt(card.parts, modeArg, count);
+        const { promise } = requestLlm(prompt, 'smart');
+        const raw = await promise;
+        const items = parseUnfoldResult(raw, modeArg === 'parts' ? count : 6);
+        if (!docRef.current.cards.some(c => c.id === cardId)) return;
+        setPendingPreviews(prev => ({ ...prev, [cardId]: { mode: modeArg, items } }));
+      } catch (err) {
+        toast(formatLlmError(err));
+      } finally {
+        setBusyCards(prev => {
+          const copy = { ...prev };
+          delete copy[cardId];
+          return copy;
+        });
+      }
+    },
+    [busyCards, toast]
+  );
+
+  const handlePlacePreviewItems = useCallback(
+    (cardId: string, modeArg: UnfoldMode, selectedItems: ParsedUnfoldItem[]) => {
+      setPendingPreviews(prev => {
+        const copy = { ...prev };
+        delete copy[cardId];
+        return copy;
+      });
+      const parent = docRef.current.cards.find(c => c.id === cardId);
+      if (!parent || selectedItems.length === 0) return;
+
+      const childW = 230;
+      const partsPerChild = selectedItems.map(it => createPart(it.text));
+      const estHeights = partsPerChild.map(p => estimateCardHeight({ width: childW, parts: [p] }));
+      const positions = computeSiblingColumnLayout(
+        parent,
+        estHeights,
+        childW,
+        docRef.current.cards,
+        measuredHeightsRef.current
+      );
+
+      const createdCards: Card[] = [];
+      const createdEdges: Edge[] = [];
+      selectedItems.forEach((item, idx) => {
+        const child = createCard({
+          kind: modeArg === 'stress_test' ? 'stress_test' : 'unfold',
+          x: positions[idx].x,
+          y: positions[idx].y,
+          width: childW,
+          title: item.title,
+          summary: item.text,
+          status: 'ready',
+          parts: [partsPerChild[idx]],
+          unfoldMeta: {
+            parentCardId: cardId,
+            mode: modeArg,
+            itemKind: item.kind,
+            ...(item.kind === 'question' ? { openQuestions: [item.text] } : {}),
+          },
+        });
+        createdCards.push(child);
+        createdEdges.push({
+          id: generateId('e'),
+          from: cardId,
+          to: child.id,
+          kind: modeArg === 'stress_test' ? 'stress_test' : 'unfold',
+          style: 'dashed',
+        });
+      });
+
+      const entry = createHistoryEntry({
+        op: modeArg === 'stress_test' ? 'stress_test' : 'unfold',
+        targetIds: [cardId, ...createdCards.map(c => c.id)],
+        createdIds: {
+          cards: createdCards.map(c => c.id),
+          edges: createdEdges.map(e => e.id),
+        },
+      });
+
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const p = next.cards.find(c => c.id === cardId);
+        if (p) p.branchCollapsed = false;
+        next.cards.push(...createdCards);
+        next.edges.push(...createdEdges);
+        next.history.push(entry);
+        return next;
+      });
+      setRecentSpawnIds(createdCards.map(c => c.id));
+    },
+    [updateDoc]
+  );
+
+  const handleToggleBranchCollapse = useCallback(
     (cardId: string) => {
       updateDoc(prev => {
         const next = cloneDoc(prev);
-        next.cards = next.cards.filter(c => c.id !== cardId);
-        next.edges = next.edges.filter(e => e.from !== cardId && e.to !== cardId);
-        next.groups = next.groups
-          .map(g => ({ ...g, cardIds: g.cardIds.filter(id => id !== cardId) }))
-          .filter(g => g.cardIds.length > 0);
+        const card = next.cards.find(c => c.id === cardId);
+        if (card) {
+          card.branchCollapsed = !card.branchCollapsed;
+        }
         return next;
       });
     },
     [updateDoc]
   );
 
+  /* ---------------- Merge, Image, Back, Originals, Pull Out ---------------- */
   const performMerge = useCallback(
     (sourceId: string, targetId: string, intent: MergeIntent, steer: string) => {
       const source = docRef.current.cards.find(c => c.id === sourceId);
@@ -714,7 +1277,7 @@ export function App() {
         next.history.push(entry);
         return next;
       });
-
+      setSelectedIds(new Set());
       void thinkCard(mergedCard.id);
     },
     [thinkCard, updateDoc]
@@ -747,181 +1310,6 @@ export function App() {
       });
     }
   }, [pendingMerge, triggerGlide, updateDoc]);
-
-  const handleUnfold = useCallback(
-    async (cardId: string, mode: UnfoldMode, count = 3) => {
-      const card = docRef.current.cards.find(c => c.id === cardId);
-      if (!card || busyCards[cardId]) return;
-      setCardMenus(prev => ({ ...prev, [cardId]: false }));
-      setBusyCards(prev => ({ ...prev, [cardId]: true }));
-
-      try {
-        const prompt = unfoldPrompt(card.parts, mode, count);
-        const { promise } = requestLlm(prompt, 'smart');
-        const raw = await promise;
-        const items = parseUnfoldResult(raw, mode === 'parts' ? count : 6);
-        const currentParent = docRef.current.cards.find(c => c.id === cardId);
-        if (!currentParent) return;
-
-        const parentH = measuredHeightsRef.current.get(cardId) || 140;
-        const cx = currentParent.x + (currentParent.width || DEFAULT_CARD_WIDTH) / 2;
-        const cy = currentParent.y + parentH / 2;
-        const radius = 290 + items.length * 22;
-        const childW = 215;
-
-        const createdCards: Card[] = [];
-        const createdEdges: Edge[] = [];
-        const allForPlacement = [...docRef.current.cards];
-
-        items.forEach((item, idx) => {
-          const angle =
-            items.length === 1 ? 0 : (idx / items.length) * Math.PI * 2 - Math.PI / 2;
-          const part = createPart(item.text);
-          const [fx, fy] = findFreeSpot(
-            cx + Math.cos(angle) * radius - childW / 2,
-            cy + Math.sin(angle) * radius - 40,
-            childW,
-            estimateCardHeight({ width: childW, parts: [part] }),
-            allForPlacement,
-            undefined,
-            measuredHeightsRef.current
-          );
-          const child = createCard({
-            kind: mode === 'stress_test' ? 'stress_test' : 'unfold',
-            x: fx,
-            y: fy,
-            width: childW,
-            title: item.title,
-            summary: item.text,
-            status: 'ready',
-            parts: [part],
-            unfoldMeta: {
-              parentCardId: cardId,
-              mode,
-              itemKind: item.kind,
-              ...(item.kind === 'question' ? { openQuestions: [item.text] } : {}),
-            },
-          });
-          createdCards.push(child);
-          allForPlacement.push(child);
-          createdEdges.push({
-            id: generateId('e'),
-            from: cardId,
-            to: child.id,
-            kind: mode === 'stress_test' ? 'stress_test' : 'unfold',
-            style: 'dashed',
-          });
-        });
-
-        const entry = createHistoryEntry({
-          op: mode === 'stress_test' ? 'stress_test' : 'unfold',
-          targetIds: [cardId, ...createdCards.map(c => c.id)],
-          createdIds: {
-            cards: createdCards.map(c => c.id),
-            edges: createdEdges.map(e => e.id),
-          },
-        });
-
-        updateDoc(prev => {
-          const next = cloneDoc(prev);
-          next.cards.push(...createdCards);
-          next.edges.push(...createdEdges);
-          next.history.push(entry);
-          return next;
-        });
-      } catch (err) {
-        toast(formatLlmError(err));
-      } finally {
-        setBusyCards(prev => {
-          const copy = { ...prev };
-          delete copy[cardId];
-          return copy;
-        });
-      }
-    },
-    [busyCards, toast, updateDoc]
-  );
-
-  const handleReverse = useCallback(
-    async (cardId: string) => {
-      const card = docRef.current.cards.find(c => c.id === cardId);
-      if (!card || busyCards[cardId]) return;
-      setBusyCards(prev => ({ ...prev, [cardId]: true }));
-      try {
-        const reversePreset =
-          hostConfigRef.current.lensPresets.find(p => p.id === 'reverse') ||
-          DEFAULT_LENS_PRESETS[0];
-        const prompt = customLensPrompt(reversePreset.prompt, [
-          {
-            id: card.id,
-            title: card.title,
-            text: card.parts.map(p => p.text).join('\n'),
-          },
-        ]);
-        const { promise } = requestLlm(prompt, 'smart');
-        const raw = await promise;
-        const parsed = parseLensResult(raw);
-
-        const currentParent = docRef.current.cards.find(c => c.id === cardId);
-        if (!currentParent) return;
-        const part = createPart(parsed.body);
-        const childW = 225;
-        const [fx, fy] = findFreeSpot(
-          currentParent.x + (currentParent.width || DEFAULT_CARD_WIDTH) + 60,
-          currentParent.y,
-          childW,
-          estimateCardHeight({ width: childW, parts: [part] }),
-          docRef.current.cards,
-          undefined,
-          measuredHeightsRef.current
-        );
-        const child = createCard({
-          kind: 'lens',
-          x: fx,
-          y: fy,
-          width: childW,
-          title: parsed.title,
-          summary: parsed.summary,
-          status: 'ready',
-          parts: [part],
-          lensMeta: {
-            presetId: 'reverse',
-            prompt: reversePreset.prompt,
-            sourceCardIds: [cardId],
-          },
-        });
-        const edge: Edge = {
-          id: generateId('e'),
-          from: cardId,
-          to: child.id,
-          kind: 'lens',
-          style: 'dashed',
-          label: 'reverse',
-        };
-        const entry = createHistoryEntry({
-          op: 'lens',
-          targetIds: [cardId, child.id],
-          createdIds: { cards: [child.id], edges: [edge.id] },
-        });
-        updateDoc(prev => {
-          const next = cloneDoc(prev);
-          next.cards.push(child);
-          next.edges.push(edge);
-          next.history.push(entry);
-          return next;
-        });
-      } catch (err) {
-        toast(formatLlmError(err));
-      } finally {
-        setBusyCards(prev => {
-          const copy = { ...prev };
-          delete copy[cardId];
-          return copy;
-        });
-      }
-    },
-    [busyCards, toast, updateDoc]
-  );
 
   const handleGenerateImage = useCallback(
     async (cardId: string) => {
@@ -996,20 +1384,18 @@ export function App() {
 
     const originalSnap = structuredClone(card);
     const newPart = createPart(pulledText, card.parts[partIndex].source);
-    const childW = 215;
-    const [fx, fy] = findFreeSpot(
-      card.x + (card.width || DEFAULT_CARD_WIDTH) + 40,
-      card.y + partIndex * 40,
+    const childW = 225;
+    const [pos] = computeSiblingColumnLayout(
+      card,
+      [estimateCardHeight({ width: childW, parts: [newPart] })],
       childW,
-      estimateCardHeight({ width: childW, parts: [newPart] }),
       docRef.current.cards,
-      undefined,
       measuredHeightsRef.current
     );
     const fb = localFallbackAbstract([newPart]);
     const pulledCard = createCard({
-      x: fx,
-      y: fy,
+      x: pos.x,
+      y: pos.y,
       width: childW,
       title: fb.title,
       summary: fb.summary,
@@ -1037,20 +1423,15 @@ export function App() {
         cards: [pulledCard.id],
         edges: createdEdges.map(e => e.id),
       },
-      snapshot: {
-        replacedCards: [originalSnap],
-      },
+      snapshot: { replacedCards: [originalSnap] },
     });
 
     updateDoc(prev => {
       const next = cloneDoc(prev);
       const target = next.cards.find(c => c.id === cardId);
       if (target) {
-        if (rest) {
-          target.parts[partIndex].text = rest;
-        } else {
-          target.parts.splice(partIndex, 1);
-        }
+        if (rest) target.parts[partIndex].text = rest;
+        else target.parts.splice(partIndex, 1);
         if (target.parts.length === 0) {
           next.cards = next.cards.filter(c => c.id !== cardId);
         }
@@ -1066,13 +1447,17 @@ export function App() {
     toast('Pulled out. Back restores the original card.');
   }, [pullSel, thinkCard, toast, updateDoc]);
 
-  // Organize operations
+  /* ---------------- Organize & Arrange Layouts ---------------- */
   const handleOrganize = useCallback(
-    async (mode: 'themes' | 'concrete' | 'cause' | 'suggest' | 'tidy' | 'undo') => {
+    async (
+      op: 'themes' | 'concrete' | 'cause' | 'suggest' | 'tidy' | 'undo',
+      isPreviewOnly = false
+    ) => {
       setOrgMenuOpen(false);
-      const list = docRef.current.cards.slice(0, 40);
+      const visibleCards = docRef.current.cards.filter(c => !collapsedBranchHiddenIds.has(c.id));
+      const list = visibleCards.slice(0, 40);
 
-      if (mode === 'undo') {
+      if (op === 'undo') {
         const reverted = applyUndoArrangement(docRef.current);
         if (!reverted) {
           toast('Nothing to undo.');
@@ -1087,31 +1472,38 @@ export function App() {
         return;
       }
 
-      if (mode === 'tidy') {
+      if (op === 'tidy') {
         if (list.length === 0) return;
         const previousPositions = Object.fromEntries(
           docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])
         );
-        const positions = computeTidyLayout(docRef.current.cards, measuredHeightsRef.current);
-        const entry = createHistoryEntry({
-          op: 'layout',
-          targetIds: docRef.current.cards.map(c => c.id),
-          snapshot: { previousPositions },
-        });
-        triggerGlide(docRef.current.cards.map(c => c.id));
-        updateDoc(prev => {
-          const next = cloneDoc(prev);
-          for (const c of next.cards) {
-            const p = positions.get(c.id);
-            if (p) {
-              c.x = p.x;
-              c.y = p.y;
+        const positions = computeTidyLayout(list, measuredHeightsRef.current);
+        triggerGlide(list.map(c => c.id));
+        updateDoc(
+          prev => {
+            const next = cloneDoc(prev);
+            for (const c of next.cards) {
+              const p = positions.get(c.id);
+              if (p) {
+                c.x = p.x;
+                c.y = p.y;
+              }
             }
-          }
-          next.history.push(entry);
-          return next;
-        });
-        toast('Overlaps resolved. Undo arrangement reverts it.');
+            if (!isPreviewOnly) {
+              next.history.push(
+                createHistoryEntry({
+                  op: 'layout',
+                  targetIds: list.map(c => c.id),
+                  snapshot: { previousPositions },
+                })
+              );
+            }
+            return next;
+          },
+          { persist: !isPreviewOnly }
+        );
+        if (isPreviewOnly) setArrangeDirty(true);
+        else toast('Overlaps resolved. Undo arrangement reverts it.');
         return;
       }
 
@@ -1125,13 +1517,13 @@ export function App() {
       const validIds = list.map(c => c.id);
 
       try {
-        if (mode === 'themes' || mode === 'suggest') {
+        if (op === 'themes' || op === 'suggest') {
           const prompt = themeClusterPrompt(cardBriefs);
           const { promise } = requestLlm(prompt, 'fast');
           const raw = await promise;
           const parsed = parseThemeClustersResult(raw, validIds);
 
-          if (mode === 'suggest') {
+          if (op === 'suggest') {
             setSuggestions(
               parsed.suggestions.map(s => ({
                 id: generateId('sug'),
@@ -1150,11 +1542,7 @@ export function App() {
             docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])
           );
           const previousGroups = structuredClone(docRef.current.groups);
-          const positions = computeThemeLayout(
-            parsed.clusters,
-            docRef.current.cards,
-            measuredHeightsRef.current
-          );
+          const positions = computeThemeLayout(parsed.clusters, list, measuredHeightsRef.current);
           const newGroups: Group[] = parsed.clusters.map(cl => ({
             id: generateId('g'),
             label: cl.label,
@@ -1163,43 +1551,47 @@ export function App() {
             cardIds: cl.cardIds,
             source: null,
           }));
-          const entry = createHistoryEntry({
-            op: 'layout',
-            targetIds: validIds,
-            createdIds: { groups: newGroups.map(g => g.id) },
-            snapshot: {
-              previousPositions,
-              replacedGroups: previousGroups,
-            },
-          });
 
           setAxis(null);
           setSuggestions([]);
-          triggerGlide(docRef.current.cards.map(c => c.id));
-          updateDoc(prev => {
-            const next = cloneDoc(prev);
-            const cardToGroup = new Map<string, string>();
-            for (const g of newGroups) {
-              for (const id of g.cardIds) cardToGroup.set(id, g.id);
-            }
-            for (const c of next.cards) {
-              const p = positions.get(c.id);
-              if (p) {
-                c.x = p.x;
-                c.y = p.y;
+          triggerGlide(list.map(c => c.id));
+          updateDoc(
+            prev => {
+              const next = cloneDoc(prev);
+              const cardToGroup = new Map<string, string>();
+              for (const g of newGroups) {
+                for (const id of g.cardIds) cardToGroup.set(id, g.id);
               }
-              c.groupId = cardToGroup.get(c.id) ?? null;
-            }
-            next.groups = newGroups;
-            next.history.push(entry);
-            return next;
-          });
+              for (const c of next.cards) {
+                const p = positions.get(c.id);
+                if (p) {
+                  c.x = p.x;
+                  c.y = p.y;
+                }
+                c.groupId = cardToGroup.get(c.id) ?? null;
+              }
+              next.groups = newGroups;
+              if (!isPreviewOnly) {
+                next.history.push(
+                  createHistoryEntry({
+                    op: 'layout',
+                    targetIds: validIds,
+                    createdIds: { groups: newGroups.map(g => g.id) },
+                    snapshot: { previousPositions, replacedGroups: previousGroups },
+                  })
+                );
+              }
+              return next;
+            },
+            { persist: !isPreviewOnly }
+          );
+          if (isPreviewOnly) setArrangeDirty(true);
           window.setTimeout(() => fitAll(docRef.current.cards), 40);
           return;
         }
 
         const [lowLabel, highLabel] =
-          mode === 'concrete' ? ['Abstract', 'Concrete'] : ['Cause', 'Effect'];
+          op === 'concrete' ? ['Abstract', 'Concrete'] : ['Cause', 'Effect'];
         const prompt = axisScorePrompt(cardBriefs, lowLabel, highLabel);
         const { promise } = requestLlm(prompt, 'fast');
         const raw = await promise;
@@ -1208,45 +1600,52 @@ export function App() {
           parsed.scores,
           parsed.low,
           parsed.high,
-          docRef.current.cards,
+          list,
           measuredHeightsRef.current
         );
         const previousPositions = Object.fromEntries(
           docRef.current.cards.map(c => [c.id, { x: c.x, y: c.y }])
         );
         const previousGroups = structuredClone(docRef.current.groups);
-        const entry = createHistoryEntry({
-          op: 'layout',
-          targetIds: validIds,
-          snapshot: { previousPositions, replacedGroups: previousGroups },
-        });
 
         setAxis(nextAxis);
         setSuggestions([]);
-        triggerGlide(docRef.current.cards.map(c => c.id));
-        updateDoc(prev => {
-          const next = cloneDoc(prev);
-          for (const c of next.cards) {
-            const p = positions.get(c.id);
-            if (p) {
-              c.x = p.x;
-              c.y = p.y;
+        triggerGlide(list.map(c => c.id));
+        updateDoc(
+          prev => {
+            const next = cloneDoc(prev);
+            for (const c of next.cards) {
+              const p = positions.get(c.id);
+              if (p) {
+                c.x = p.x;
+                c.y = p.y;
+              }
+              c.groupId = null;
             }
-            c.groupId = null;
-          }
-          next.groups = [];
-          next.history.push(entry);
-          return next;
-        });
+            next.groups = [];
+            if (!isPreviewOnly) {
+              next.history.push(
+                createHistoryEntry({
+                  op: 'layout',
+                  targetIds: validIds,
+                  snapshot: { previousPositions, replacedGroups: previousGroups },
+                })
+              );
+            }
+            return next;
+          },
+          { persist: !isPreviewOnly }
+        );
+        if (isPreviewOnly) setArrangeDirty(true);
         window.setTimeout(() => fitAll(docRef.current.cards), 40);
       } catch (err) {
         toast(formatLlmError(err));
       }
     },
-    [fitAll, toast, triggerGlide, updateDoc]
+    [collapsedBranchHiddenIds, fitAll, toast, triggerGlide, updateDoc]
   );
 
-  // Pointer interactions: Pan, Zoom, Card Drag-to-Merge, Group Node Drag/Tap, Pinch Apart
+  /* ---------------- Pointer Interactions (Pan, Zoom, Drag, Marquee, Pinch) ---------------- */
   const pointersRef = useRef<Map<number, { x: number; y: number; cardId?: string }>>(new Map());
   const dragStateRef = useRef<{
     cardId: string;
@@ -1254,9 +1653,14 @@ export function App() {
     oy: number;
     x0: number;
     y0: number;
+    sx: number;
+    sy: number;
+    moved: boolean;
+    shiftOrMeta: boolean;
     targetId: string | null;
   } | null>(null);
   const panStateRef = useRef<{ x: number; y: number } | null>(null);
+  const marqueeRef = useRef<{ x0: number; y0: number } | null>(null);
   const groupDragRef = useRef<{
     groupId: string;
     wx: number;
@@ -1276,7 +1680,7 @@ export function App() {
 
   const findOverlappingTarget = (dragId: string, wx: number, wy: number): string | null => {
     for (const o of docRef.current.cards) {
-      if (o.id === dragId) continue;
+      if (o.id === dragId || collapsedBranchHiddenIds.has(o.id)) continue;
       const w = o.width || DEFAULT_CARD_WIDTH;
       const h = measuredHeightsRef.current.get(o.id) || 120;
       if (wx >= o.x && wx <= o.x + w && wy >= o.y && wy <= o.y + h) {
@@ -1297,7 +1701,7 @@ export function App() {
 
   const handleCardPointerDown = useCallback((e: PointerEvent, card: Card) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('textarea,button,a,.ss')) return;
+    if (target?.closest('textarea,input,label,button,a,.ss,.preview-drawer,.lens-picker')) return;
     setHintHidden(true);
     setOrgMenuOpen(false);
     setCfgOpen(false);
@@ -1334,9 +1738,15 @@ export function App() {
       oy: wy - card.y,
       x0: card.x,
       y0: card.y,
+      sx: e.clientX,
+      sy: e.clientY,
+      moved: false,
+      shiftOrMeta: e.shiftKey || e.metaKey || e.ctrlKey,
       targetId: null,
     };
-    setDraggingId(card.id);
+    if (modeRef.current === 'edit') {
+      setDraggingId(card.id);
+    }
     e.stopPropagation();
   }, []);
 
@@ -1366,16 +1776,19 @@ export function App() {
 
   const handleViewPointerDown = useCallback((e: PointerEvent) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('textarea,button,a,.ss,.card,.gn,.sug')) return;
+    if (target?.closest('textarea,input,button,a,.ss,.card,.gn,.sug')) return;
     setHintHidden(true);
     setOrgMenuOpen(false);
     setCfgOpen(false);
+    setSelLensOpen(false);
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     viewElRef.current?.setPointerCapture(e.pointerId);
 
     if (pointersRef.current.size === 2) {
       panStateRef.current = null;
+      marqueeRef.current = null;
+      setMarquee(null);
       const [p, q] = [...pointersRef.current.values()];
       pinchStateRef.current = {
         dist: Math.hypot(p.x - q.x, p.y - q.y),
@@ -1385,6 +1798,13 @@ export function App() {
       return;
     }
 
+    if (e.shiftKey && modeRef.current === 'edit') {
+      marqueeRef.current = { x0: e.clientX, y0: e.clientY };
+      setMarquee({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY });
+      return;
+    }
+
+    setSelectedIds(new Set());
     const v = viewRef.current;
     panStateRef.current = { x: e.clientX - v.PX, y: e.clientY - v.PY };
   }, []);
@@ -1415,8 +1835,34 @@ export function App() {
         return;
       }
 
+      if (marqueeRef.current) {
+        const m0 = marqueeRef.current;
+        const box = {
+          x0: Math.min(m0.x0, e.clientX),
+          y0: Math.min(m0.y0, e.clientY),
+          x1: Math.max(m0.x0, e.clientX),
+          y1: Math.max(m0.y0, e.clientY),
+        };
+        setMarquee(box);
+        const [wx0, wy0] = screenToWorld(box.x0, box.y0);
+        const [wx1, wy1] = screenToWorld(box.x1, box.y1);
+        const nextSel = new Set<string>();
+        for (const c of docRef.current.cards) {
+          if (collapsedBranchHiddenIds.has(c.id)) continue;
+          const r = getCardRect(c, measuredHeightsRef.current);
+          if (r.x < wx1 && r.x + r.w > wx0 && r.y < wy1 && r.y + r.h > wy0) {
+            nextSel.add(c.id);
+          }
+        }
+        setSelectedIds(nextSel);
+        return;
+      }
+
       if (dragStateRef.current) {
         const d = dragStateRef.current;
+        if (modeRef.current === 'arrange') return;
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4) d.moved = true;
+        if (!d.moved) return;
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const nx = Math.round(wx - d.ox);
         const ny = Math.round(wy - d.oy);
@@ -1442,17 +1888,20 @@ export function App() {
         if (gd.moved) {
           const dx = wx - gd.wx;
           const dy = wy - gd.wy;
-          updateDoc(prev => {
-            const next = cloneDoc(prev);
-            for (const o of gd.origins) {
-              const c = next.cards.find(x => x.id === o.id);
-              if (c) {
-                c.x = Math.round(o.x + dx);
-                c.y = Math.round(o.y + dy);
+          updateDoc(
+            prev => {
+              const next = cloneDoc(prev);
+              for (const o of gd.origins) {
+                const c = next.cards.find(x => x.id === o.id);
+                if (c) {
+                  c.x = Math.round(o.x + dx);
+                  c.y = Math.round(o.y + dy);
+                }
               }
-            }
-            return next;
-          });
+              return next;
+            },
+            { persist: modeRef.current === 'edit' }
+          );
         }
         return;
       }
@@ -1462,19 +1911,36 @@ export function App() {
         setView(v => ({ ...v, PX: e.clientX - ps.x, PY: e.clientY - ps.y }));
       }
     },
-    [toast, updateDoc, zoomAt]
+    [collapsedBranchHiddenIds, toast, updateDoc, zoomAt]
   );
 
   const handleViewPointerUp = useCallback((e: PointerEvent) => {
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchStateRef.current = null;
 
+    if (marqueeRef.current) {
+      marqueeRef.current = null;
+      setMarquee(null);
+    }
+
     if (dragStateRef.current) {
       const d = dragStateRef.current;
       dragStateRef.current = null;
       setDraggingId(null);
       setDropTargetId(null);
-      if (d.targetId) {
+      if (!d.moved) {
+        // Click selection toggle
+        if (d.shiftOrMeta) {
+          setSelectedIds(prev => {
+            const next = new Set(prev);
+            if (next.has(d.cardId)) next.delete(d.cardId);
+            else next.add(d.cardId);
+            return next;
+          });
+        } else {
+          setSelectedIds(new Set([d.cardId]));
+        }
+      } else if (d.targetId) {
         setPendingMerge({ sourceId: d.cardId, targetId: d.targetId, origin: { x: d.x0, y: d.y0 } });
       }
     }
@@ -1516,32 +1982,36 @@ export function App() {
     [zoomAt]
   );
 
-  // Test hook for Playwright harness (clean inspection/triggering without polluting .semcanvas)
+  // Test hook for Playwright harness
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SC__ = {
       getDoc: () => docRef.current,
       getView: () => viewRef.current,
       setView: (v: { S: number; PX: number; PY: number }) => setView(v),
-      organize: (mode: 'themes' | 'concrete' | 'cause' | 'suggest' | 'tidy' | 'undo') =>
-        handleOrganize(mode),
+      getMode: () => modeRef.current,
+      setMode: (m: CanvasMode) => (m === 'arrange' ? enterArrangeMode() : cancelArrangeMode()),
+      getSelectedIds: () => [...selectedIdsRef.current],
+      selectCards: (ids: string[]) => setSelectedIds(new Set(ids)),
+      organize: (op: 'themes' | 'concrete' | 'cause' | 'suggest' | 'tidy' | 'undo') =>
+        handleOrganize(op, modeRef.current === 'arrange'),
       originals: (cardId: string) => handleOriginals(cardId),
       think: (cardId: string, force?: boolean) => thinkCard(cardId, force),
       isGroupCollapsed: () => isGroupCollapsed(viewRef.current.S),
       getHostConfig: () => hostConfigRef.current,
     };
-  }, [handleOrganize, handleOriginals, thinkCard]);
+  }, [cancelArrangeMode, enterArrangeMode, handleOrganize, handleOriginals, thinkCard]);
 
   const level = zoomLevel(view.S);
   const collapsed = isGroupCollapsed(view.S);
-  const hiddenByGroupIds = useMemo(() => {
-    const s = new Set<string>();
+  const hiddenCardIds = useMemo(() => {
+    const s = new Set<string>(collapsedBranchHiddenIds);
     if (collapsed) {
       for (const g of doc.groups) {
         for (const id of g.cardIds) s.add(id);
       }
     }
     return s;
-  }, [collapsed, doc.groups]);
+  }, [collapsed, collapsedBranchHiddenIds, doc.groups]);
 
   const mergeSource = pendingMerge
     ? doc.cards.find(c => c.id === pendingMerge.sourceId) || null
@@ -1550,13 +2020,16 @@ export function App() {
     ? doc.cards.find(c => c.id === pendingMerge.targetId) || null
     : null;
 
+  const dotStep = Math.max(14, 28 * view.S);
+
   return (
     <>
       <div
         id="view"
         ref={viewElRef}
+        class={view.S < 0.35 ? 'dots-hidden' : undefined}
         style={{
-          backgroundSize: `${40 * view.S}px ${40 * view.S}px`,
+          backgroundSize: `${dotStep}px ${dotStep}px`,
           backgroundPosition: `${view.PX}px ${view.PY}px`,
         }}
         onWheel={e => handleWheel(e as unknown as WheelEvent)}
@@ -1573,9 +2046,12 @@ export function App() {
             cards={doc.cards}
             groups={doc.groups}
             edges={doc.edges}
+            suggestions={suggestions}
             axis={axis}
             scale={view.S}
             hoveredCardId={hoveredCardId}
+            selectedIds={selectedIds}
+            hiddenCardIds={hiddenCardIds}
             measuredHeights={measuredHeightsRef.current}
           />
 
@@ -1610,6 +2086,8 @@ export function App() {
               level={level}
               scale={view.S}
               zIndex={zIndices[card.id] || 1}
+              isArrangeMode={mode === 'arrange'}
+              isSelected={selectedIds.has(card.id)}
               isBusy={Boolean(busyCards[card.id])}
               isImageBusy={Boolean(imgBusyCards[card.id])}
               isDragging={draggingId === card.id}
@@ -1619,9 +2097,13 @@ export function App() {
                 pendingMerge?.targetId === card.id
               }
               isGliding={glidingIds.has(card.id)}
-              isHiddenByGroup={hiddenByGroupIds.has(card.id)}
+              isHidden={hiddenCardIds.has(card.id)}
               isEditingSummary={editingSummaryId === card.id}
               activeMenu={cardMenus[card.id] || false}
+              activeLensIndex={activeLensIdx[card.id] ?? 0}
+              lensPresets={hostConfig.lensPresets}
+              pendingPreview={pendingPreviews[card.id] || null}
+              branchChildCount={branchChildCounts.get(card.id) || 0}
               highlightedSentence={highlightedSents[card.id] ?? null}
               hasBackHistory={hasHistoryForCard(doc, card.id)}
               onMeasureHeight={(id, hVal) => measuredHeightsRef.current.set(id, hVal)}
@@ -1651,18 +2133,36 @@ export function App() {
                 });
               }}
               onRegenerate={id => void thinkCard(id, true)}
-              onDelete={deleteCard}
-              onToggleUnfoldMenu={id =>
-                setCardMenus(prev => ({ ...prev, [id]: prev[id] ? false : 'unfold' }))
+              onDelete={id => deleteCards([id])}
+              onToggleMenu={(id, menuName) =>
+                setCardMenus(prev => ({
+                  ...prev,
+                  [id]: prev[id] === menuName ? false : menuName,
+                }))
               }
-              onSelectUnfoldMode={(id, mode, count) => {
-                if (mode === 'parts' && !count) {
+              onSelectUnfoldMode={(id, modeArg, count) => {
+                if (modeArg === 'parts' && !count) {
                   setCardMenus(prev => ({ ...prev, [id]: 'parts' }));
                   return;
                 }
-                void handleUnfold(id, mode, count);
+                void handleStartUnfold(id, modeArg, count);
               }}
-              onReverse={id => void handleReverse(id)}
+              onPlacePreviewItems={handlePlacePreviewItems}
+              onDismissPreview={id =>
+                setPendingPreviews(prev => {
+                  const copy = { ...prev };
+                  delete copy[id];
+                  return copy;
+                })
+              }
+              onApplyLens={(id, presetId, label, promptText) =>
+                void applyLensToCards([id], presetId, label, promptText)
+              }
+              onSetActiveLensIndex={(id, idx) =>
+                setActiveLensIdx(prev => ({ ...prev, [id]: idx }))
+              }
+              onDetachLens={handleDetachLens}
+              onToggleBranchCollapse={handleToggleBranchCollapse}
               onGenerateImage={id => void handleGenerateImage(id)}
               onBack={handleBack}
               onOriginals={handleOriginals}
@@ -1678,54 +2178,71 @@ export function App() {
             />
           ))}
 
+          {/* Redesigned Suggest Merge Popover Cards anchored at Bézier curve midpoint */}
           {suggestions.map(sug => {
             const a = doc.cards.find(c => c.id === sug.fromId);
             const b = doc.cards.find(c => c.id === sug.toId);
-            if (!a || !b) return null;
-            const ah = measuredHeightsRef.current.get(a.id) || 120;
-            const bh = measuredHeightsRef.current.get(b.id) || 120;
-            const mx = (a.x + (a.width || DEFAULT_CARD_WIDTH) / 2 + b.x + (b.width || DEFAULT_CARD_WIDTH) / 2) / 2;
-            const my = (a.y + ah / 2 + b.y + bh / 2) / 2;
+            if (!a || !b || hiddenCardIds.has(a.id) || hiddenCardIds.has(b.id)) return null;
+            const curve = computeBezierEdge(
+              getCardRect(a, measuredHeightsRef.current),
+              getCardRect(b, measuredHeightsRef.current)
+            );
             return (
               <div
                 key={sug.id}
                 class="sug"
                 style={{
-                  left: `${mx}px`,
-                  top: `${my}px`,
-                  transform: `translate(-50%, -50%) scale(${Math.min(1 / view.S, 2.5).toFixed(3)})`,
+                  left: `${curve.mx}px`,
+                  top: `${curve.my}px`,
+                  transform: `translate(-50%, -50%) scale(${clamp(1 / view.S, 0.85, 1.8).toFixed(3)})`,
                 }}
+                onPointerDown={e => e.stopPropagation()}
               >
-                <span>{sug.reason}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSuggestions(prev => prev.filter(x => x.id !== sug.id));
-                    setPendingMerge({ sourceId: sug.fromId, targetId: sug.toId, origin: null });
-                  }}
-                >
-                  <Icon name="merge" /> Merge
-                </button>
-                <button
-                  type="button"
-                  class="dismiss"
-                  aria-label="Dismiss suggestion"
-                  onClick={() => setSuggestions(prev => prev.filter(x => x.id !== sug.id))}
-                >
-                  <Icon name="x" />
-                </button>
+                <div class="sug-title">Suggested merge</div>
+                <div class="sug-reason">{sug.reason}</div>
+                <div class="sug-actions">
+                  <button
+                    type="button"
+                    class="dismiss"
+                    onClick={() => setSuggestions(prev => prev.filter(x => x.id !== sug.id))}
+                  >
+                    Dismiss
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuggestions(prev => prev.filter(x => x.id !== sug.id));
+                      setPendingMerge({ sourceId: sug.fromId, targetId: sug.toId, origin: null });
+                    }}
+                  >
+                    <Icon name="merge" size={13} /> Merge
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
       </div>
 
+      {marquee && (
+        <div
+          class="marquee"
+          style={{
+            left: `${marquee.x0}px`,
+            top: `${marquee.y0}px`,
+            width: `${marquee.x1 - marquee.x0}px`,
+            height: `${marquee.y1 - marquee.y0}px`,
+          }}
+        />
+      )}
+
       {doc.cards.length === 0 && (
         <div id="empty">
           <h2>Semantic Canvas</h2>
           <p>
-            Zoom out to see concepts, zoom in to read notes. Add a note, import a file or web page,
-            or select text in any editor and run <b>Semantic Canvas: Add Selection to Canvas</b>.
+            Zoom out to see concepts, zoom in to read notes. Add a note, import an article or
+            Markdown file, or select text in any editor and run{' '}
+            <b>Semantic Canvas: Add Selection to Canvas</b>.
           </p>
           <div class="eb">
             <button id="e1" type="button" onClick={addBlankNote}>
@@ -1738,32 +2255,62 @@ export function App() {
         </div>
       )}
 
+      {/* Top Toolbar with Prominent Edit | Arrange Mode Switch */}
       <div id="bar">
-        <button id="add" type="button" onClick={addBlankNote}>
-          + Text
-        </button>
-        <button id="fit" type="button" onClick={() => fitAll()}>
+        <div class="mode-switch" role="tablist" aria-label="Canvas mode">
+          <button
+            type="button"
+            role="tab"
+            data-mode="edit"
+            aria-selected={mode === 'edit'}
+            class={mode === 'edit' ? 'active' : undefined}
+            onClick={cancelArrangeMode}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-mode="arrange"
+            aria-selected={mode === 'arrange'}
+            class={mode === 'arrange' ? 'active' : undefined}
+            onClick={enterArrangeMode}
+          >
+            Arrange
+          </button>
+        </div>
+
+        {mode === 'edit' && (
+          <button id="add" type="button" onClick={addBlankNote} title="New note (N)">
+            + Text
+          </button>
+        )}
+        <button id="fit" type="button" onClick={() => fitAll()} title="Fit all cards (F)">
           Fit
         </button>
-        <button
-          id="org"
-          type="button"
-          title="Organize"
-          onClick={() => {
-            setOrgMenuOpen(o => !o);
-            setCfgOpen(false);
-          }}
-        >
-          <Icon name="org" />
-        </button>
-        <button
-          id="imb"
-          type="button"
-          title="Import file, URL, editor, or clipboard"
-          onClick={() => postToHost({ type: 'import' })}
-        >
-          <Icon name="link" />
-        </button>
+        {mode === 'edit' && (
+          <button
+            id="org"
+            type="button"
+            title="Organize & Discover"
+            onClick={() => {
+              setOrgMenuOpen(o => !o);
+              setCfgOpen(false);
+            }}
+          >
+            <Icon name="org" />
+          </button>
+        )}
+        {mode === 'edit' && (
+          <button
+            id="imb"
+            type="button"
+            title="Import file, URL, editor, or clipboard"
+            onClick={() => postToHost({ type: 'import' })}
+          >
+            <Icon name="link" />
+          </button>
+        )}
         <button
           id="gear"
           type="button"
@@ -1777,12 +2324,22 @@ export function App() {
           {!hostConfig.modelAvailable && '!'}
         </button>
         <div class="hint" id="hint" style={{ opacity: hintHidden ? 0 : 1 }}>
-          Drag a card onto another to merge. Pinch a merged card apart to undo. Select text to pull
-          it out.
+          {mode === 'arrange'
+            ? 'Arrange Mode: preview spatial layouts without mutating prose. Apply to commit or Cancel to restore.'
+            : 'Drag cards onto each other to merge. Shift+Drag selects multiple cards. Press N for a new note.'}
         </div>
       </div>
 
-      {orgMenuOpen && (
+      {mode === 'arrange' && (
+        <ArrangeBar
+          hasChanges={arrangeDirty}
+          onRunLayout={layoutOp => void handleOrganize(layoutOp, true)}
+          onApply={applyArrangeMode}
+          onCancel={cancelArrangeMode}
+        />
+      )}
+
+      {orgMenuOpen && mode === 'edit' && (
         <div id="orgm">
           <button type="button" data-o="themes" onClick={() => void handleOrganize('themes')}>
             <Icon name="themes" /> Group by theme
@@ -1822,12 +2379,75 @@ export function App() {
         </div>
       )}
 
+      {mode === 'edit' && selectedIds.size >= 2 && !pendingMerge && (
+        <SelectionBar
+          count={selectedIds.size}
+          onOpenLenses={() => setSelLensOpen(o => !o)}
+          onMergeTwo={
+            selectedIds.size === 2
+              ? () => {
+                  const [a, b] = [...selectedIds];
+                  setPendingMerge({ sourceId: a, targetId: b, origin: null });
+                }
+              : undefined
+          }
+          onDeleteSelected={() => deleteCards([...selectedIds])}
+          onClear={() => {
+            setSelectedIds(new Set());
+            setSelLensOpen(false);
+          }}
+        />
+      )}
+
+      {selLensOpen && selectedIds.size >= 2 && (
+        <div class="sel-lens-popover" onPointerDown={e => e.stopPropagation()}>
+          <LensPicker
+            presets={hostConfig.lensPresets}
+            onPick={(presetId, label, promptText) =>
+              void applyLensToCards([...selectedIds], presetId, label, promptText)
+            }
+            onClose={() => setSelLensOpen(false)}
+          />
+        </div>
+      )}
+
+      {recentSpawnIds.length > 0 && !pendingMerge && (
+        <div class="dismiss-banner" id="dismiss-banner">
+          <span>
+            Placed {recentSpawnIds.length} new {recentSpawnIds.length === 1 ? 'card' : 'cards'}
+          </span>
+          <button
+            type="button"
+            data-dismiss-all="1"
+            onClick={() => {
+              deleteCards(recentSpawnIds);
+              setRecentSpawnIds([]);
+              toast('Dismissed newly placed cards.');
+            }}
+          >
+            Dismiss all
+          </button>
+          <button type="button" onClick={() => setRecentSpawnIds([])} aria-label="Keep">
+            Keep
+          </button>
+        </div>
+      )}
+
       {mergeSource && mergeTarget && (
         <MergeSheet
           source={mergeSource}
           target={mergeTarget}
           onConfirm={handleConfirmMerge}
           onCancel={handleCancelMerge}
+        />
+      )}
+
+      {pendingImport && (
+        <ImportSheet
+          parsed={pendingImport.parsed}
+          busy={importBusy}
+          onConfirm={(strategy, chosen) => void executeImport(strategy, chosen)}
+          onCancel={() => setPendingImport(null)}
         />
       )}
 
@@ -1863,7 +2483,9 @@ export function App() {
           }}
         />
         <span>+</span>
-        <span id="lv">{['Abstract: concepts', 'Summary: synthesis', 'Detail: full text'][level]}</span>
+        <span id="lv">
+          {['Abstract: concepts', 'Summary: synthesis', 'Detail: full text'][level]}
+        </span>
       </div>
     </>
   );

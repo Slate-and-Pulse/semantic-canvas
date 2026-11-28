@@ -2,19 +2,29 @@ import { h } from 'preact';
 import { Card, Edge, Group } from '../../shared/schema';
 import {
   AxisVisual,
-  DEFAULT_CARD_WIDTH,
   clamp,
+  computeBezierEdge,
   computeGroupBBox,
+  getCardRect,
   isGroupCollapsed,
 } from '../layout';
+
+export interface SuggestionConnector {
+  id: string;
+  fromId: string;
+  toId: string;
+}
 
 export interface EdgesLayerProps {
   cards: Card[];
   groups: Group[];
   edges: Edge[];
+  suggestions: SuggestionConnector[];
   axis: AxisVisual | null;
   scale: number;
   hoveredCardId: string | null;
+  selectedIds: Set<string>;
+  hiddenCardIds: Set<string>;
   measuredHeights: Map<string, number>;
 }
 
@@ -22,26 +32,36 @@ export function EdgesLayer({
   cards,
   groups,
   edges,
+  suggestions,
   axis,
   scale,
   hoveredCardId,
+  selectedIds,
+  hiddenCardIds,
   measuredHeights,
 }: EdgesLayerProps) {
   const collapsed = isGroupCollapsed(scale);
   const byId = new Map(cards.map(c => [c.id, c]));
-  const hiddenIds = new Set<string>();
-  if (collapsed) {
-    for (const g of groups) {
-      for (const id of g.cardIds) hiddenIds.add(id);
-    }
-  }
   const fontSize = clamp(16 / scale, 16, 90);
+
+  // Group unfolded/stress-tested visible sibling cards by parentCardId to render subtle sibling trays
+  const siblingsByParent = new Map<string, Card[]>();
+  for (const c of cards) {
+    if (hiddenCardIds.has(c.id)) continue;
+    const parentId = c.unfoldMeta?.parentCardId;
+    if (!parentId || !byId.has(parentId)) continue;
+    const list = siblingsByParent.get(parentId) || [];
+    list.push(c);
+    siblingsByParent.set(parentId, list);
+  }
 
   return (
     <svg id="lk" width="1" height="1">
       {!collapsed &&
         groups.map(g => {
-          const bbox = computeGroupBBox(g, cards, measuredHeights);
+          const visibleMembers = g.cardIds.filter(id => !hiddenCardIds.has(id));
+          if (visibleMembers.length === 0) return null;
+          const bbox = computeGroupBBox({ ...g, cardIds: visibleMembers }, cards, measuredHeights);
           if (!bbox) return null;
           const x0 = bbox.x0 - 22;
           const y0 = bbox.y0 - 22;
@@ -54,6 +74,34 @@ export function EdgesLayer({
                 {g.label}
               </text>
             </g>
+          );
+        })}
+
+      {/* Subtle sibling tray visually uniting cards from the same Unfold/Stress-Test */}
+      {!collapsed &&
+        [...siblingsByParent.entries()].map(([parentId, siblings]) => {
+          if (siblings.length < 2) return null;
+          let x0 = Infinity;
+          let y0 = Infinity;
+          let x1 = -Infinity;
+          let y1 = -Infinity;
+          for (const s of siblings) {
+            const r = getCardRect(s, measuredHeights);
+            x0 = Math.min(x0, r.x);
+            y0 = Math.min(y0, r.y);
+            x1 = Math.max(x1, r.x + r.w);
+            y1 = Math.max(y1, r.y + r.h);
+          }
+          return (
+            <rect
+              key={`tray-${parentId}`}
+              class="sib-tray"
+              x={x0 - 14}
+              y={y0 - 14}
+              width={x1 - x0 + 28}
+              height={y1 - y0 + 28}
+              rx={14}
+            />
           );
         })}
 
@@ -80,27 +128,64 @@ export function EdgesLayer({
         </g>
       )}
 
+      {/* Smooth cubic Bézier curves for semantic edges (no noisy import spiderweb lines) */}
       {edges.map(edge => {
+        if (edge.kind === 'import_hierarchy') return null;
         const from = byId.get(edge.from);
         const to = byId.get(edge.to);
         if (!from || !to) return null;
-        if (collapsed && (hiddenIds.has(from.id) || hiddenIds.has(to.id))) return null;
-        const fw = from.width || DEFAULT_CARD_WIDTH;
-        const tw = to.width || DEFAULT_CARD_WIDTH;
-        const fh = measuredHeights.get(from.id) || 120;
-        const th = measuredHeights.get(to.id) || 120;
-        const active = hoveredCardId === from.id || hoveredCardId === to.id;
-        const cls = `${edge.style === 'solid' ? 'edge-solid' : 'edge-dashed'}${active ? ' edge-active' : ''}`;
+        if (hiddenCardIds.has(from.id) || hiddenCardIds.has(to.id)) return null;
+
+        const fromRect = getCardRect(from, measuredHeights);
+        const toRect = getCardRect(to, measuredHeights);
+        const curve = computeBezierEdge(fromRect, toRect);
+        const active =
+          hoveredCardId === from.id ||
+          hoveredCardId === to.id ||
+          selectedIds.has(from.id) ||
+          selectedIds.has(to.id);
+        const cls = [
+          'edge-curve',
+          edge.style === 'dashed' ? 'edge-dashed' : '',
+          active ? 'edge-active' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+
         return (
-          <line
-            key={edge.id}
-            class={cls}
-            x1={from.x + fw / 2}
-            y1={from.y + fh / 2}
-            x2={to.x + tw / 2}
-            y2={to.y + th / 2}
-          />
+          <g key={edge.id}>
+            <path class={cls} d={curve.path} />
+            <circle
+              class={active ? 'edge-port-active' : 'edge-port'}
+              cx={curve.x1}
+              cy={curve.y1}
+              r={active ? 3.5 : 2.5}
+            />
+            <circle
+              class={active ? 'edge-port-active' : 'edge-port'}
+              cx={curve.x2}
+              cy={curve.y2}
+              r={active ? 3.5 : 2.5}
+            />
+            {active && edge.label && (
+              <text class="edge-label" x={curve.mx} y={curve.my - 6} text-anchor="middle">
+                {edge.label}
+              </text>
+            )}
+          </g>
         );
+      })}
+
+      {/* Subtle curved connectors for active Merge Suggestions */}
+      {suggestions.map(sug => {
+        const a = byId.get(sug.fromId);
+        const b = byId.get(sug.toId);
+        if (!a || !b || hiddenCardIds.has(a.id) || hiddenCardIds.has(b.id)) return null;
+        const curve = computeBezierEdge(
+          getCardRect(a, measuredHeights),
+          getCardRect(b, measuredHeights)
+        );
+        return <path key={`sug-${sug.id}`} class="edge-sug" d={curve.path} />;
       })}
     </svg>
   );

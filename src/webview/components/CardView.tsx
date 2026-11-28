@@ -1,23 +1,36 @@
 import { h } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { splitSentences } from '../../shared/parsers';
-import { Card, UnfoldMode } from '../../shared/schema';
+import { ParsedUnfoldItem, splitSentences } from '../../shared/parsers';
+import { Card, LensPreset, UnfoldMode } from '../../shared/schema';
 import { Icon } from '../icons';
 import { DEFAULT_CARD_WIDTH } from '../layout';
+import { LensPicker } from './LensPicker';
+import { PreviewDrawer } from './PreviewDrawer';
+
+export interface PendingPreview {
+  mode: UnfoldMode;
+  items: ParsedUnfoldItem[];
+}
 
 export interface CardViewProps {
   card: Card;
   level: 0 | 1 | 2;
   scale: number;
   zIndex: number;
+  isArrangeMode: boolean;
+  isSelected: boolean;
   isBusy: boolean;
   isImageBusy: boolean;
   isDragging: boolean;
   isDropTarget: boolean;
   isGliding: boolean;
-  isHiddenByGroup: boolean;
+  isHidden: boolean;
   isEditingSummary: boolean;
-  activeMenu: false | 'unfold' | 'parts';
+  activeMenu: false | 'unfold' | 'parts' | 'lens';
+  activeLensIndex: number; // 0 = Original, 1..N = card.lenses[i - 1]
+  lensPresets: LensPreset[];
+  pendingPreview: PendingPreview | null;
+  branchChildCount: number;
   highlightedSentence: number | null;
   hasBackHistory: boolean;
   onMeasureHeight: (cardId: string, height: number) => void;
@@ -29,9 +42,14 @@ export interface CardViewProps {
   onCommitEditSummary: (cardId: string, value: string) => void;
   onRegenerate: (cardId: string) => void;
   onDelete: (cardId: string) => void;
-  onToggleUnfoldMenu: (cardId: string) => void;
+  onToggleMenu: (cardId: string, menu: 'unfold' | 'lens') => void;
   onSelectUnfoldMode: (cardId: string, mode: UnfoldMode, count?: number) => void;
-  onReverse: (cardId: string) => void;
+  onPlacePreviewItems: (cardId: string, mode: UnfoldMode, items: ParsedUnfoldItem[]) => void;
+  onDismissPreview: (cardId: string) => void;
+  onApplyLens: (cardId: string, presetId: string | null, label: string, prompt: string) => void;
+  onSetActiveLensIndex: (cardId: string, idx: number) => void;
+  onDetachLens: (cardId: string, lensIdx: number) => void;
+  onToggleBranchCollapse: (cardId: string) => void;
   onGenerateImage: (cardId: string) => void;
   onBack: (cardId: string) => void;
   onOriginals: (cardId: string) => void;
@@ -66,6 +84,11 @@ export function CardView(props: CardViewProps) {
     }
   }, [props.isEditingSummary]);
 
+  const lenses = card.lenses || [];
+  const totalSlides = 1 + lenses.length;
+  const clampedLensIdx = Math.max(0, Math.min(props.activeLensIndex, totalSlides - 1));
+  const activeLens = clampedLensIdx > 0 ? lenses[clampedLensIdx - 1] : null;
+
   const multi = card.parts.length > 1;
   const width = card.width || DEFAULT_CARD_WIDTH;
   const attributions = card.mergeMeta?.attributions || card.distillMeta?.attributions || [];
@@ -78,19 +101,25 @@ export function CardView(props: CardViewProps) {
   const classes = [
     'card',
     multi || card.kind === 'merged' || card.kind === 'distilled' ? 'merged' : '',
+    props.isSelected ? 'selected' : '',
+    activeLens ? 'lens-active' : '',
     props.isBusy ? 'busy' : '',
     props.isDragging ? 'drag' : '',
     props.isDropTarget ? 'target' : '',
     props.isGliding ? 'glide' : '',
-    props.isHiddenByGroup ? 'gh' : '',
+    props.isHidden ? 'gh' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  const displayTitle = card.title || '…';
-  const displaySummary = props.isBusy ? 'Reasoning…' : card.summary || '';
+  const displayTitle = activeLens ? activeLens.title : card.title || '…';
+  const displaySummary = props.isBusy
+    ? 'Reasoning…'
+    : activeLens
+      ? activeLens.summary
+      : card.summary || '';
   const sentences = splitSentences(displaySummary);
-  const showSentenceAttributions = !props.isBusy && multi && attributions.length > 0;
+  const showSentenceAttributions = !props.isBusy && !activeLens && multi && attributions.length > 0;
 
   const themes = card.mergeMeta?.themes || card.distillMeta?.themes || [];
   const agreements = card.mergeMeta?.agreements || [];
@@ -103,8 +132,8 @@ export function CardView(props: CardViewProps) {
         : card.mergeMeta.intent === 'resolve'
           ? 'resolution'
           : 'synthesis'
-      : card.kind === 'unfold'
-        ? card.unfoldMeta?.itemKind || 'unfold'
+      : card.kind === 'unfold' || card.kind === 'stress_test'
+        ? card.unfoldMeta?.itemKind || card.kind
         : card.kind !== 'note'
           ? card.kind
           : null;
@@ -126,17 +155,35 @@ export function CardView(props: CardViewProps) {
       onPointerLeave={() => props.onHoverChange(null)}
     >
       {level === 0 ? (
-        <div class="lab" style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}>
-          {card.svg && (
-            <img
-              class="th0"
-              alt=""
-              src={card.svg}
-              style={{ width: `${Math.min(84 / scale, 220).toFixed(0)}px` }}
-            />
+        <>
+          {!props.isArrangeMode && (
+            <button
+              type="button"
+              class="lab-del"
+              data-a="del"
+              title="Delete card"
+              style={{ transform: `scale(${Math.min(1 / scale, 3).toFixed(3)})` }}
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => {
+                e.stopPropagation();
+                props.onDelete(card.id);
+              }}
+            >
+              <Icon name="x" size={14} />
+            </button>
           )}
-          {displayTitle}
-        </div>
+          <div class="lab" style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}>
+            {card.svg && (
+              <img
+                class="th0"
+                alt=""
+                src={card.svg}
+                style={{ width: `${Math.min(84 / scale, 220).toFixed(0)}px` }}
+              />
+            )}
+            {displayTitle}
+          </div>
+        </>
       ) : (
         <>
           <div class="hd">
@@ -144,78 +191,96 @@ export function CardView(props: CardViewProps) {
             <span class="ttl" title={displayTitle}>
               {displayTitle}
             </span>
-            <button
-              type="button"
-              data-a="edit"
-              title="Edit summary"
-              onClick={() => props.onStartEditSummary(card.id)}
-            >
-              <Icon name="edit" />
-            </button>
-            <button
-              type="button"
-              data-a="redo"
-              title="Regenerate"
-              onClick={() => props.onRegenerate(card.id)}
-            >
-              <Icon name="redo" />
-            </button>
-            <button
-              type="button"
-              data-a="del"
-              title="Delete"
-              onClick={() => props.onDelete(card.id)}
-            >
-              <Icon name="x" />
-            </button>
+            {!props.isArrangeMode && (
+              <>
+                <button
+                  type="button"
+                  data-a="edit"
+                  title="Edit summary"
+                  onClick={() => props.onStartEditSummary(card.id)}
+                >
+                  <Icon name="edit" />
+                </button>
+                <button
+                  type="button"
+                  data-a="redo"
+                  title="Regenerate"
+                  onClick={() => props.onRegenerate(card.id)}
+                >
+                  <Icon name="redo" />
+                </button>
+                <button
+                  type="button"
+                  data-a="del"
+                  title="Delete"
+                  onClick={() => props.onDelete(card.id)}
+                >
+                  <Icon name="x" />
+                </button>
+              </>
+            )}
           </div>
 
-          <div class="act">
-            <button
-              type="button"
-              data-a="unfold"
-              onClick={() => props.onToggleUnfoldMenu(card.id)}
-            >
-              <Icon name="unfold" />
-              Unfold
-            </button>
-            <button
-              type="button"
-              data-a="reverse"
-              onClick={() => props.onReverse(card.id)}
-            >
-              <Icon name="reverse" />
-              Reverse
-            </button>
-            <button
-              type="button"
-              data-a="image"
-              onClick={() => props.onGenerateImage(card.id)}
-            >
-              <Icon name="image" />
-              Image
-            </button>
-            {props.hasBackHistory && (
+          {!props.isArrangeMode && (
+            <div class="act">
               <button
                 type="button"
-                data-a="back"
-                onClick={() => props.onBack(card.id)}
+                data-a="lens"
+                class={props.activeMenu === 'lens' || activeLens ? 'active' : undefined}
+                onClick={() => props.onToggleMenu(card.id, 'lens')}
               >
-                <Icon name="back" />
-                Back
+                <Icon name="lens" />
+                Lenses{lenses.length > 0 ? ` (${lenses.length})` : ''}
               </button>
-            )}
-            {multi && (
               <button
                 type="button"
-                data-a="orig"
-                onClick={() => props.onOriginals(card.id)}
+                data-a="unfold"
+                class={props.activeMenu === 'unfold' || props.activeMenu === 'parts' ? 'active' : undefined}
+                onClick={() => props.onToggleMenu(card.id, 'unfold')}
               >
-                <Icon name="orig" />
-                Originals
+                <Icon name="unfold" />
+                Unfold
               </button>
-            )}
-          </div>
+              <button
+                type="button"
+                data-a="stress"
+                onClick={() => props.onSelectUnfoldMode(card.id, 'stress_test')}
+              >
+                <Icon name="stress" />
+                Stress-Test
+              </button>
+              <button
+                type="button"
+                data-a="image"
+                onClick={() => props.onGenerateImage(card.id)}
+              >
+                <Icon name="image" />
+                Image
+              </button>
+              {props.hasBackHistory && (
+                <button type="button" data-a="back" onClick={() => props.onBack(card.id)}>
+                  <Icon name="back" />
+                  Back
+                </button>
+              )}
+              {multi && (
+                <button type="button" data-a="orig" onClick={() => props.onOriginals(card.id)}>
+                  <Icon name="orig" />
+                  Originals
+                </button>
+              )}
+            </div>
+          )}
+
+          {props.activeMenu === 'lens' && (
+            <LensPicker
+              presets={props.lensPresets}
+              onPick={(presetId, label, prompt) =>
+                props.onApplyLens(card.id, presetId, label, prompt)
+              }
+              onClose={() => props.onToggleMenu(card.id, 'lens')}
+            />
+          )}
 
           {props.activeMenu === 'unfold' && (
             <div class="menu">
@@ -247,6 +312,72 @@ export function CardView(props: CardViewProps) {
                 </button>
               ))}
             </div>
+          )}
+
+          {/* In-Place Lens Carousel Bar */}
+          {lenses.length > 0 && (
+            <>
+              <div class="lens-bar" data-lens-carousel="1">
+                <button
+                  type="button"
+                  data-lens-prev="1"
+                  title="Previous lens"
+                  onClick={() =>
+                    props.onSetActiveLensIndex(
+                      card.id,
+                      (clampedLensIdx - 1 + totalSlides) % totalSlides
+                    )
+                  }
+                >
+                  <Icon name="chevLeft" size={14} />
+                </button>
+                <span class="lens-name">
+                  {activeLens ? `Lens: ${activeLens.label}` : 'Original'}
+                </span>
+                {activeLens && !props.isArrangeMode && (
+                  <button
+                    type="button"
+                    data-lens-detach="1"
+                    title="Pull out as standalone card"
+                    onClick={() => props.onDetachLens(card.id, clampedLensIdx - 1)}
+                  >
+                    <Icon name="detach" size={13} /> Pull out
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-lens-next="1"
+                  title="Next lens"
+                  onClick={() =>
+                    props.onSetActiveLensIndex(card.id, (clampedLensIdx + 1) % totalSlides)
+                  }
+                >
+                  <Icon name="chevRight" size={14} />
+                </button>
+              </div>
+              <div class="lens-dots">
+                {Array.from({ length: totalSlides }, (_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    class={idx === clampedLensIdx ? 'on' : undefined}
+                    title={idx === 0 ? 'Original' : lenses[idx - 1].label}
+                    onClick={() => props.onSetActiveLensIndex(card.id, idx)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
+          {props.pendingPreview && (
+            <PreviewDrawer
+              mode={props.pendingPreview.mode}
+              items={props.pendingPreview.items}
+              onPlace={selected =>
+                props.onPlacePreviewItems(card.id, props.pendingPreview!.mode, selected)
+              }
+              onDismiss={() => props.onDismissPreview(card.id)}
+            />
           )}
 
           {props.isImageBusy ? (
@@ -305,12 +436,12 @@ export function CardView(props: CardViewProps) {
                 {w}
               </i>
             ))}
-            {card.summaryPinned && <i>edited</i>}
-            {card.status === 'offline' && <i class="tn">offline</i>}
+            {card.summaryPinned && !activeLens && <i>edited</i>}
+            {card.status === 'offline' && !activeLens && <i class="tn">offline</i>}
           </div>
 
           <p class="syn">
-            {props.isEditingSummary ? (
+            {props.isEditingSummary && !activeLens ? (
               <textarea
                 ref={summaryTaRef}
                 class="synta"
@@ -337,6 +468,21 @@ export function CardView(props: CardViewProps) {
             )}
           </p>
 
+          {activeLens && level === 2 && (
+            <>
+              <p class="syn" style={{ fontStyle: 'normal', borderLeft: 'none', paddingLeft: 0 }}>
+                {activeLens.body}
+              </p>
+              {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
+                <ul class="lens-points">
+                  {activeLens.keyPoints.map((pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
           {level === 1 && props.highlightedSentence !== null && activePartIds.size > 0 && (
             <div class="from">
               from:{' '}
@@ -347,7 +493,8 @@ export function CardView(props: CardViewProps) {
             </div>
           )}
 
-          {level === 2 &&
+          {!activeLens &&
+            level === 2 &&
             card.parts.map((part, idx) => (
               <textarea
                 key={part.id}
@@ -356,6 +503,7 @@ export function CardView(props: CardViewProps) {
                 class={activePartIds.has(part.id) ? 'hl' : undefined}
                 rows={2}
                 placeholder="Write here"
+                readOnly={props.isArrangeMode}
                 value={part.text}
                 onInput={e => {
                   autoGrow(e.currentTarget);
@@ -364,6 +512,20 @@ export function CardView(props: CardViewProps) {
                 onBlur={() => props.onPartTextBlur(card.id)}
               />
             ))}
+
+          {/* Persisted Collapsible Child Branch toggle */}
+          {props.branchChildCount > 0 && (
+            <button
+              type="button"
+              class="branch-pill"
+              data-branch-toggle="1"
+              onClick={() => props.onToggleBranchCollapse(card.id)}
+            >
+              {card.branchCollapsed
+                ? `↳ ${props.branchChildCount} folded (expand)`
+                : `Hide ${props.branchChildCount} ${props.branchChildCount === 1 ? 'branch' : 'branches'}`}
+            </button>
+          )}
         </>
       )}
     </div>

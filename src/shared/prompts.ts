@@ -311,3 +311,27 @@ export function synthesizeMarkdownPrompt(
   );
   return lines.join('\n');
 }
+
+export function distillDocumentPrompt(
+  docTitle: string,
+  outlineText: string,
+  targetCount = 6
+): string {
+  return [
+    'You are the semantic reading engine for a spatial note canvas.',
+    DATA_BOUNDARY_RULE,
+    `Distill the imported document below into ${Math.max(4, Math.min(8, targetCount))} distinct, high-signal conceptual cards so the user can navigate the whole article at a glance.`,
+    'Each card must have a crisp 2-5 word concept title (never generic titles like "Section 1" or "Part 2"), a one-sentence abstraction, and a self-contained paragraph capturing the key substance from the document.',
+    `<canvas_data title="${escAttr(docTitle)}">`,
+    outlineText.slice(0, 14000),
+    '</canvas_data>',
+    'Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):',
+    '{',
+    '  "documentTitle": "Short readable document title",',
+    '  "overview": "1 to 2 sentence high-level overview of the whole document.",',
+    '  "concepts": [',
+    '    { "title": "2 to 5 word concept title", "summary": "One crisp sentence.", "text": "Self-contained prose capturing the key argument or details." }',
+    '  ]',
+    '}',
+  ].join('\n');
+}

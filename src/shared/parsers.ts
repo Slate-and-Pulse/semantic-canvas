@@ -393,3 +393,35 @@ export function unwrapMarkdown(raw: string): string {
   }
   return content;
 }
+
+export interface ParsedDistilledDocument {
+  documentTitle: string;
+  overview: string;
+  concepts: { title: string; summary: string; text: string }[];
+}
+
+export function parseDistillDocumentResult(raw: string): ParsedDistilledDocument {
+  return parseModelJson(raw, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Expected JSON object for distilled document.');
+    }
+    const obj = data as Record<string, unknown>;
+    const documentTitle = asNonEmptyString(obj.documentTitle ?? obj.title, 80) || 'Imported Article';
+    const overview = asNonEmptyString(obj.overview, 600);
+    const rawConcepts = Array.isArray(obj.concepts) ? obj.concepts : [];
+    const concepts = rawConcepts
+      .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+      .map(x => {
+        const title = asNonEmptyString(x.title ?? x.label, 60);
+        const summary = asNonEmptyString(x.summary, 400);
+        const text = asNonEmptyString(x.text ?? x.body, 2200) || summary;
+        return { title, summary, text };
+      })
+      .filter(x => x.title && x.summary)
+      .slice(0, 10);
+    if (concepts.length === 0) {
+      throw new Error('Distilled document returned no concepts.');
+    }
+    return { documentTitle, overview, concepts };
+  });
+}

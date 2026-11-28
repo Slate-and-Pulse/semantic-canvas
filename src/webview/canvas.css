@@ -6,9 +6,10 @@
   --acc: var(--vscode-textLink-foreground, #4fc1ff);
   --card: var(--vscode-editorWidget-background, var(--bg));
   --line: var(--vscode-panel-border, color-mix(in srgb, var(--ink) 22%, transparent));
-  --grid: color-mix(in srgb, var(--ink) 8%, transparent);
-  --accbg: color-mix(in srgb, var(--acc) 16%, var(--bg));
+  --dot: color-mix(in srgb, var(--ink) 18%, transparent);
+  --accbg: color-mix(in srgb, var(--acc) 15%, var(--bg));
   --merged: color-mix(in srgb, var(--acc) 7%, var(--bg));
+  --tray: color-mix(in srgb, var(--acc) 5%, transparent);
   --warn: var(--vscode-editorWarning-foreground, #d29922);
   --ui: var(--vscode-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
 }
@@ -33,13 +34,17 @@ body {
   user-select: none;
 }
 
+/* Subtle evenly spaced dot canvas background */
 #view {
   position: fixed;
   inset: 0;
   touch-action: none;
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--dot) 1.25px, transparent 1.25px);
+}
+
+#view.dots-hidden {
+  background-image: none;
 }
 
 #world {
@@ -57,34 +62,70 @@ body {
   pointer-events: none;
 }
 
-/* Quiet edges by default; highlight on hover/focus */
-#lk line.edge-solid {
+/* Smooth quiet cubic Bézier edges */
+#lk path.edge-curve {
+  fill: none;
+  stroke: var(--mute);
+  stroke-opacity: 0.24;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke-opacity 0.18s ease, stroke 0.18s ease;
+}
+
+#lk path.edge-dashed {
+  stroke-dasharray: 5 5;
+}
+
+#lk path.edge-active {
   stroke: var(--acc);
-  stroke-opacity: 0.35;
+  stroke-opacity: 0.88;
+  stroke-width: 2.2;
+}
+
+#lk path.edge-sug {
+  fill: none;
+  stroke: var(--acc);
+  stroke-opacity: 0.48;
   stroke-width: 1.75;
+  stroke-dasharray: 4 4;
   vector-effect: non-scaling-stroke;
 }
 
-#lk line.edge-dashed {
-  stroke: var(--acc);
-  stroke-opacity: 0.3;
-  stroke-width: 1.75;
-  stroke-dasharray: 6 5;
-  vector-effect: non-scaling-stroke;
+#lk circle.edge-port {
+  fill: var(--mute);
+  fill-opacity: 0.35;
 }
 
-#lk line.edge-active {
-  stroke-opacity: 0.85;
-  stroke-width: 2.25;
+#lk circle.edge-port-active {
+  fill: var(--acc);
+  fill-opacity: 0.9;
+}
+
+#lk text.edge-label {
+  fill: var(--acc);
+  font-family: var(--ui);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Soft tray visually uniting sibling cards from one Unfold/Stress-Test */
+#lk rect.sib-tray {
+  fill: var(--tray);
+  stroke: var(--line);
+  stroke-opacity: 0.55;
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
 }
 
 #lk .gb {
   fill: var(--accbg);
-  fill-opacity: 0.32;
+  fill-opacity: 0.26;
   stroke: var(--acc);
-  stroke-opacity: 0.45;
+  stroke-opacity: 0.38;
   stroke-dasharray: 8 6;
-  stroke-width: 2;
+  stroke-width: 1.75;
   vector-effect: non-scaling-stroke;
 }
 
@@ -105,6 +146,16 @@ body {
   fill: var(--mute);
 }
 
+/* Marquee selection box */
+.marquee {
+  position: fixed;
+  border: 1.5px solid var(--acc);
+  background: color-mix(in srgb, var(--acc) 14%, transparent);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 950;
+}
+
 /* Cards */
 .card {
   position: absolute;
@@ -114,12 +165,18 @@ body {
   padding: 8px 12px 12px;
   font-family: Georgia, "Times New Roman", serif;
   cursor: grab;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .card.merged {
   background: var(--merged);
   border-color: var(--acc);
   border-width: 1.5px;
+}
+
+.card.selected {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent);
 }
 
 .card.target {
@@ -139,6 +196,11 @@ body {
 .card.gh {
   visibility: hidden;
   pointer-events: none;
+}
+
+.card.lens-active {
+  border-color: var(--acc);
+  box-shadow: inset 0 3px 0 var(--acc);
 }
 
 @keyframes pulse {
@@ -192,8 +254,8 @@ body {
   border: 0;
   background: none;
   color: var(--mute);
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   cursor: pointer;
   display: inline-flex;
@@ -217,8 +279,8 @@ body {
 .menu button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font: 12px var(--ui);
+  gap: 4px;
+  font: 11.5px var(--ui);
   border-radius: 6px;
   cursor: pointer;
 }
@@ -227,19 +289,21 @@ body {
   border: 1px solid var(--line);
   background: none;
   color: var(--mute);
-  padding: 4px 8px;
-  min-height: 28px;
+  padding: 3px 7px;
+  min-height: 26px;
 }
 
-.act button:hover {
+.act button:hover,
+.act button.active {
   background: var(--accbg);
   color: var(--acc);
+  border-color: var(--acc);
 }
 
 .menu {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   margin-bottom: 6px;
   font: 12px var(--ui);
@@ -250,9 +314,279 @@ body {
   border: 1px solid var(--acc);
   background: var(--accbg);
   color: var(--acc);
-  padding: 4px 9px;
-  min-height: 28px;
+  padding: 3px 8px;
+  min-height: 26px;
   font-weight: 600;
+}
+
+/* In-Place Lens Carousel Bar */
+.lens-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+  background: var(--accbg);
+  border: 1px solid color-mix(in srgb, var(--acc) 40%, transparent);
+  font: 600 11.5px var(--ui);
+  color: var(--acc);
+}
+
+.lens-bar .lens-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.lens-bar button {
+  border: 0;
+  background: none;
+  color: var(--acc);
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 600 11px var(--ui);
+}
+
+.lens-bar button:hover {
+  background: color-mix(in srgb, var(--acc) 22%, transparent);
+}
+
+.lens-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: -2px 0 6px;
+}
+
+.lens-dots button {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: var(--line);
+  cursor: pointer;
+}
+
+.lens-dots button.on {
+  width: 14px;
+  background: var(--acc);
+}
+
+.lens-points {
+  margin: 4px 0 6px;
+  padding-left: 16px;
+  font: 12.5px/1.4 var(--ui);
+  color: var(--ink);
+}
+
+.lens-points li {
+  margin-bottom: 2px;
+}
+
+/* Inline Lens Picker inside card or floating */
+.lens-picker {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+  display: grid;
+  gap: 6px;
+  font: 12px var(--ui);
+}
+
+.lens-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.lens-picker-grid button {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 99px;
+  padding: 3px 9px;
+  font: 500 11.5px var(--ui);
+  cursor: pointer;
+}
+
+.lens-picker-grid button:hover {
+  border-color: var(--acc);
+  background: var(--accbg);
+  color: var(--acc);
+}
+
+.lens-picker-custom {
+  display: flex;
+  gap: 4px;
+}
+
+.lens-picker-custom input {
+  flex: 1;
+  min-width: 0;
+  font: 12px var(--ui);
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.lens-picker-custom button {
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font: 600 11.5px var(--ui);
+  cursor: pointer;
+}
+
+/* Unchecked-by-default Preview-and-Pick Drawer */
+.preview-drawer {
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 8px;
+  display: grid;
+  gap: 6px;
+  font: 12px var(--ui);
+}
+
+.preview-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--acc);
+}
+
+.preview-hd button {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font: 600 11px var(--ui);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.preview-hd button:hover {
+  background: var(--accbg);
+  color: var(--acc);
+}
+
+.preview-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.preview-item:hover {
+  border-color: var(--acc);
+}
+
+.preview-item input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--acc);
+  cursor: pointer;
+}
+
+.preview-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-item-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.preview-item-kind {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  color: var(--mute);
+}
+
+.preview-item-text {
+  color: var(--mute);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.preview-actions button {
+  border-radius: 6px;
+  padding: 5px 10px;
+  font: 600 11.5px var(--ui);
+  cursor: pointer;
+}
+
+.preview-actions .btn-primary {
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+}
+
+.preview-actions .btn-primary:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-actions .btn-ghost {
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--mute);
+}
+
+/* Collapsible Branch Pill */
+.branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--acc);
+  background: var(--accbg);
+  color: var(--acc);
+  font: 600 11px var(--ui);
+  cursor: pointer;
+}
+
+.branch-pill:hover {
+  filter: brightness(1.08);
 }
 
 .chips {
@@ -335,6 +669,41 @@ body {
   padding: 4px 0;
 }
 
+.lab-del {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--mute);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: top right;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  z-index: 5;
+}
+
+.card:hover .lab-del,
+.card.selected .lab-del,
+.lab-del:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lab-del:hover {
+  background: var(--accbg);
+  color: var(--acc);
+  border-color: var(--acc);
+}
+
 .card.merged .lab {
   color: var(--acc);
 }
@@ -394,7 +763,7 @@ textarea.hl {
 /* Collapsed Group Nodes */
 .gn {
   position: absolute;
-  width: 210px;
+  width: 220px;
   background: var(--card);
   border: 2px solid var(--acc);
   border-radius: 14px;
@@ -423,26 +792,41 @@ textarea.hl {
   color: var(--ink);
 }
 
-/* Merge Suggestions */
+/* Redesigned Suggest Merge Popover Card (zero border overlap) */
 .sug {
   position: absolute;
+  width: 248px;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
   background: var(--card);
   border: 1.5px solid var(--acc);
-  border-radius: 99px;
-  padding: 4px 6px 4px 12px;
-  font: 12px var(--ui);
-  max-width: 280px;
+  border-radius: 10px;
+  padding: 9px 11px;
+  font: 12px/1.35 var(--ui);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   z-index: 900;
   transform-origin: center;
 }
 
-.sug span {
-  max-width: 150px;
-  line-height: 1.2;
-  color: var(--mute);
+.sug-title {
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--acc);
+}
+
+.sug-reason {
+  color: var(--ink);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.sug-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .sug button {
@@ -452,19 +836,19 @@ textarea.hl {
   border: 0;
   background: var(--acc);
   color: var(--bg);
-  border-radius: 99px;
+  border-radius: 6px;
   padding: 5px 10px;
   font: 600 12px var(--ui);
   cursor: pointer;
 }
 
 .sug button.dismiss {
-  background: none;
+  background: transparent;
+  border: 1px solid var(--line);
   color: var(--mute);
-  padding: 5px;
 }
 
-/* Chrome: Toolbar, Menus, Sheets, Zoombar, Toast */
+/* Chrome: Top Bar + Prominent Edit/Arrange Segmented Toggle */
 #bar {
   position: fixed;
   left: 10px;
@@ -481,22 +865,46 @@ textarea.hl {
   pointer-events: auto;
 }
 
-#bar button,
+#bar > button,
 #zb {
   background: var(--card);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font: 600 13.5px var(--ui);
-  padding: 7px 12px;
+  font: 600 13px var(--ui);
+  padding: 7px 11px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-#bar button:hover {
+#bar > button:hover {
   border-color: var(--acc);
+}
+
+.mode-switch {
+  display: inline-flex;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.mode-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font: 600 12.5px var(--ui);
+  cursor: pointer;
+}
+
+.mode-switch button.active {
+  background: var(--acc);
+  color: var(--bg);
 }
 
 #bar .hint {
@@ -508,9 +916,264 @@ textarea.hl {
   transition: opacity 0.5s;
 }
 
-#bar .model-badge {
+/* Floating Arrange Mode Bar */
+.arrange-bar {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 11px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  z-index: 1050;
+  max-width: calc(100vw - 24px);
+}
+
+.arrange-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font: 600 12.5px var(--ui);
+  cursor: pointer;
+}
+
+.arrange-bar button:hover {
+  border-color: var(--acc);
+  background: var(--accbg);
+}
+
+.arrange-bar .divider {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+  margin: 0 2px;
+}
+
+.arrange-bar .btn-apply {
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+}
+
+/* Floating Multi-Select Contextual Action Bar */
+.sel-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 62px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 12px;
+  padding: 7px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  z-index: 1150;
+}
+
+.sel-bar .sel-count {
+  font: 700 12px var(--ui);
+  color: var(--acc);
+  padding: 0 6px;
+}
+
+.sel-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font: 600 12.5px var(--ui);
+  cursor: pointer;
+}
+
+.sel-bar button:hover {
+  border-color: var(--acc);
+  background: var(--accbg);
+}
+
+.sel-bar button.danger:hover {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* Multi-select Lens Picker Popover */
+.sel-lens-popover {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 118px;
+  width: min(440px, calc(100vw - 24px));
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  z-index: 1200;
+}
+
+/* Dismiss All recent spawns pill */
+.dismiss-banner {
+  position: fixed;
+  right: 12px;
+  bottom: 62px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 6px 12px;
   font: 600 12px var(--ui);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  z-index: 1120;
+}
+
+.dismiss-banner button {
+  border: 0;
+  background: var(--accbg);
+  color: var(--acc);
+  border-radius: 99px;
+  padding: 4px 10px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+/* Optical Import Sheet */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1400;
+}
+
+.import-sheet {
+  width: min(520px, 100%);
+  max-height: min(82vh, 640px);
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.import-sheet-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.import-sheet-hd h3 {
+  margin: 0;
+  font: 700 16px var(--ui);
+}
+
+.import-sheet-hd small {
   color: var(--mute);
+  font: 12px var(--ui);
+}
+
+.import-sheet-hd button {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+  padding: 4px;
+}
+
+.import-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.import-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 10px;
+  cursor: pointer;
+  font: 600 12.5px var(--ui);
+}
+
+.import-mode-card.active {
+  border-color: var(--acc);
+  background: var(--accbg);
+}
+
+.import-mode-card small {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--mute);
+  line-height: 1.3;
+}
+
+.import-section-list {
+  overflow-y: auto;
+  display: grid;
+  gap: 5px;
+  max-height: 240px;
+  padding-right: 4px;
+}
+
+.import-sheet-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.import-sheet-footer button {
+  border-radius: 8px;
+  padding: 8px 14px;
+  font: 600 13px var(--ui);
+  cursor: pointer;
+}
+
+.import-sheet-footer .btn-primary {
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+}
+
+.import-sheet-footer .btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.import-sheet-footer .btn-ghost {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
 }
 
 #orgm {

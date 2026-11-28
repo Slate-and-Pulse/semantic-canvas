@@ -21,10 +21,10 @@ export function estimateCardHeight(card: Pick<Card, 'width' | 'parts'>): number 
   const w = card.width || DEFAULT_CARD_WIDTH;
   const cpl = Math.max(14, Math.floor(w / 8.4));
   const body = card.parts.reduce(
-    (sum, part) => sum + Math.max(2, Math.ceil(part.text.length / cpl)) * 22 + 14,
+    (sum, part) => sum + Math.max(2, Math.ceil(Math.min(part.text.length, 600) / cpl)) * 22 + 14,
     0
   );
-  return Math.min(900, 150 + body);
+  return Math.min(480, 140 + body);
 }
 
 export interface Rect {
@@ -87,6 +87,140 @@ export function findFreeSpot(
   return [Math.round(x), Math.round(y)];
 }
 
+/**
+ * Places a sibling group (e.g., unfolded or stress-tested child cards) as one cohesive
+ * vertical column to the right of the parent card, centered vertically on the parent.
+ * If the whole column overlaps an existing card, shifts the column as one unit so siblings
+ * always stay visibly grouped and aligned with each other and their root card.
+ */
+export function computeSiblingColumnLayout(
+  parent: Card,
+  childHeights: number[],
+  childWidth: number,
+  existingCards: Card[],
+  measuredHeights?: Map<string, number>
+): { x: number; y: number }[] {
+  const parentRect = getCardRect(parent, measuredHeights);
+  const gapY = 20;
+  const gapX = 96;
+  const totalH =
+    childHeights.reduce((sum, h) => sum + h, 0) + Math.max(0, childHeights.length - 1) * gapY;
+
+  const idealX = Math.round(parentRect.x + parentRect.w + gapX);
+  const idealY = Math.round(parentRect.y + parentRect.h / 2 - totalH / 2);
+
+  // Try shifting the whole column gently (down/up/right) before accepting ideal spot
+  const offsets: [number, number][] = [
+    [0, 0],
+    [0, 120],
+    [0, -120],
+    [childWidth + 48, 0],
+    [0, 260],
+    [0, -260],
+    [childWidth + 48, 140],
+    [childWidth + 48, -140],
+  ];
+
+  let chosenX = idealX;
+  let chosenY = idealY;
+  for (const [dx, dy] of offsets) {
+    const tx = idealX + dx;
+    const ty = idealY + dy;
+    if (!overlapsAny(tx, ty, childWidth, totalH, existingCards, undefined, measuredHeights)) {
+      chosenX = tx;
+      chosenY = ty;
+      break;
+    }
+  }
+
+  let cursorY = chosenY;
+  return childHeights.map(h => {
+    const pos = { x: Math.round(chosenX), y: Math.round(cursorY) };
+    cursorY += h + gapY;
+    return pos;
+  });
+}
+
+/**
+ * Computes an organic edge-to-edge cubic Bézier SVG path between two card rects,
+ * choosing smart side ports (right->left, left->right, bottom->top, top->bottom)
+ * instead of harsh center-to-center straight diagonals.
+ */
+export function computeBezierEdge(
+  from: Rect,
+  to: Rect
+): { path: string; x1: number; y1: number; x2: number; y2: number; mx: number; my: number } {
+  const fcx = from.x + from.w / 2;
+  const fcy = from.y + from.h / 2;
+  const tcx = to.x + to.w / 2;
+  const tcy = to.y + to.h / 2;
+  const dx = tcx - fcx;
+  const dy = tcy - fcy;
+
+  let x1: number;
+  let y1: number;
+  let x2: number;
+  let y2: number;
+  let cx1: number;
+  let cy1: number;
+  let cx2: number;
+  let cy2: number;
+
+  if (Math.abs(dx) >= Math.abs(dy) * 0.6) {
+    // Horizontal flow (e.g., parent -> right sibling column)
+    if (dx >= 0) {
+      x1 = from.x + from.w;
+      y1 = fcy;
+      x2 = to.x;
+      y2 = tcy;
+    } else {
+      x1 = from.x;
+      y1 = fcy;
+      x2 = to.x + to.w;
+      y2 = tcy;
+    }
+    const bend = Math.max(44, Math.min(180, Math.abs(x2 - x1) * 0.48));
+    const dir = x2 >= x1 ? 1 : -1;
+    cx1 = x1 + dir * bend;
+    cy1 = y1;
+    cx2 = x2 - dir * bend;
+    cy2 = y2;
+  } else {
+    // Vertical flow
+    if (dy >= 0) {
+      x1 = fcx;
+      y1 = from.y + from.h;
+      x2 = tcx;
+      y2 = to.y;
+    } else {
+      x1 = fcx;
+      y1 = from.y;
+      x2 = tcx;
+      y2 = to.y + to.h;
+    }
+    const bend = Math.max(44, Math.min(160, Math.abs(y2 - y1) * 0.48));
+    const dir = y2 >= y1 ? 1 : -1;
+    cx1 = x1;
+    cy1 = y1 + dir * bend;
+    cx2 = x2;
+    cy2 = y2 - dir * bend;
+  }
+
+  // Cubic Bézier midpoint at t = 0.5
+  const mx = 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2;
+  const my = 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2;
+
+  return {
+    path: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+    x1,
+    y1,
+    x2,
+    y2,
+    mx,
+    my,
+  };
+}
+
 export function computeGroupBBox(
   group: Group,
   cards: Card[],
@@ -129,9 +263,9 @@ export function computeFitViewport(
     y1 = Math.max(y1, r.y + r.h);
   }
   const S = clamp(
-    Math.min(viewportW / Math.max(100, x1 - x0 + 90), viewportH / Math.max(100, y1 - y0 + 180)),
+    Math.min(viewportW / Math.max(100, x1 - x0 + 100), viewportH / Math.max(100, y1 - y0 + 200)),
     0.15,
-    1.2
+    1.15
   );
   const PX = viewportW / 2 - ((x0 + x1) / 2) * S;
   const PY = viewportH / 2 - ((y0 + y1) / 2) * S;
