@@ -80,8 +80,10 @@ import { AboutModal } from './components/AboutModal';
 import { ArrangeBar } from './components/ArrangeBar';
 import { CardView, PendingPreview } from './components/CardView';
 import { CustomAxisSheet } from './components/CustomAxisSheet';
+import { DemoSheet } from './components/DemoSheet';
 import { EdgesLayer } from './components/EdgesLayer';
 import { ExportSheet, SynthesisDestination, SynthesisFormat } from './components/ExportSheet';
+import { HelpPopover } from './components/HelpPopover';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
@@ -89,6 +91,7 @@ import { QuadrantSheet } from './components/QuadrantSheet';
 import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
 import { SpotlightBar } from './components/SpotlightBar';
+import { DemoScenarioId, buildDemoCanvas } from './demos';
 import { Icon } from './icons';
 import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
 import {
@@ -161,6 +164,14 @@ interface ArrangeBaseline {
 function buildCardsSignature(cards: { id: string; title: string; summary: string }[]): string {
   return cards.map(c => `${c.id}:${c.title}:${c.summary.slice(0, 80)}`).join('|');
 }
+
+const EDIT_TIPS = [
+  'Tip: Shift+Drag selects multiple cards to Group, Bridge, or apply Lenses.',
+  'Tip: Drag one card onto another to Synthesize, Compare, Resolve, or Group.',
+  'Tip: Double-click any title, summary, or group label to edit inline.',
+  'Tip: Press / for Semantic Spotlight, N for a new note, or F to fit all.',
+  'Tip: Switch to Arrange for 2D quadrants and semantic color accents.',
+];
 
 function formatLlmError(err: unknown): string {
   const code =
@@ -340,6 +351,9 @@ export function App() {
   const [exportBusy, setExportBusy] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [demoSheetOpen, setDemoSheetOpen] = useState(false);
+  const [tipIndex, setTipIndex] = useState(0);
   const [readerCardId, setReaderCardId] = useState<string | null>(null);
   const logoUrl = useMemo(
     () => (typeof document !== 'undefined' ? document.getElementById('app')?.dataset.logo || '' : ''),
@@ -1001,6 +1015,33 @@ export function App() {
     if (fitted) setView(fitted);
   }, []);
 
+  const handleLoadDemo = useCallback(
+    (scenarioId: DemoScenarioId) => {
+      const demoDoc = buildDemoCanvas(scenarioId, docRef.current.canvasId);
+      setDemoSheetOpen(false);
+      setHelpOpen(false);
+      setSelectedIds(new Set());
+      setPendingMerge(null);
+      setPendingPreviews({});
+      setRecentSpawnIds([]);
+      setSuggestions([]);
+      setAxis(null);
+      setQuadrant(null);
+      setActiveAccentCriterion(null);
+      setMode('edit');
+      arrangeBaselineRef.current = null;
+      setArrangeDirty(false);
+      updateDoc(() => demoDoc);
+      window.setTimeout(() => fitAll(demoDoc.cards), 40);
+      toast(
+        scenarioId === 'tasks'
+          ? 'Loaded Task Backlog demo. Try Arrange → 2D Quadrant (Effort × Impact)!'
+          : 'Loaded Conceptual Problem demo. Try flipping Lenses or dragging cards together!'
+      );
+    },
+    [fitAll, toast, updateDoc]
+  );
+
   /* ---------------- Edit Mode <-> Arrange Mode ---------------- */
   const enterArrangeMode = useCallback(() => {
     if (modeRef.current === 'arrange') return;
@@ -1242,6 +1283,16 @@ export function App() {
     const id = window.setInterval(() => saveViewState(viewRef.current), 1500);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (hintHidden) return;
+    const id = window.setInterval(() => {
+      if (modeRef.current === 'edit') {
+        setTipIndex(i => (i + 1) % EDIT_TIPS.length);
+      }
+    }, 12000);
+    return () => window.clearInterval(id);
+  }, [hintHidden]);
 
   /* ---------------- Capture & Optical Import ---------------- */
   const addExternalNote = useCallback(
@@ -1659,6 +1710,14 @@ export function App() {
           setAboutOpen(false);
           return;
         }
+        if (demoSheetOpen) {
+          setDemoSheetOpen(false);
+          return;
+        }
+        if (helpOpen) {
+          setHelpOpen(false);
+          return;
+        }
         if (customAxisOpen) {
           setCustomAxisOpen(false);
           return;
@@ -1722,6 +1781,12 @@ export function App() {
         return;
       }
 
+      if (e.key === '?') {
+        e.preventDefault();
+        setHelpOpen(o => !o);
+        return;
+      }
+
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         addBlankNote();
@@ -1746,9 +1811,11 @@ export function App() {
     clearConfirmOpen,
     customAxisOpen,
     deleteCards,
+    demoSheetOpen,
     exportSheetOpen,
     fitAll,
     handleSaveCanvas,
+    helpOpen,
     pendingImport,
     pendingMerge,
     pendingPreviews,
@@ -2801,10 +2868,10 @@ export function App() {
     ) {
       return;
     }
-    setHintHidden(true);
     setOrgMenuOpen(false);
     setExpMenuOpen(false);
     setCfgOpen(false);
+    setHelpOpen(false);
 
     zCounterRef.current += 1;
     setZIndices(prev => ({ ...prev, [card.id]: zCounterRef.current }));
@@ -2868,10 +2935,10 @@ export function App() {
     (e: PointerEvent, group: Group, isCollapsedNode = true) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input,button')) return;
-      setHintHidden(true);
       setOrgMenuOpen(false);
       setExpMenuOpen(false);
       setCfgOpen(false);
+      setHelpOpen(false);
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
@@ -2897,10 +2964,10 @@ export function App() {
   const handleViewPointerDown = useCallback((e: PointerEvent) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('textarea,input,button,a,.ss,.card,.gn,.sug,.group-drag-handle')) return;
-    setHintHidden(true);
     setOrgMenuOpen(false);
     setExpMenuOpen(false);
     setCfgOpen(false);
+    setHelpOpen(false);
     setSelLensOpen(false);
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3603,17 +3670,38 @@ export function App() {
         <div id="empty">
           {logoUrl && <img class="empty-logo" src={logoUrl} alt="Semantic Canvas logo" />}
           <h2>Semantic Canvas</h2>
-          <p>
-            Zoom out to see concepts, zoom in to read notes. Add a note, import an article or
-            Markdown file, or select text in any editor and run{' '}
-            <b>Semantic Canvas: Add Selection to Canvas</b>.
+          <p class="empty-lead">
+            A spatial thinking workspace where notes zoom between concepts and prose—and AI helps
+            you unpack, connect, arrange, and synthesize them.
           </p>
+          <div class="empty-uses">
+            <div class="empty-use">
+              <b>Explore ideas</b>
+              <span>Reframe with Lenses, Stress-Test, Bridge &amp; scan tensions</span>
+            </div>
+            <div class="empty-use">
+              <b>Organize tasks &amp; notes</b>
+              <span>Group, rewrite inline, color-code &amp; plot on 2D quadrants</span>
+            </div>
+            <div class="empty-use">
+              <b>Distill articles &rarr; docs</b>
+              <span>Import Markdown or URLs and synthesize clean specs</span>
+            </div>
+          </div>
           <div class="eb">
             <button id="e1" type="button" onClick={addBlankNote}>
               + Note
             </button>
             <button id="e2" type="button" onClick={() => postToHost({ type: 'import' })}>
               Import…
+            </button>
+            <button
+              id="e3"
+              class="btn-demo"
+              type="button"
+              onClick={() => setDemoSheetOpen(true)}
+            >
+              <Icon name="play" size={13} /> Show demo…
             </button>
           </div>
         </div>
@@ -3699,10 +3787,31 @@ export function App() {
             <Icon name="link" />
           </button>
         )}
-        <div class="hint" id="hint" style={{ opacity: hintHidden ? 0 : 1 }}>
-          {mode === 'arrange'
-            ? 'Arrange Mode: preview spatial layouts without mutating prose. Apply to commit or Cancel to restore.'
-            : 'Drag cards onto each other to merge. Shift+Drag selects multiple cards. Press N for a new note.'}
+        <div class="hint" id="hint">
+          {!hintHidden && (
+            <div class="hint-pill">
+              <button
+                type="button"
+                class="hint-text"
+                data-hint-next="1"
+                title="Click for next tip"
+                onClick={() => setTipIndex(i => (i + 1) % EDIT_TIPS.length)}
+              >
+                {mode === 'arrange'
+                  ? 'Arrange Mode: preview 2D quadrants & color accents safely — Apply to commit or Cancel with zero diff.'
+                  : EDIT_TIPS[tipIndex]}
+              </button>
+              <button
+                type="button"
+                class="hint-dismiss"
+                aria-label="Hide tips"
+                title="Hide tip bar (press ? anytime for shortcuts)"
+                onClick={() => setHintHidden(true)}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+          )}
         </div>
         {mode === 'edit' && (
           <button
@@ -3715,6 +3824,7 @@ export function App() {
               setOrgMenuOpen(false);
               setExpMenuOpen(false);
               setCfgOpen(false);
+              setHelpOpen(false);
               setClearConfirmOpen(true);
             }}
           >
@@ -3740,10 +3850,25 @@ export function App() {
             setExpMenuOpen(o => !o);
             setOrgMenuOpen(false);
             setCfgOpen(false);
+            setHelpOpen(false);
           }}
         >
           <Icon name="share" />
           Export
+        </button>
+        <button
+          id="help-btn"
+          type="button"
+          title="Shortcuts, tips & interactive demos (?)"
+          class={helpOpen ? 'active-top-btn' : undefined}
+          onClick={() => {
+            setHelpOpen(o => !o);
+            setOrgMenuOpen(false);
+            setExpMenuOpen(false);
+            setCfgOpen(false);
+          }}
+        >
+          <Icon name="help" />
         </button>
         <button
           id="gear"
@@ -3753,6 +3878,7 @@ export function App() {
             setCfgOpen(o => !o);
             setOrgMenuOpen(false);
             setExpMenuOpen(false);
+            setHelpOpen(false);
           }}
         >
           <Icon name="gear" />
@@ -4005,6 +4131,28 @@ export function App() {
           busy={importBusy}
           onConfirm={(strategy, chosen) => void executeImport(strategy, chosen)}
           onCancel={() => setPendingImport(null)}
+        />
+      )}
+
+      {helpOpen && (
+        <HelpPopover
+          onOpenDemo={() => {
+            setHelpOpen(false);
+            setDemoSheetOpen(true);
+          }}
+          onOpenAbout={() => {
+            setHelpOpen(false);
+            setAboutOpen(true);
+          }}
+          onClose={() => setHelpOpen(false)}
+        />
+      )}
+
+      {demoSheetOpen && (
+        <DemoSheet
+          hasExistingCards={doc.cards.length > 0}
+          onSelect={handleLoadDemo}
+          onCancel={() => setDemoSheetOpen(false)}
         />
       )}
 

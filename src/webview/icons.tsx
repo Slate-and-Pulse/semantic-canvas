@@ -44,6 +44,8 @@ const ICON_PATHS = {
   quadrant: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
   palette: 'M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h4.5A3.5 3.5 0 0 0 21 8.5 5.5 5.5 0 0 0 12 3Z',
   arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01',
+  play: 'M6 4l14 8-14 8V4Z',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

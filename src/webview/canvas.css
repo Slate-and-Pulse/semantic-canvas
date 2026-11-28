@@ -1767,11 +1767,66 @@ textarea.hl {
 
 #bar .hint {
   flex: 1;
-  font-size: 12px;
-  color: var(--mute);
-  line-height: 1.3;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   pointer-events: none;
-  transition: opacity 0.5s;
+}
+
+.hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 6px 3px 10px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  pointer-events: auto;
+}
+
+.hint-text {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font: 12px/1.3 var(--ui);
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  text-align: left;
+}
+
+.hint-text:hover {
+  color: var(--ink);
+}
+
+.hint-dismiss {
+  flex-shrink: 0;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  width: 20px;
+  height: 20px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hint-dismiss:hover {
+  background: var(--accbg);
+  color: var(--acc);
+}
+
+#bar > button.active-top-btn {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: var(--accbg);
 }
 
 /* Floating Arrange Mode Bar */
@@ -2715,7 +2770,7 @@ textarea.hl {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   text-align: center;
   padding: 24px;
   pointer-events: none;
@@ -2724,18 +2779,264 @@ textarea.hl {
 
 #empty h2 {
   margin: 0;
-  font: 600 19px var(--ui);
+  font: 700 22px var(--ui);
 }
 
-#empty p {
+#empty p.empty-lead {
   margin: 0;
-  max-width: 400px;
+  max-width: 500px;
   color: var(--mute);
-  font: 13.5px/1.5 var(--ui);
+  font: 14px/1.55 var(--ui);
+}
+
+.empty-uses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(640px, 100%);
+  margin: 4px 0 6px;
+}
+
+.empty-use {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  border: 1px solid var(--line);
+}
+
+.empty-use b {
+  font: 700 12.5px var(--ui);
+  color: var(--acc);
+}
+
+.empty-use span {
+  font: 11.5px/1.4 var(--ui);
+  color: var(--mute);
 }
 
 #empty .eb {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   pointer-events: auto;
+}
+
+#empty button.btn-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card);
+  color: var(--acc);
+  border: 1px solid var(--acc);
+}
+
+#empty button.btn-demo:hover {
+  background: var(--accbg);
+}
+
+/* Shortcuts & Tips Popover */
+#helpm {
+  position: fixed;
+  top: 52px;
+  right: 12px;
+  width: min(410px, calc(100vw - 24px));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  z-index: 1150;
+}
+
+.help-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 13px var(--ui);
+  color: var(--acc);
+}
+
+.help-hd button {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  padding: 3px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.help-hd button:hover {
+  background: var(--accbg);
+  color: var(--acc);
+}
+
+.help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.help-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: 12px/1.35 var(--ui);
+  color: var(--ink);
+}
+
+.help-row kbd {
+  flex: 0 0 112px;
+  font: 600 11px var(--vscode-editor-font-family, monospace);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 6px;
+  color: var(--acc);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.help-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.help-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: 600 12.5px var(--ui);
+  cursor: pointer;
+}
+
+.help-demo-btn {
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+}
+
+.help-about-btn {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.help-about-btn:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+/* Interactive Starter Demo Picker Sheet */
+.demo-sheet {
+  width: min(680px, 100%);
+  max-height: min(88vh, 680px);
+  background: var(--card);
+  border: 1.5px solid var(--acc);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+}
+
+.demo-warn {
+  font: 12px/1.4 var(--ui);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.demo-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.demo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px;
+  border-radius: 11px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.demo-card-hd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.demo-badge {
+  font: 700 10.5px var(--ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--acc);
+  background: var(--accbg);
+  border-radius: 99px;
+  padding: 2px 8px;
+}
+
+.demo-card h4 {
+  margin: 0;
+  font: 700 14.5px/1.3 var(--ui);
+  color: var(--ink);
+}
+
+.demo-desc {
+  margin: 0;
+  font: 12.5px/1.45 var(--ui);
+  color: var(--mute);
+}
+
+.demo-steps {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 12px/1.4 var(--ui);
+  color: var(--ink);
+  flex: 1;
+}
+
+.demo-load-btn {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: var(--acc);
+  color: var(--bg);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: 600 12.5px var(--ui);
+  cursor: pointer;
+}
+
+.demo-load-btn:hover {
+  filter: brightness(1.08);
 }

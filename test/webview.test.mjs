@@ -1150,6 +1150,76 @@ const defaultConfig = {
   });
   ok('large 60-card canvas renders and pans/zooms cleanly without errors', perfCount === 60);
 
+  // ---------------- Interactive Help/Shortcuts Popover, Rotating Tips & Starter Demos ----------------
+  const tipBefore = await page.locator('[data-hint-next="1"]').textContent();
+  await page.click('[data-hint-next="1"]');
+  await page.waitForTimeout(40);
+  const tipAfter = await page.locator('[data-hint-next="1"]').textContent();
+  ok('top-bar tip pill cycles to next tip on click', Boolean(tipBefore && tipAfter && tipBefore !== tipAfter));
+
+  await page.click('#help-btn');
+  await page.waitForTimeout(50);
+  ok(
+    'Help (?) button opens Shortcuts & Tips popover with Shift+Drag and Show demo action',
+    await page.evaluate(() => {
+      const m = document.getElementById('helpm');
+      return Boolean(m) && m.textContent.includes('Shift + Drag') && Boolean(m.querySelector('[data-help-demo="1"]'));
+    })
+  );
+
+  // Open Demo picker from Help popover and load the Tasks & Planning demo
+  await page.click('[data-help-demo="1"]');
+  await page.waitForTimeout(50);
+  ok(
+    'Demo sheet lists both Conceptual Problem and Task Backlog scenarios',
+    await page.evaluate(() => {
+      const s = document.getElementById('demo-sheet');
+      return Boolean(s?.querySelector('[data-load-demo="concept"]')) && Boolean(s?.querySelector('[data-load-demo="tasks"]'));
+    })
+  );
+  await page.click('[data-load-demo="tasks"]');
+  await page.waitForTimeout(100);
+  ok(
+    'loading Tasks demo populates 6 grouped, color-accented task cards',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      return d.cards.length === 6 && d.groups.length === 2 && d.cards.every(c => Boolean(c.attributes?.accent));
+    })
+  );
+
+  // Clear canvas to verify upgraded empty-state hero & Show demo button on empty canvas
+  await page.click('#clear-btn');
+  await page.waitForTimeout(50);
+  await page.click('[data-clear-confirm="1"]');
+  await page.waitForTimeout(80);
+  ok(
+    'empty canvas shows 3 use-case highlights and Show demo button (#e3)',
+    await page.evaluate(() => {
+      const empty = document.getElementById('empty');
+      return (
+        Boolean(empty) &&
+        empty.querySelectorAll('.empty-use').length === 3 &&
+        Boolean(document.getElementById('e3'))
+      );
+    })
+  );
+  await page.click('#e3');
+  await page.waitForTimeout(50);
+  await page.click('[data-load-demo="concept"]');
+  await page.waitForTimeout(100);
+  ok(
+    'loading Conceptual Problem demo from empty canvas populates grouped cards, bridge, and lenses',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      return (
+        d.cards.length === 5 &&
+        d.groups.length === 2 &&
+        d.cards.some(c => c.kind === 'bridge') &&
+        d.cards.some(c => (c.lenses?.length || 0) >= 2)
+      );
+    })
+  );
+
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));
 
   console.log(log.join('\n') + `\n\n${pass} passed, ${fail} failed`);

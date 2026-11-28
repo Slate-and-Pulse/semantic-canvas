@@ -1,0 +1,77 @@
+import { h } from 'preact';
+import { DEMO_SCENARIOS, DemoScenarioId } from '../demos';
+import { Icon } from '../icons';
+
+export interface DemoSheetProps {
+  hasExistingCards: boolean;
+  onSelect: (scenarioId: DemoScenarioId) => void;
+  onCancel: () => void;
+}
+
+export function DemoSheet({ hasExistingCards, onSelect, onCancel }: DemoSheetProps) {
+  return (
+    <div
+      class="sheet-backdrop"
+      id="demo-backdrop"
+      onPointerDown={e => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div class="demo-sheet" id="demo-sheet" role="dialog" aria-label="Interactive starter demos">
+        <div class="import-sheet-hd">
+          <div>
+            <h3>Explore Semantic Canvas with a Demo</h3>
+            <small>
+              Load an interactive workspace to test zooming, lenses, grouping, 2D quadrants, and
+              Markdown synthesis.
+            </small>
+          </div>
+          <button type="button" aria-label="Close" onClick={onCancel}>
+            <Icon name="x" />
+          </button>
+        </div>
+
+        {hasExistingCards && (
+          <div class="demo-warn">
+            Loading a demo replaces the current canvas. You can press <b>Ctrl+Z</b> anytime to
+            restore your notes.
+          </div>
+        )}
+
+        <div class="demo-cards">
+          {DEMO_SCENARIOS.map(sc => (
+            <div key={sc.id} class="demo-card" data-demo-card={sc.id}>
+              <div class="demo-card-hd">
+                <span class="demo-badge">{sc.badge}</span>
+                <h4>{sc.title}</h4>
+              </div>
+              <p class="demo-desc">{sc.description}</p>
+              <ul class="demo-steps">
+                {sc.trySteps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                class="demo-load-btn"
+                data-load-demo={sc.id}
+                onClick={() => onSelect(sc.id)}
+              >
+                <Icon name="play" size={13} /> Load this demo
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div class="import-sheet-footer">
+          <button type="button" class="btn-ghost" onClick={onCancel}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+void h;
