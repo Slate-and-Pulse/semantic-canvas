@@ -8,7 +8,7 @@ export interface AboutModalProps {
   onClose: () => void;
 }
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 
 const SHORTCUTS: [string, string][] = [
   ['N', 'New note card'],

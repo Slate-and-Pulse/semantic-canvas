@@ -109,7 +109,7 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   const c2 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 345,
+    y: 495,
     width: 265,
     groupId: gFocusId,
     title: 'Global Talent & Autonomy',
@@ -127,9 +127,9 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   const cBridge = createCard({
     id: generateId('c'),
     kind: 'bridge',
-    x: 380,
-    y: 165,
-    width: 255,
+    x: 420,
+    y: 235,
+    width: 260,
     groupId: null,
     title: 'Intentional Sync Rituals',
     summary:
@@ -145,7 +145,7 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
 
   const c3 = createCard({
     id: generateId('c'),
-    x: 710,
+    x: 770,
     y: 40,
     width: 265,
     groupId: gCohesionId,
@@ -163,8 +163,8 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
 
   const c4 = createCard({
     id: generateId('c'),
-    x: 710,
-    y: 345,
+    x: 770,
+    y: 495,
     width: 265,
     groupId: gCohesionId,
     title: 'Tacit Cross-Team Context',

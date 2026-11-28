@@ -6,6 +6,22 @@ Semantic Canvas turns `.semcanvas` files into a spatial thinking workspace direc
 
 ---
 
+## See It in Action
+
+### Spatial Thinking, Bridges & In-Place Lens Carousel
+![Semantic Canvas overview with groups, bridge card, color accents, and Why? Lens Carousel](assets/screenshots/canvas-overview.png)
+*Group related notes, synthesize bridges between opposing ideas, keep a persistent canvas Goal in view, and flip through analytical lenses (`Why?`, `Reverse`, `Skeptical Reviewer`) right on the card.*
+
+### Ask & Debate Drawer
+![Ask & Debate thread drawer anchored to a card with follow-up chips](assets/screenshots/ask-debate.png)
+*Challenge assumptions or explore follow-up questions in a docked **Ask & Debate** thread, then spawn any reply straight onto the canvas as a linked card.*
+
+### Arrange Mode: 2D Quadrants & Semantic Color Accents
+![Arrange Mode 2D Effort by Impact quadrant with semantic color accents](assets/screenshots/quadrant-accents.png)
+*Preview **2D Quadrants** (`Effort × Impact`, `Urgency × Importance`, or custom axes) and theme-aware semantic color accents before deciding to **Apply Layout** or **Cancel** with zero file diff.*
+
+---
+
 ## Core Ideas
 
 - **Optical Semantic Zoom** - Move smoothly between three levels of detail:

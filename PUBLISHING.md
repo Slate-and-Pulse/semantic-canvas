@@ -32,7 +32,7 @@ Checklist for publishing **Semantic Canvas** (`micstn.semantic-canvas`) to the V
   mise exec -- npm test
   mise exec -- npm run package
   ```
-  Confirm `semantic-canvas-0.2.0.vsix` contains only the clean bundle (no `source_materials/`, no `test/`, no `*.map`).
+  Confirm `semantic-canvas-0.2.1.vsix` contains only the clean bundle (no `source_materials/`, no `test/`, no `*.map`).
 
 ---
 

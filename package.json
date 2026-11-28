@@ -2,7 +2,7 @@
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
   "description": "A zoomable optical canvas for prose, tasks, and Markdown in VS Code where AI helps you abstract, merge, reframe, debate, arrange, and synthesize ideas.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",

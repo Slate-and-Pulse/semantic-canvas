@@ -2,6 +2,13 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.1] - 2026-11-28
+
+Public VS Code Marketplace launch release.
+
+### Added
+- **Marketplace Visuals & Packaging**: Added high-DPI canvas, Ask & Debate, and 2D Quadrant screenshots to `README.md`, bumped launch version to `0.2.1`, and removed internal `source_materials/` from version control.
+
 ## [0.2.0] - 2026-11-28
 
 First VS Code Marketplace-ready release implementing the v2.1 optical canvas architecture.

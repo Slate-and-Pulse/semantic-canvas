@@ -7,6 +7,7 @@ const webviewJs = fs.readFileSync(path.join(distDir, 'webview.js'), 'utf8');
 const canvasCss = fs.readFileSync(path.join(distDir, 'canvas.css'), 'utf8');
 const iconPngB64 = fs.readFileSync(path.join(distDir, 'sc_logo.png')).toString('base64');
 const iconDataUri = `data:image/png;base64,${iconPngB64}`;
+const pkgVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
 
 const PRELUDE = `
 window.__out = [];
@@ -329,9 +330,10 @@ const defaultConfig = {
   await page.waitForTimeout(50);
   ok(
     'About modal opens with logo, version, and keyboard shortcuts',
-    await page.evaluate(() =>
+    await page.evaluate((ver) =>
       Boolean(document.getElementById('about-sheet')) &&
-      /v0\.2\.0/.test(document.getElementById('about-sheet')?.textContent || '')
+      (document.getElementById('about-sheet')?.textContent || '').includes(`v${ver}`),
+      pkgVersion
     )
   );
   await page.click('[data-about-ok="1"]');

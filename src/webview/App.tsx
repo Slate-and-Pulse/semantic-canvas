@@ -3712,16 +3712,20 @@ export function App() {
               if (!bbox) return null;
               const pillScale = clamp(1 / view.S, 0.85, 1.8).toFixed(3);
               return (
-                <div key={`ghd-${g.id}`}>
+                <div
+                  key={`ghd-${g.id}`}
+                  class="group-bar"
+                  style={{
+                    left: `${bbox.x0 - 22}px`,
+                    top: `${bbox.y0 - 26}px`,
+                    width: `${bbox.x1 - bbox.x0 + 44}px`,
+                    transform: `translateY(-100%) scale(${pillScale})`,
+                  }}
+                >
                   <div
                     class="group-drag-handle"
                     data-group-drag={g.id}
                     title="Drag to move group. Double-click title to rename."
-                    style={{
-                      left: `${bbox.x0 - 22}px`,
-                      top: `${bbox.y0 - 26}px`,
-                      transform: `translateY(-100%) scale(${pillScale})`,
-                    }}
                     onPointerDown={e =>
                       handleGroupPointerDown(e as unknown as PointerEvent, g, false)
                     }
@@ -3761,11 +3765,6 @@ export function App() {
                       class="group-distill-btn"
                       data-distill-group={g.id}
                       disabled={distillingGroupId === g.id}
-                      style={{
-                        left: `${bbox.x1 + 22}px`,
-                        top: `${bbox.y0 - 26}px`,
-                        transform: `translate(-100%, -100%) scale(${pillScale})`,
-                      }}
                       onPointerDown={e => e.stopPropagation()}
                       onClick={() => void handleDistillGroup(g.id)}
                     >
