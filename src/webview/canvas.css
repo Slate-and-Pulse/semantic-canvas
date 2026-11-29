@@ -568,7 +568,15 @@ body {
   user-select: text;
 }
 
-.custom-axis-inputs .axis-arrow {
+.custom-axis-inputs .lens-picker-hd {
+  font: 700 10.5px var(--ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+  margin-bottom: 6px;
+}
+
+.axis-arrow {
   color: var(--acc);
   font-weight: 700;
 }
@@ -770,7 +778,7 @@ body {
   border: 1px solid var(--line);
   background: none;
   color: var(--mute);
-  padding: 2px 6px;
+  padding: 2px 5px;
   min-height: 24px;
 }
 
@@ -1719,7 +1727,7 @@ textarea.hl {
   right: 10px;
   top: 10px;
   display: flex;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
   pointer-events: none;
   z-index: 1000;
@@ -1736,12 +1744,22 @@ textarea.hl {
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font: 600 12.5px var(--ui);
-  padding: 6px 8px;
+  font: 600 12px var(--ui);
+  padding: 6px 7px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.bar-sep,
+.sel-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  margin: 0 2px;
+  flex-shrink: 0;
 }
 
 #bar > button:hover {
@@ -1861,11 +1879,11 @@ textarea.hl {
   color: var(--acc);
 }
 
-/* Canvas Goal & Context Popover */
+/* Canvas Goal & Context Popover (anchored under top-right AI zone) */
 #goalm {
   position: fixed;
   top: 52px;
-  left: 140px;
+  right: 180px;
   width: min(390px, calc(100vw - 24px));
   background: var(--card);
   border: 1px solid var(--acc);
@@ -2430,7 +2448,7 @@ textarea.hl {
 #orgm {
   position: fixed;
   top: 52px;
-  left: 10px;
+  left: 158px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -4123,6 +4141,14 @@ textarea.hl {
   cursor: pointer;
   padding: 2px;
   display: inline-flex;
+}
+
+.lens-picker-hd {
+  font: 700 10.5px var(--ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+  margin-bottom: 6px;
 }
 
 .axis-arrow {

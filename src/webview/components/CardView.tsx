@@ -82,7 +82,7 @@ export interface CardViewProps {
   onPartTextBlur: (cardId: string) => void;
 }
 
-const MAX_INLINE_TEXTAREA_H = 300;
+const MAX_INLINE_TEXTAREA_H = 240;
 
 function autoGrow(el: HTMLTextAreaElement | null) {
   if (!el) return;

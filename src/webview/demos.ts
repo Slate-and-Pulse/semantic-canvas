@@ -62,7 +62,7 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
     id: generateId('c'),
     x: 40,
     y: 40,
-    width: 265,
+    width: 360,
     groupId: gFocusId,
     title: 'Async Protects Deep Work',
     summary:
@@ -77,9 +77,10 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
     lenses: [
       {
         id: generateId('ln'),
-        presetId: 'why',
-        label: 'Why?',
-        prompt: 'Ask Why? recursively to uncover the root driver.',
+        presetId: 'curious-9yo',
+        label: 'Curious 9-Year-Old',
+        prompt:
+          'Adopt the analytical habit of a relentlessly curious 9-year-old asking "why does that have to be true?" repeatedly.',
         title: 'Cognitive Switching Cost',
         summary:
           'Deep technical work fails under fragmentation because rebuilding mental context takes far longer than the interruption itself.',
@@ -91,9 +92,10 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
       },
       {
         id: generateId('ln'),
-        presetId: 'reverse',
-        label: 'Reverse',
-        prompt: 'Produce the strongest opposing statement.',
+        presetId: 'thoughtful-contrarian',
+        label: 'Thoughtful Contrarian',
+        prompt:
+          'Step outside the framing and build the strongest, most charitable case for the opposite conclusion.',
         title: 'Async Slows Ambiguous Decisions',
         summary:
           'When problem boundaries are unclear, slow written ping-pong multiplies misunderstanding instead of saving time.',
@@ -109,8 +111,8 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   const c2 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 495,
-    width: 265,
+    y: 460,
+    width: 360,
     groupId: gFocusId,
     title: 'Global Talent & Autonomy',
     summary:
@@ -127,9 +129,9 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
   const cBridge = createCard({
     id: generateId('c'),
     kind: 'bridge',
-    x: 420,
-    y: 235,
-    width: 260,
+    x: 500,
+    y: 220,
+    width: 360,
     groupId: null,
     title: 'Intentional Sync Rituals',
     summary:
@@ -145,9 +147,9 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
 
   const c3 = createCard({
     id: generateId('c'),
-    x: 770,
+    x: 960,
     y: 40,
-    width: 265,
+    width: 360,
     groupId: gCohesionId,
     title: 'Junior Onboarding Friction',
     summary:
@@ -163,9 +165,9 @@ function buildConceptDemo(canvasId?: string): CanvasDocument {
 
   const c4 = createCard({
     id: generateId('c'),
-    x: 770,
-    y: 495,
-    width: 265,
+    x: 960,
+    y: 460,
+    width: 360,
     groupId: gCohesionId,
     title: 'Tacit Cross-Team Context',
     summary:
@@ -242,7 +244,7 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
     id: generateId('c'),
     x: 40,
     y: 40,
-    width: 255,
+    width: 360,
     groupId: gBlockersId,
     title: 'Fix Mobile Checkout Lag',
     summary:
@@ -258,9 +260,9 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
 
   const t2 = createCard({
     id: generateId('c'),
-    x: 325,
+    x: 440,
     y: 40,
-    width: 255,
+    width: 360,
     groupId: gBlockersId,
     title: 'Audit API Rate Limits',
     summary:
@@ -277,8 +279,8 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
   const t3 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 265,
-    width: 255,
+    y: 400,
+    width: 360,
     groupId: gBlockersId,
     title: 'Migrate Auth Refresh Tokens',
     summary:
@@ -294,9 +296,9 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
 
   const t4 = createCard({
     id: generateId('c'),
-    x: 680,
+    x: 910,
     y: 40,
-    width: 255,
+    width: 360,
     groupId: gGrowthId,
     title: 'Ship Onboarding Checklist',
     summary:
@@ -312,9 +314,9 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
 
   const t5 = createCard({
     id: generateId('c'),
-    x: 965,
+    x: 1310,
     y: 40,
-    width: 255,
+    width: 360,
     groupId: gGrowthId,
     title: 'Write Launch Changelog & Post',
     summary:
@@ -330,9 +332,9 @@ function buildTasksDemo(canvasId?: string): CanvasDocument {
 
   const t6 = createCard({
     id: generateId('c'),
-    x: 680,
-    y: 265,
-    width: 255,
+    x: 910,
+    y: 400,
+    width: 360,
     groupId: gGrowthId,
     title: 'Polish Dark-Mode Contrast',
     summary:

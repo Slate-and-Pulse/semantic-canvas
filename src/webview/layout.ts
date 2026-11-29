@@ -3,7 +3,7 @@ import { AxisVisualData, Card, Group, QuadrantVisualData } from '../shared/schem
 export type AxisVisual = AxisVisualData;
 export type QuadrantVisual = QuadrantVisualData;
 
-export const DEFAULT_CARD_WIDTH = 250;
+export const DEFAULT_CARD_WIDTH = 440;
 export const COLLAPSE_ZOOM_THRESHOLD = 0.5;
 export const ZOOM_HYSTERESIS_BAND = 0.04;
 
@@ -424,7 +424,7 @@ export function computeAxisLayout(
     .filter((x): x is { card: Card; value: number } => Boolean(x.card))
     .sort((a, b) => a.value - b.value);
 
-  const width = Math.max(1050, ordered.length * 260);
+  const width = Math.max(1280, ordered.length * Math.round(DEFAULT_CARD_WIDTH * 0.9));
   const placed: Rect[] = [];
   const positions = new Map<string, { x: number; y: number }>();
 
@@ -491,7 +491,7 @@ export function computeQuadrantLayout(
     };
   });
 
-  const planeW = clamp(Math.max(1180, ordered.length * 195), 1180, 2800);
+  const planeW = clamp(Math.max(1480, ordered.length * 270), 1480, 3400);
   const planeH = clamp(Math.max(920, ordered.length * 175), 920, 2400);
   const midX = Math.round(planeW / 2 + DEFAULT_CARD_WIDTH / 2);
   const midY = Math.round(planeH / 2 + 120);
@@ -578,4 +578,87 @@ export function computeTidyLayout(
     placedCards.push({ ...c, x: fx, y: fy });
   }
   return positions;
+}
+
+/**
+ * Non-destructive visual de-overlap resolver: when cards expand on zoom-in (e.g. Detail tier)
+ * or open inline drawers and their actual rendered bounds collide, gently shifts overlapping
+ * cards apart for rendering without mutating persisted `.semcanvas` coordinates.
+ * Returns the original `cards` reference with zero allocations when no overlaps exist.
+ */
+export function resolveVisualOverlaps(
+  cards: Card[],
+  hiddenIds: Set<string>,
+  measuredHeights?: Map<string, number>,
+  skipIds?: Set<string>,
+  pad = 22
+): Card[] {
+  if (cards.length < 2) return cards;
+
+  const activeIndices: number[] = [];
+  const rects: Rect[] = [];
+  for (let i = 0; i < cards.length; i += 1) {
+    const c = cards[i];
+    if (hiddenIds.has(c.id) || skipIds?.has(c.id)) continue;
+    activeIndices.push(i);
+    rects.push(getCardRect(c, measuredHeights));
+  }
+  if (activeIndices.length < 2) return cards;
+
+  // Fast path: check if any two visible cards actually collide (ignoring micro-touches < 2px)
+  let hasCollision = false;
+  for (let i = 0; i < rects.length && !hasCollision; i += 1) {
+    const a = rects[i];
+    for (let j = i + 1; j < rects.length; j += 1) {
+      const b = rects[j];
+      if (a.x < b.x + b.w - 2 && a.x + a.w > b.x + 2 && a.y < b.y + b.h - 2 && a.y + a.h > b.y + 2) {
+        hasCollision = true;
+        break;
+      }
+    }
+  }
+  if (!hasCollision) return cards;
+
+  // Sort active items stably top-to-bottom, left-to-right so top/left anchors stay steady
+  const order = activeIndices
+    .map((origIdx, k) => ({
+      origIdx,
+      card: cards[origIdx],
+      x: rects[k].x,
+      y: rects[k].y,
+      w: rects[k].w,
+      h: rects[k].h,
+    }))
+    .sort((a, b) => a.y - b.y || a.x - b.x || a.card.id.localeCompare(b.card.id));
+
+  for (let pass = 0; pass < 6; pass += 1) {
+    let moved = false;
+    for (let i = 0; i < order.length; i += 1) {
+      const a = order[i];
+      for (let j = i + 1; j < order.length; j += 1) {
+        const b = order[j];
+        const ox = Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x, b.x);
+        const oy = Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y, b.y);
+        if (ox > 0 && oy > 0) {
+          // Prefer pushing downward when cards are vertically stacked (typical Detail zoom expansion)
+          const sameColumn = Math.abs(a.x - b.x) < Math.min(a.w, b.w) * 0.65;
+          if (sameColumn || oy <= ox * 1.25) {
+            b.y = Math.round(a.y + a.h + pad);
+          } else {
+            b.x = Math.round(a.x + a.w + pad);
+          }
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  const out = [...cards];
+  for (const item of order) {
+    if (item.x !== item.card.x || item.y !== item.card.y) {
+      out[item.origIdx] = { ...item.card, x: item.x, y: item.y };
+    }
+  }
+  return out;
 }

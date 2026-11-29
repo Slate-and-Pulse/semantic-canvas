@@ -142,7 +142,7 @@
         },
         "semanticCanvas.lensPresets": {
           "type": "array",
-          "description": "Configurable persona-based analytical lens presets shown in the in-place Lens Carousel picker.",
+          "description": "Configurable analytical lens presets shown in the in-place Lens Carousel picker.",
           "default": [
             {
               "id": "curious-9yo",

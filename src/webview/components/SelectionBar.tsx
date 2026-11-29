@@ -31,6 +31,18 @@ export function SelectionBar({
   return (
     <div class="sel-bar" id="sel-bar" onPointerDown={e => e.stopPropagation()}>
       <span class="sel-count">{count} selected</span>
+      <button type="button" data-sel="group" onClick={onGroupSelected}>
+        <Icon name="themes" /> Group
+      </button>
+      {hasGroupedCards && (
+        <button type="button" data-sel="ungroup" onClick={onUngroupSelected}>
+          Ungroup
+        </button>
+      )}
+      <button type="button" class="danger" data-sel="del" onClick={onDeleteSelected}>
+        <Icon name="trash" /> Delete
+      </button>
+      <div class="sel-sep" aria-hidden="true" />
       <button type="button" data-sel="lens" onClick={onOpenLenses}>
         <Icon name="lens" /> Lenses
       </button>
@@ -47,19 +59,8 @@ export function SelectionBar({
           <Icon name="merge" /> Merge
         </button>
       )}
-      <button type="button" data-sel="group" onClick={onGroupSelected}>
-        <Icon name="themes" /> Group
-      </button>
       <button type="button" data-sel="synthesize" onClick={onSynthesize}>
         <Icon name="sparkle" /> Synthesize .md
-      </button>
-      {hasGroupedCards && (
-        <button type="button" data-sel="ungroup" onClick={onUngroupSelected}>
-          Ungroup
-        </button>
-      )}
-      <button type="button" class="danger" data-sel="del" onClick={onDeleteSelected}>
-        <Icon name="trash" /> Delete
       </button>
       <button type="button" data-sel="clear" title="Clear selection (Esc)" onClick={onClear}>
         <Icon name="x" />

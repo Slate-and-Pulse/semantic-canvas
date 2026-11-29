@@ -11,12 +11,12 @@ export interface HelpPopoverProps {
 const CAPABILITIES: { name: string; where: string; desc: string }[] = [
   {
     name: 'Ask & Debate',
-    where: 'Top bar "Ask / Debate", card chat icon, or Shift+Drag',
-    desc: 'Open a multi-turn debate grounded in selected cards or the entire board; spawn replies onto the canvas.',
+    where: 'Top-right AI bar "Ask", card chat icon, or Shift+Drag',
+    desc: 'Open a resizable, font-scaled multi-turn debate grounded in selected cards or the entire board; spawn replies onto the canvas.',
   },
   {
     name: 'Synthesize to Markdown',
-    where: 'Top bar "Synthesize", Export menu, or Shift+Drag',
+    where: 'Top-right AI bar "Synthesize", Export menu, or Shift+Drag',
     desc: 'Turn the whole canvas or selected cards into a structured Markdown spec, brief, or essay.',
   },
   {
@@ -25,9 +25,9 @@ const CAPABILITIES: { name: string; where: string; desc: string }[] = [
     desc: 'Keep 2D Quadrant, 1D Axis, or Theme layouts as persistent views you can edit inside without losing your Concept Map.',
   },
   {
-    name: 'Persona-Based Lenses',
+    name: 'In-Place Lenses',
     where: 'Card "Lenses" button, Tab/Shift+Tab, or Shift+Drag',
-    desc: 'Reframe any card in place through 9 grounded human perspectives (Curious 9-Year-Old, Skeptical Reviewer, Systems Thinker, etc.).',
+    desc: 'Reframe any card in place through 9 grounded lenses (Curious 9-Year-Old, Skeptical Reviewer, Thoughtful Contrarian, Outside Reader, and 5 more).',
   },
   {
     name: 'Unfold & Stress-Test',
@@ -41,12 +41,12 @@ const CAPABILITIES: { name: string; where: string; desc: string }[] = [
   },
   {
     name: 'Hide / Show Links & Bridges',
-    where: 'Top bar Links button or press L',
+    where: 'Top-left "Hide links" button or press L',
     desc: 'Cleanly hide all curved links and bridge connectors per view (great inside 2D Quadrants) without deleting any edges.',
   },
   {
     name: 'Canvas Goal & Contradictions',
-    where: 'Top bar "Goal…" & Organize menu',
+    where: 'Top-right AI bar "Goal…" & Organize menu',
     desc: 'Set a persistent Goal to ground all AI operations and scan the canvas for conflicting claims.',
   },
 ];
@@ -56,7 +56,7 @@ const SHORTCUTS: [string, string][] = [
   ['Shift + Drag', 'Marquee-select multiple cards (Ask, Lenses, Group, Bridge, Synthesize)'],
   ['Drag onto card', 'Combine two cards: Synthesize, Compare, Resolve, or Group'],
   ['Arrow / hjkl', 'Move spatial focus to the nearest card in that direction'],
-  ['Tab / Shift+Tab', 'Cycle in-place Persona Lenses on the selected card'],
+  ['Tab / Shift+Tab', 'Cycle in-place Lenses on the selected card'],
   ['Enter / Shift+Enter', 'Edit selected card inline / open Comfortable Reader'],
   ['/', 'Open Spotlight (instant local filter; Shift+Enter for AI semantic search)'],
   ['L', 'Toggle hiding / showing all links and bridges in the current view'],

@@ -184,8 +184,9 @@ export function applyPinchApart(doc: CanvasDocument, cardId: string): BackResult
 
   if (restored.length > 1) {
     const cols = Math.ceil(Math.sqrt(restored.length));
-    const spacingX = 280;
-    const spacingY = 210;
+    const maxW = restored.reduce((m, rc) => Math.max(m, rc.width || 440), 280);
+    const spacingX = maxW + 48;
+    const spacingY = 230;
     const totalW = (Math.min(restored.length, cols) - 1) * spacingX;
     const rows = Math.ceil(restored.length / cols);
     const totalH = (rows - 1) * spacingY;

@@ -118,7 +118,7 @@ function fakeReply(prompt) {
     ]);
   }
   if (prompt.includes('analytical reframing engine') && prompt.includes('</lens>')) {
-    const isRisk = /operational risks/i.test(prompt);
+    const isRisk = /(operational risks|seasoned practitioner)/i.test(prompt);
     return JSON.stringify({
       title: isRisk ? 'Operational Risk View' : 'Inverted Claim',
       summary: isRisk ? 'Key rollout risk surfaced.' : 'Opposing takeaway.',
@@ -299,13 +299,15 @@ const defaultConfig = {
   isDemo: false,
   maxConcurrentRequests: 2,
   lensPresets: [
-    { id: 'why', label: 'Why?', prompt: 'Ask "Why?" recursively to uncover root purpose.' },
-    { id: 'reverse', label: 'Reverse', prompt: 'Produce the strongest opposing statement.' },
-    { id: 'skeptical_reviewer', label: 'Skeptical Reviewer', prompt: 'Critique as a skeptical reviewer.' },
-    { id: 'non_technical', label: 'Non-Technical Reader', prompt: 'Explain for non-technical readers.' },
-    { id: 'first_principles', label: 'First-Principles Core', prompt: 'Strip to first principles.' },
-    { id: 'operational_risks', label: 'Operational Risks', prompt: 'What are the operational risks?' },
-    { id: 'spec_readiness', label: 'Spec Readiness', prompt: 'Evaluate spec readiness.' },
+    { id: 'curious-9yo', label: 'Curious 9-Year-Old', prompt: 'Ask "why does that have to be true?" repeatedly.' },
+    { id: 'skeptical-reviewer', label: 'Skeptical Reviewer', prompt: 'Stress-test reasoning and flag weak evidence.' },
+    { id: 'thoughtful-contrarian', label: 'Thoughtful Contrarian', prompt: 'Build the strongest case for the opposite conclusion.' },
+    { id: 'outside-reader', label: 'Outside Reader', prompt: 'Flag insider jargon and missing context.' },
+    { id: 'patient-teacher', label: 'Patient Teacher', prompt: 'Translate into an intuitive mental model or analogy.' },
+    { id: 'strict-editor', label: 'Strict Editor', prompt: 'Strip hedging and filler down to the sharpest claim.' },
+    { id: 'seasoned-practitioner', label: 'Seasoned Practitioner', prompt: 'Test as a seasoned practitioner against real-world execution risks.' },
+    { id: 'systems-thinker', label: 'Systems Thinker', prompt: 'Trace dependencies, feedback loops, and second-order effects.' },
+    { id: 'future-historian', label: 'Future Historian', prompt: 'Look back ten years from now on what endured.' },
   ],
 };
 
@@ -472,17 +474,17 @@ const defaultConfig = {
   ok('SelectionBar appears for 2+ selected cards', await page.evaluate(() => Boolean(document.getElementById('sel-bar'))));
   await page.click('[data-sel="lens"]');
   ok(
-    'LensPicker shows universal core presets (including Why?) first with + More toggle',
+    'LensPicker shows Core 4 lenses first with + More toggle hiding extended lenses',
     await page.evaluate(() => {
       const picker = document.querySelector('.sel-lens-popover [data-lens-picker="1"]');
-      const hasWhy = Boolean(picker?.querySelector('[data-preset="why"]'));
-      const hasRiskBeforeMore = Boolean(picker?.querySelector('[data-preset="operational_risks"]'));
+      const hasCore = Boolean(picker?.querySelector('[data-preset="curious-9yo"]'));
+      const hasExtendedBeforeMore = Boolean(picker?.querySelector('[data-preset="seasoned-practitioner"]'));
       const hasMoreBtn = Boolean(picker?.querySelector('[data-lens-more="1"]'));
-      return hasWhy && !hasRiskBeforeMore && hasMoreBtn;
+      return hasCore && !hasExtendedBeforeMore && hasMoreBtn;
     })
   );
   await page.click('.sel-lens-popover [data-lens-more="1"]');
-  await page.click('.sel-lens-popover [data-preset="operational_risks"]');
+  await page.click('.sel-lens-popover [data-preset="seasoned-practitioner"]');
   await page.waitForTimeout(250);
   ok(
     'multi-card lens applies in-place to every selected card with zero cards spawned',
@@ -490,7 +492,7 @@ const defaultConfig = {
       const d = window.__SC__.getDoc();
       return (
         d.cards.length === 2 &&
-        d.cards.every(c => c.lenses && c.lenses.length === 1 && c.lenses[0].presetId === 'operational_risks') &&
+        d.cards.every(c => c.lenses && c.lenses.length === 1 && c.lenses[0].presetId === 'seasoned-practitioner') &&
         document.querySelectorAll('[data-lens-carousel="1"]').length === 2
       );
     })
@@ -1538,12 +1540,148 @@ const defaultConfig = {
     await page.evaluate(() => Boolean(document.getElementById('focus-breadcrumb')))
   );
 
+  // Top toolbar spatial-left / AI-right layout + Distill -> Card aligned over group box + Detail-zoom zero overlap
+  ok(
+    'top toolbar groups Canvas controls on left and AI Reasoning (Goal, Ask, Synthesize) on right',
+    await page.evaluate(() => {
+      const ids = ['#brand-btn', '#org', '#fit', '#links-toggle-btn', '#spot-btn', '#add', '#imb', '#goal-btn', '#ask-btn', '#synth-btn'];
+      const xs = ids.map(sel => document.querySelector(sel)?.getBoundingClientRect().left ?? -1);
+      return xs.every(x => x >= 0) && xs.every((x, i) => i === 0 || x > xs[i - 1]);
+    })
+  );
+
+  // Verify Distill -> Card sits directly over the expanded group box (not sticking out to the right) even when zoomed out
+  await page.click('#help-btn');
+  await page.waitForTimeout(40);
+  await page.click('[data-help-demo="1"]');
+  await page.waitForTimeout(40);
+  await page.click('[data-load-demo="tasks"]');
+  await page.waitForTimeout(140);
+  await page.evaluate(() => window.__SC__.setView({ S: 0.72, PX: 40, PY: 100 }));
+  await page.waitForTimeout(80);
+  ok(
+    'Distill -> Card sits flush over the top-right edge of the expanded group box at 0.72x zoom',
+    await page.evaluate(() => {
+      const gb = document.querySelector('#lk rect.gb')?.getBoundingClientRect();
+      const btn = document.querySelector('.group-distill-btn')?.getBoundingClientRect();
+      return Boolean(gb && btn) && btn.right <= gb.right + 4 && btn.left >= gb.left - 4;
+    })
+  );
+
+  // Verify zooming into Detail tier on Tasks demo produces ZERO overlapping cards
+  await page.evaluate(() => window.__SC__.setView({ S: 1.65, PX: 40, PY: 80 }));
+  await page.waitForTimeout(120);
+  ok(
+    'zooming into Detail tier on Tasks demo avoids card overlaps',
+    await page.evaluate(() => {
+      const rects = [...document.querySelectorAll('.card:not(.hidden)')].map(el => el.getBoundingClientRect());
+      for (let i = 0; i < rects.length; i += 1) {
+        for (let j = i + 1; j < rects.length; j += 1) {
+          const a = rects[i];
+          const b = rects[j];
+          const overlaps = a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2;
+          if (overlaps) return false;
+        }
+      }
+      return rects.length >= 2;
+    })
+  );
+
+  // Verify stale 9-item legacy config auto-upgrades in webview to exact Core 4 + Extended 5 lenses, with zero "persona" wording
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'config',
+          config: {
+            modelLabel: 'Fake Copilot',
+            modelAvailable: true,
+            isDemo: false,
+            maxConcurrentRequests: 2,
+            lensPresets: [
+              { id: 'why', label: 'Why?', prompt: 'old' },
+              { id: 'reverse', label: 'Reverse', prompt: 'old' },
+              { id: 'operational_risks', label: 'Operational Risks', prompt: 'old' },
+              { id: 'non_technical', label: 'Non-Technical Reader', prompt: 'old' },
+              { id: 'spec_readiness', label: 'Spec Readiness', prompt: 'old' },
+              { id: 'skeptical_reviewer', label: 'Skeptical Reviewer', prompt: 'old' },
+              { id: 'end_user_friction', label: 'End-User Friction', prompt: 'old' },
+              { id: 'first_principles', label: 'First-Principles Core', prompt: 'old' },
+              { id: 'second_order', label: 'Second-Order Effects', prompt: 'old' },
+            ],
+          },
+        },
+      })
+    );
+  });
+  await page.evaluate(() => window.__SC__.setView({ S: 0.9, PX: 40, PY: 80 }));
+  await page.waitForTimeout(80);
+  await page.click('.card [data-a="lens"]');
+  await page.waitForTimeout(60);
+  ok(
+    'LensPicker shows exact Core 4 (Curious 9-Year-Old, Skeptical Reviewer, Thoughtful Contrarian, Outside Reader) + More (5) and never shows the word persona',
+    await page.evaluate(() => {
+      const p = document.querySelector('[data-lens-picker="1"]');
+      const txt = p?.textContent || '';
+      const ph = p?.querySelector('input')?.getAttribute('placeholder') || '';
+      return (
+        txt.includes('Curious 9-Year-Old') &&
+        txt.includes('Skeptical Reviewer') &&
+        txt.includes('Thoughtful Contrarian') &&
+        txt.includes('Outside Reader') &&
+        txt.includes('+ More (5)') &&
+        !txt.includes('Why?') &&
+        !/persona/i.test(txt) &&
+        !/persona/i.test(ph)
+      );
+    })
+  );
+  await page.click('[data-lens-picker="1"] [data-lens-more="1"]');
+  await page.waitForTimeout(40);
+  ok(
+    'LensPicker + More reveals all 5 extended lenses (Patient Teacher, Strict Editor, Seasoned Practitioner, Systems Thinker, Future Historian)',
+    await page.evaluate(() => {
+      const txt = document.querySelector('[data-lens-picker="1"]')?.textContent || '';
+      return (
+        txt.includes('Patient Teacher') &&
+        txt.includes('Strict Editor') &&
+        txt.includes('Seasoned Practitioner') &&
+        txt.includes('Systems Thinker') &&
+        txt.includes('Future Historian')
+      );
+    })
+  );
+
+  // Verify new cards (+ Text) start wider by default (420px) with all 6 action buttons on a single row
+  await page.click('#add');
+  await page.waitForTimeout(100);
+  const newCardLayout = await page.evaluate(() => {
+    const cards = window.__SC__.getDoc().cards;
+    const newest = cards[cards.length - 1];
+    const el = document.querySelector(`.card[data-id="${newest.id}"]`);
+    const rect = el?.getBoundingClientRect();
+    const btns = [...(el?.querySelectorAll('.act button') || [])];
+    const tops = btns.map(b => Math.round(b.getBoundingClientRect().top));
+    const singleRow = tops.length === 6 && Math.max(...tops) - Math.min(...tops) <= 2;
+    return {
+      width: newest.width,
+      btnCount: btns.length,
+      singleRow,
+      aspectRatio: rect ? +(rect.width / Math.max(1, rect.height)).toFixed(2) : 0,
+    };
+  });
+  ok(
+    'new + Text card defaults to wider landscape proportions (440px) fitting all 6 action buttons on 1 row',
+    newCardLayout.width === 440 && newCardLayout.singleRow && newCardLayout.aspectRatio >= 1.5,
+    JSON.stringify(newCardLayout)
+  );
+
   // 150-card viewport culling + hysteresis oscillation benchmark
   await page.evaluate(() => {
     const cards150 = Array.from({ length: 150 }, (_, i) => ({
       id: `c_bench_${i}`,
       kind: 'note',
-      x: (i % 15) * 320,
+      x: (i % 15) * 480,
       y: Math.floor(i / 15) * 240,
       groupId: null,
       title: `Concept ${i + 1}`,

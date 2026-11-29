@@ -70,6 +70,7 @@ import {
   nextGroupCollapsed,
   nextZoomLevel,
   overlapsAny,
+  resolveVisualOverlaps,
 } from '../src/webview/layout';
 import { LocalSearchIndex } from '../src/webview/searchIndex';
 import { SpatialGridIndex, edgeIntersectsViewport } from '../src/webview/spatialIndex';
@@ -874,5 +875,21 @@ describe('v0.2.2 Engine Scale, Saved Views, Personas & Reliability', () => {
         assert.equal(overlap, false, `cards ${i} and ${j} must not overlap at Detail zoom`);
       }
     }
+  });
+
+  it('non-destructively separates overlapping cards on zoom-in via resolveVisualOverlaps', () => {
+    const a = createCard({ id: 'c_top', x: 40, y: 40, width: 250, parts: [createPart('Top')] });
+    const b = createCard({ id: 'c_bot', x: 40, y: 220, width: 250, parts: [createPart('Bottom')] });
+    // At Summary zoom (~150px tall), no overlap -> returns exact original reference
+    const summaryH = new Map([['c_top', 150], ['c_bot', 150]]);
+    const same = resolveVisualOverlaps([a, b], new Set(), summaryH);
+    assert.equal(same[0], a);
+    assert.equal(same[1], b);
+
+    // At Detail zoom (~320px tall), cards would overlap -> b shifts cleanly below a without mutating original b
+    const detailH = new Map([['c_top', 320], ['c_bot', 320]]);
+    const separated = resolveVisualOverlaps([a, b], new Set(), detailH, undefined, 24);
+    assert.equal(b.y, 220, 'original card coordinate must remain untouched');
+    assert.ok(separated[1].y >= a.y + 320 + 24, `expected bottom card pushed below top, got y=${separated[1].y}`);
   });
 });

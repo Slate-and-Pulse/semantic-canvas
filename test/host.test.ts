@@ -302,6 +302,19 @@ describe('extension host', () => {
     assert.equal(cfgMsg.config.lensPresets.length, 9);
     assert.equal(cfgMsg.config.lensPresets[0].id, 'curious-9yo');
     assert.equal(cfgMsg.config.maxConcurrentRequests, 2);
+
+    // Stale pre-0.2.2 default presets in user settings auto-upgrade to the 9 personas
+    state.cfg.lensPresets = [
+      { id: 'why', label: 'Why?', prompt: 'old why' },
+      { id: 'reverse', label: 'Reverse', prompt: 'old reverse' },
+    ];
+    ed.posted.length = 0;
+    await ed.send({ type: 'ready' });
+    const upgradedCfg = ed.posted.find(m => m.type === 'config') as {
+      config: { lensPresets: { id: string }[] };
+    };
+    assert.equal(upgradedCfg.config.lensPresets[0].id, 'curious-9yo');
+    state.cfg.lensPresets = DEFAULT_LENS_PRESETS;
   });
 
   it('picks Copilot first, falls back to any vscode.lm vendor, and supports Demo mode', async () => {

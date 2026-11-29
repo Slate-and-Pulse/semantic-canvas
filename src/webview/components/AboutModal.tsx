@@ -19,7 +19,7 @@ const SHORTCUTS: [string, string][] = [
   ['L', 'Hide / show all links & bridges'],
   ['M', 'Toggle Semantic Minimap'],
   ['Arrow / hjkl', 'Spatial card focus navigation'],
-  ['Tab / Shift+Tab', 'Cycle in-place Persona Lenses'],
+  ['Tab / Shift+Tab', 'Cycle in-place Lenses'],
   ['F / 0', 'Fit all cards to view'],
   ['Shift + Drag', 'Marquee multi-select cards'],
   ['Ctrl/Cmd + S', 'Save .semcanvas file'],

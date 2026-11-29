@@ -34,6 +34,7 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
 
   return (
     <div class="lens-picker" data-lens-picker="1" onPointerDown={e => e.stopPropagation()}>
+      <div class="lens-picker-hd">In-Place Lenses</div>
       <div class="lens-picker-grid">
         {visiblePresets.map(p => (
           <button
@@ -60,7 +61,7 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
       <div class="lens-picker-custom">
         <input
           value={customPrompt}
-          placeholder="Custom persona or lens prompt…"
+          placeholder="Custom lens prompt…"
           onInput={e => setCustomPrompt(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.key === 'Enter') submitCustom();

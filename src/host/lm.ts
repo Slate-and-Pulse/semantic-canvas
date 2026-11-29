@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { runDemoPrompt } from '../shared/demoProvider';
 import { HostConfigState, ModelTier, QueueJobInfo } from '../shared/protocol';
-import { DEFAULT_LENS_PRESETS, LensPreset } from '../shared/schema';
+import { LensPreset, normalizeLensPresets } from '../shared/schema';
 
 export const DEMO_MODEL_FAMILY = 'demo';
 
@@ -17,11 +17,7 @@ export function getMaxConcurrentRequests(): number {
 
 export function getLensPresets(): LensPreset[] {
   const raw = getExtensionConfig().get<LensPreset[]>('lensPresets');
-  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_LENS_PRESETS;
-  const valid = raw.filter(
-    p => p && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.prompt === 'string'
-  );
-  return valid.length > 0 ? valid : DEFAULT_LENS_PRESETS;
+  return normalizeLensPresets(raw, 1);
 }
 
 export type ResolvedModel =

@@ -273,6 +273,23 @@ export function resolveLensPresetId(id: string | null | undefined): string | nul
   return LEGACY_LENS_ALIASES[id] ?? id;
 }
 
+/**
+ * Normalizes lens presets coming from VS Code settings or host config:
+ * if they match the stale pre-0.2.2 default roster (all legacy IDs), seamlessly upgrades
+ * them to the current 9-lens default roster while preserving custom user-defined presets.
+ */
+export function normalizeLensPresets(raw: LensPreset[] | undefined, minLegacyCount = 1): LensPreset[] {
+  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_LENS_PRESETS;
+  const valid = raw.filter(
+    p => p && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.prompt === 'string'
+  );
+  if (valid.length === 0) return DEFAULT_LENS_PRESETS;
+  if (valid.length >= minLegacyCount && valid.every(p => p.id in LEGACY_LENS_ALIASES)) {
+    return DEFAULT_LENS_PRESETS;
+  }
+  return valid;
+}
+
 export const DEFAULT_LENS_PRESETS: LensPreset[] = [
   {
     id: 'curious-9yo',
