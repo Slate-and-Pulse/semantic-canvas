@@ -1,0 +1,168 @@
+name: Release to VS Code Marketplace
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Run full build, tests, and packaging without publishing to Marketplace
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    name: Verify Suite & Build VSIX
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      vsix_file: ${{ steps.meta.outputs.vsix_file }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Verify version metadata
+        id: meta
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "vsix_file=semantic-canvas-${PKG_VERSION}.vsix" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${PKG_VERSION}" ]]; then
+            echo "::error::Git tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full verification suite
+        run: npm test
+
+      - name: Package VSIX
+        run: npm run package
+
+      - name: Upload verified VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-vsix-${{ steps.meta.outputs.version }}
+          path: semantic-canvas-${{ steps.meta.outputs.version }}.vsix
+          retention-days: 30
+
+  publish:
+    name: Publish (Requires Environment Approval)
+    needs: verify-and-package
+    runs-on: ubuntu-latest
+    # Configure Required Reviewers on the "marketplace-release" environment in GitHub Settings
+    # so publishing waits for explicit maintainer approval.
+    environment:
+      name: marketplace-release
+      url: https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies (vsce)
+        run: npm ci
+
+      - name: Download verified VSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: release-vsix-${{ needs.verify-and-package.outputs.version }}
+          path: .
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        env:
+          REL_VERSION: ${{ needs.verify-and-package.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const ver = process.env.REL_VERSION;
+            const raw = fs.readFileSync("CHANGELOG.md", "utf8");
+            const escaped = ver.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(`## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|$)`);
+            const m = raw.match(re);
+            const body = (m ? m[1].trim() : `Semantic Canvas v${ver}`) + "\n";
+            fs.writeFileSync("release-notes.md", body);
+          '
+
+      - name: Authenticate via Azure OIDC (if configured)
+        if: ${{ inputs.dry_run != true && vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Publish VSIX to VS Code Marketplace (OIDC)
+        if: ${{ inputs.dry_run != true && vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' }}
+        env:
+          VSIX_FILE: ${{ needs.verify-and-package.outputs.vsix_file }}
+        run: npx @vscode/vsce publish --azure-credential --packagePath "$VSIX_FILE"
+
+      - name: Publish VSIX to VS Code Marketplace (PAT)
+        if: ${{ inputs.dry_run != true && (vars.AZURE_CLIENT_ID == '' || vars.AZURE_TENANT_ID == '' || vars.AZURE_SUBSCRIPTION_ID == '') }}
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VSIX_FILE: ${{ needs.verify-and-package.outputs.vsix_file }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::error::Neither Azure OIDC variables (AZURE_CLIENT_ID/AZURE_TENANT_ID/AZURE_SUBSCRIPTION_ID) nor VSCE_PAT secret are configured in the marketplace-release environment."
+            exit 1
+          fi
+          npx @vscode/vsce publish --packagePath "$VSIX_FILE" -p "$VSCE_PAT"
+
+      - name: Create or update GitHub Release
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL_VERSION: ${{ needs.verify-and-package.outputs.version }}
+          VSIX_FILE: ${{ needs.verify-and-package.outputs.vsix_file }}
+        run: |
+          TAG="v${REL_VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$VSIX_FILE" --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "$VSIX_FILE" \
+              --title "Semantic Canvas v${REL_VERSION}" \
+              --notes-file release-notes.md
+          fi
+
+      - name: Dry-run summary
+        if: ${{ inputs.dry_run == true }}
+        run: |
+          echo "Dry run succeeded for v${{ needs.verify-and-package.outputs.version }} (${{ needs.verify-and-package.outputs.vsix_file }}). Skipped Marketplace publish and GitHub Release."

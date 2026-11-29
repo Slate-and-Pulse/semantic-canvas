@@ -1,0 +1,86 @@
+name: Bump Version & Open Release PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Semantic version bump type
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    name: Prepare Release PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Bump package.json and package-lock.json
+        id: bump
+        env:
+          BUMP_TYPE: ${{ inputs.bump }}
+        run: |
+          NEW_VERSION=$(npm version "$BUMP_TYPE" --no-git-tag-version | sed 's/^v//')
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Bumped version to $NEW_VERSION"
+
+      - name: Scaffold CHANGELOG entry if missing
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const ver = process.env.NEW_VERSION;
+            const date = new Date().toISOString().slice(0, 10);
+            const path = "CHANGELOG.md";
+            const raw = fs.readFileSync(path, "utf8");
+            if (!raw.includes(`## [${ver}]`)) {
+              const marker = "## [";
+              const idx = raw.indexOf(marker);
+              const stub = `## [${ver}] - ${date}\n\n### Added\n- Release v${ver}.\n\n`;
+              const updated = idx >= 0 ? raw.slice(0, idx) + stub + raw.slice(idx) : raw + "\n" + stub;
+              fs.writeFileSync(path, updated);
+            }
+          '
+
+      - name: Build and verify unit + host tests
+        run: npm run build && npm run typecheck && npm run test:unit && npm run test:host
+
+      - name: Create release branch and Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          BRANCH="release/v${NEW_VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "chore(release): prepare v${NEW_VERSION}"
+          git push -u origin "$BRANCH"
+          gh pr create \
+            --title "Release v${NEW_VERSION}" \
+            --body "Automated version bump to **v${NEW_VERSION}**.\n\n### Next Steps\n1. Review and refine \`CHANGELOG.md\`.\n2. Wait for the **CI** check to pass.\n3. Merge this PR, then tag \`v${NEW_VERSION}\` (or run **Release to Marketplace** from Actions) and approve the \`marketplace-release\` deployment." \
+            --base main \
+            --head "$BRANCH"
