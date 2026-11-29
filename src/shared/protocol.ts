@@ -2,6 +2,14 @@ import { CardSource, LensPreset } from './schema';
 
 export type ModelTier = 'smart' | 'fast';
 
+export interface QueueJobInfo {
+  id: number;
+  label: string;
+  tier: ModelTier;
+  status: 'running' | 'queued';
+  startedAt: number;
+}
+
 export interface HostConfigState {
   modelLabel: string;
   modelAvailable: boolean;
@@ -14,8 +22,9 @@ export type WebviewToHostMessage =
   | { type: 'ready' }
   | { type: 'edit'; text: string }
   | { type: 'save'; text?: string }
-  | { type: 'llm'; id: number; prompt: string; tier: ModelTier }
+  | { type: 'llm'; id: number; prompt: string; tier: ModelTier; label?: string }
   | { type: 'cancel'; id: number }
+  | { type: 'cancelAll' }
   | { type: 'import' }
   | { type: 'pickModel' }
   | { type: 'open'; src: CardSource | string }
@@ -29,6 +38,7 @@ export type HostToWebviewMessage =
   | { type: 'saved' }
   | { type: 'config'; config: HostConfigState }
   | { type: 'llm'; id: number; text?: string; error?: string; code?: string }
+  | { type: 'queueState'; running: QueueJobInfo[]; queued: QueueJobInfo[] }
   | { type: 'addNote'; text: string; src: CardSource | null }
   | { type: 'importText'; text: string; name: string; src: CardSource | null }
   | { type: 'triggerSynthesize' };

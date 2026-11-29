@@ -9,7 +9,7 @@ export interface CustomAxisSheetProps {
 
 const AXIS_PRESETS: [string, string][] = [
   ['Effort', 'Impact'],
-  ['Short-term', 'Long-term'],
+  ['Cause', 'Effect'],
   ['Known', 'Unknown'],
   ['Low Risk', 'High Risk'],
   ['Problem', 'Solution'],
@@ -48,7 +48,7 @@ export function CustomAxisSheet({ onConfirm, onCancel }: CustomAxisSheetProps) {
               data-axis-preset={`${l}:${hLabel}`}
               onClick={() => onConfirm(l, hLabel)}
             >
-              {l} ↔ {hLabel}
+              <span>{l} vs {hLabel}</span>
             </button>
           ))}
         </div>
@@ -60,7 +60,9 @@ export function CustomAxisSheet({ onConfirm, onCancel }: CustomAxisSheetProps) {
             placeholder="Left end (0.0)"
             onInput={e => setLow(e.currentTarget.value)}
           />
-          <span class="axis-arrow">↔</span>
+          <span class="axis-arrow" aria-hidden="true">
+            <Icon name="axis" size={14} />
+          </span>
           <input
             data-axis-high="1"
             value={high}

@@ -1159,12 +1159,19 @@ const defaultConfig = {
     );
   });
   await page.waitForTimeout(160);
-  const perfCount = await page.evaluate(() => {
+  const perfRes = await page.evaluate(() => {
     window.__SC__.setView({ S: 0.45, PX: 40, PY: 60 });
     window.__SC__.setView({ S: 0.85, PX: -120, PY: -80 });
-    return document.querySelectorAll('.card').length;
+    return {
+      total: window.__SC__.getDoc().cards.length,
+      mounted: document.querySelectorAll('.card').length,
+    };
   });
-  ok('large 60-card canvas renders and pans/zooms cleanly without errors', perfCount === 60);
+  ok(
+    'large 60-card canvas culls off-screen DOM cards while preserving full model',
+    perfRes.total === 60 && perfRes.mounted > 0 && perfRes.mounted < 60,
+    JSON.stringify(perfRes)
+  );
 
   // ---------------- Interactive Help/Shortcuts Popover, Rotating Tips & Starter Demos ----------------
   const tipBefore = await page.locator('[data-hint-next="1"]').textContent();
@@ -1346,6 +1353,243 @@ const defaultConfig = {
   );
   await page.click('[data-thread-close="1"]');
   await page.waitForTimeout(40);
+
+  // ---------------- v0.2.2: Persistent 2D Quadrant Views, Non-Destructive Edit Exit, Hide Links, Toolbar Discoverability, Palette, Minimap, 150-Card Culling ----------------
+  const preQuadCoords = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    return Object.fromEntries(d.cards.map(c => [c.id, { x: c.x, y: c.y }]));
+  });
+  await page.click('[data-mode="arrange"]');
+  await page.waitForTimeout(50);
+  await page.click('[data-arr="quadrant"]');
+  await page.waitForTimeout(50);
+  await page.click('[data-quad-preset="Effort × Impact"]');
+  await page.waitForTimeout(220);
+
+  // Clicking top-bar Edit while arrangement is dirty MUST NOT destroy the 2D quadrant — it shows confirmation prompt
+  await page.click('[data-mode="edit"]');
+  await page.waitForTimeout(60);
+  ok(
+    'clicking Edit with unsaved 2D quadrant prompts instead of destroying arrangement',
+    await page.evaluate(() =>
+      window.__SC__.getMode() === 'arrange' &&
+      Boolean(document.getElementById('arrange-exit-prompt')) &&
+      Boolean(document.querySelector('[data-quadrant-visual="1"]'))
+    )
+  );
+
+  // Save as New View & Edit keeps the 2D quadrant active in Edit Mode while preserving Concept Map
+  await page.click('[data-arr-exit="save-view"]');
+  await page.waitForTimeout(100);
+  ok(
+    'Save as New View & Edit returns to Edit Mode with persisted 2D quadrant frame and View Tabs',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      return (
+        window.__SC__.getMode() === 'edit' &&
+        Boolean(document.querySelector('[data-quadrant-visual="1"]')) &&
+        Boolean(document.getElementById('view-tabs')) &&
+        (d.views?.length || 0) === 2
+      );
+    })
+  );
+
+  // Reloading persisted .semcanvas keeps the 2D quadrant view & crosshair intact
+  const savedQuadJson = await page.evaluate(() => JSON.stringify(window.__SC__.getDoc()));
+  await page.evaluate((raw) => {
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'load', text: raw } }));
+  }, savedQuadJson);
+  await page.waitForTimeout(80);
+  ok(
+    'reloading .semcanvas preserves persisted 2D quadrant overlay and view tabs',
+    await page.evaluate(() =>
+      Boolean(document.querySelector('[data-quadrant-visual="1"]')) &&
+      (window.__SC__.getDoc().views?.length || 0) === 2
+    )
+  );
+
+  // Switching back to Concept Map restores exact original coordinates without losing the Quadrant view
+  await page.click('[data-view-select="view-default"]');
+  await page.waitForTimeout(100);
+  ok(
+    'switching back to Concept Map restores exact pre-quadrant coordinates',
+    await page.evaluate((orig) => {
+      const d = window.__SC__.getDoc();
+      return d.cards.every(c => !orig[c.id] || (c.x === orig[c.id].x && c.y === orig[c.id].y));
+    }, preQuadCoords)
+  );
+
+  // Toggle Hide / Show Links & Bridges via top-bar button & L shortcut without deleting edges
+  const edgesBeforeHide = await page.evaluate(() => window.__SC__.getDoc().edges.length);
+  await page.click('#links-toggle-btn');
+  await page.waitForTimeout(60);
+  ok(
+    'Hide Links button hides all SVG edge curves while preserving doc.edges',
+    await page.evaluate((edgeCount) =>
+      document.querySelectorAll('.edge-curve').length === 0 &&
+      window.__SC__.getDoc().edges.length === edgeCount
+    , edgesBeforeHide)
+  );
+  await page.keyboard.press('l');
+  await page.waitForTimeout(60);
+  ok(
+    'pressing L restores hidden links & bridges',
+    await page.evaluate(() => document.querySelectorAll('.edge-curve').length > 0)
+  );
+
+  // Visible top-bar Ask / Debate & Synthesize buttons (with zero selection)
+  await page.evaluate(() => window.__SC__.selectCards([]));
+  await page.waitForTimeout(30);
+  await page.click('#ask-btn');
+  await page.waitForTimeout(60);
+  ok(
+    'top-bar Ask / Debate button opens whole-canvas thread drawer without needing Shift+Drag',
+    await page.evaluate(() => {
+      const d = document.getElementById('thread-drawer');
+      return Boolean(d) && d.textContent.includes('Entire canvas');
+    })
+  );
+  const threadWidthBefore = await page.evaluate(() => document.getElementById('thread-drawer')?.offsetWidth || 0);
+  await page.click('[data-thread-fs="up"]');
+  await page.click('[data-thread-wide="1"]');
+  await page.waitForTimeout(40);
+  ok(
+    'Ask & Debate drawer supports font-size stepper (15px -> 16px) and panel expansion/resize handle',
+    await page.evaluate((prevW) => {
+      const d = document.getElementById('thread-drawer');
+      const fsVal = d?.querySelector('[data-thread-fs-val="1"]')?.textContent?.trim();
+      const hasResize = Boolean(d?.querySelector('[data-thread-resize="1"]'));
+      return fsVal === '16px' && hasResize && (d?.offsetWidth || 0) > prevW;
+    }, threadWidthBefore)
+  );
+  await page.click('[data-thread-close="1"]');
+  await page.waitForTimeout(40);
+
+  // Arrange bar shows aligned Abstract vs Concrete and Short-term vs Long-term axis presets
+  await page.click('[data-mode="arrange"]');
+  await page.waitForTimeout(50);
+  ok(
+    'ArrangeBar shows Abstract vs Concrete and Short-term vs Long-term without misaligned Unicode arrows',
+    await page.evaluate(() => {
+      const bar = document.getElementById('arrange-bar');
+      const text = bar?.textContent || '';
+      return (
+        text.includes('Abstract vs Concrete') &&
+        text.includes('Short-term vs Long-term') &&
+        !text.includes('↔')
+      );
+    })
+  );
+  await page.click('[data-arr="cancel"]');
+  await page.waitForTimeout(40);
+
+  await page.click('#synth-btn');
+  await page.waitForTimeout(60);
+  ok(
+    'top-bar Synthesize button opens Synthesize to Markdown sheet directly',
+    await page.evaluate(() => Boolean(document.getElementById('export-sheet')))
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+
+  // Upgraded ? Help Guide includes Capabilities tab documenting Ask & Debate, Synthesize, Saved Views, Hide Links
+  await page.click('#help-btn');
+  await page.waitForTimeout(50);
+  await page.click('[data-help-tab="features"]');
+  await page.waitForTimeout(40);
+  ok(
+    'Help (?) Capabilities tab documents Ask & Debate, Synthesize, Saved Views, and Hide Links',
+    await page.evaluate(() => {
+      const t = document.querySelector('[data-help-features="1"]')?.textContent || '';
+      return (
+        t.includes('Ask & Debate') &&
+        t.includes('Synthesize to Markdown') &&
+        t.includes('Saved Spatial Views') &&
+        t.includes('Hide / Show Links')
+      );
+    })
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+
+  // Canvas Action Palette (Ctrl+K) + Semantic Minimap (M) + Focus Breadcrumb at Detail zoom
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(60);
+  ok(
+    'Ctrl+K opens context-aware Canvas Action Palette',
+    await page.evaluate(() => Boolean(document.getElementById('action-palette')))
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+
+  await page.keyboard.press('m');
+  await page.waitForTimeout(50);
+  ok(
+    'pressing M opens collapsible Semantic Minimap',
+    await page.evaluate(() => Boolean(document.getElementById('minimap')))
+  );
+  await page.keyboard.press('m');
+  await page.waitForTimeout(40);
+
+  await page.evaluate(() => window.__SC__.setView({ S: 1.7, PX: 120, PY: 120 }));
+  await page.waitForTimeout(60);
+  ok(
+    'Detail zoom displays Focus Breadcrumb pill',
+    await page.evaluate(() => Boolean(document.getElementById('focus-breadcrumb')))
+  );
+
+  // 150-card viewport culling + hysteresis oscillation benchmark
+  await page.evaluate(() => {
+    const cards150 = Array.from({ length: 150 }, (_, i) => ({
+      id: `c_bench_${i}`,
+      kind: 'note',
+      x: (i % 15) * 320,
+      y: Math.floor(i / 15) * 240,
+      groupId: null,
+      title: `Concept ${i + 1}`,
+      summary: `Summary for concept ${i + 1}.`,
+      summaryPinned: false,
+      status: 'ready',
+      parts: [{ id: `p_bench_${i}`, text: `Body prose for concept ${i + 1}.` }],
+      source: null,
+      svg: null,
+    }));
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'load',
+          text: JSON.stringify({
+            schemaVersion: 2,
+            canvasId: 'cv_bench150',
+            cards: cards150,
+            groups: [],
+            edges: [],
+            history: [],
+          }),
+        },
+      })
+    );
+  });
+  await page.waitForTimeout(140);
+  const benchRes = await page.evaluate(() => {
+    window.__SC__.setView({ S: 0.75, PX: 0, PY: 0 });
+    const mountedAtSummary = document.querySelectorAll('.card').length;
+    // Oscillate inside hysteresis deadband around 0.70 (0.68 <-> 0.72) — must stay at Summary (1)
+    window.__SC__.setView({ S: 0.68, PX: 0, PY: 0 });
+    const l1 = window.__SC__.getLevel();
+    window.__SC__.setView({ S: 0.72, PX: 0, PY: 0 });
+    const l2 = window.__SC__.getLevel();
+    return {
+      total: window.__SC__.getDoc().cards.length,
+      mountedAtSummary,
+      zeroFlicker: l1 === 1 && l2 === 1,
+    };
+  });
+  ok(
+    '150-card benchmark culls DOM nodes to visible viewport with zero zoom-tier hysteresis flicker',
+    benchRes.total === 150 && benchRes.mountedAtSummary > 0 && benchRes.mountedAtSummary < 50 && benchRes.zeroFlicker,
+    JSON.stringify(benchRes)
+  );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));
 

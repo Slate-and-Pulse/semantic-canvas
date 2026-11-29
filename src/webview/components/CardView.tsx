@@ -82,10 +82,14 @@ export interface CardViewProps {
   onPartTextBlur: (cardId: string) => void;
 }
 
+const MAX_INLINE_TEXTAREA_H = 300;
+
 function autoGrow(el: HTMLTextAreaElement | null) {
   if (!el) return;
   el.style.height = 'auto';
-  el.style.height = `${el.scrollHeight}px`;
+  const nextH = Math.min(MAX_INLINE_TEXTAREA_H, el.scrollHeight);
+  el.style.height = `${nextH}px`;
+  el.style.overflowY = el.scrollHeight > MAX_INLINE_TEXTAREA_H ? 'auto' : 'hidden';
 }
 
 export function CardView(props: CardViewProps) {

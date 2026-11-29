@@ -1,7 +1,11 @@
-import { Card, Group } from '../shared/schema';
+import { AxisVisualData, Card, Group, QuadrantVisualData } from '../shared/schema';
+
+export type AxisVisual = AxisVisualData;
+export type QuadrantVisual = QuadrantVisualData;
 
 export const DEFAULT_CARD_WIDTH = 250;
 export const COLLAPSE_ZOOM_THRESHOLD = 0.5;
+export const ZOOM_HYSTERESIS_BAND = 0.04;
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
@@ -13,18 +17,62 @@ export function zoomLevel(scale: number): 0 | 1 | 2 {
   return 2;
 }
 
+/**
+ * Hysteresis-stabilized Optical Zoom tier transition:
+ * - Abstract (0) <-> Summary (1): enter Summary at >= 0.74, revert to Abstract at <= 0.66
+ * - Summary (1) <-> Detail (2): enter Detail at >= 1.54, revert to Summary at <= 1.46
+ */
+export function nextZoomLevel(scale: number, prev: 0 | 1 | 2): 0 | 1 | 2 {
+  const enterSummary = 0.74;
+  const leaveSummary = 0.66;
+  const enterDetail = 1.54;
+  const leaveDetail = 1.46;
+
+  if (prev === 0) {
+    if (scale >= enterDetail) return 2;
+    if (scale >= enterSummary) return 1;
+    return 0;
+  }
+  if (prev === 1) {
+    if (scale <= leaveSummary) return 0;
+    if (scale >= enterDetail) return 2;
+    return 1;
+  }
+  // prev === 2
+  if (scale <= leaveSummary) return 0;
+  if (scale <= leaveDetail) return 1;
+  return 2;
+}
+
 export function isGroupCollapsed(scale: number): boolean {
   return scale < COLLAPSE_ZOOM_THRESHOLD;
 }
 
-export function estimateCardHeight(card: Pick<Card, 'width' | 'parts'>): number {
+/**
+ * Hysteresis-stabilized group overview collapse threshold:
+ * - Collapse at <= 0.46, expand back at >= 0.54 (±0.04 deadband around 0.50).
+ */
+export function nextGroupCollapsed(scale: number, prevCollapsed: boolean): boolean {
+  if (prevCollapsed) {
+    return scale < 0.54;
+  }
+  return scale <= 0.46;
+}
+
+export function estimateCardHeight(card: Pick<Card, 'width' | 'parts'> & { summary?: string }): number {
   const w = card.width || DEFAULT_CARD_WIDTH;
-  const cpl = Math.max(14, Math.floor(w / 8.4));
-  const body = card.parts.reduce(
-    (sum, part) => sum + Math.max(2, Math.ceil(Math.min(part.text.length, 600) / cpl)) * 22 + 14,
-    0
-  );
-  return Math.min(500, 175 + body);
+  const cpl = Math.max(14, Math.floor((w - 28) / 8.2));
+  const summaryLines = card.summary ? Math.max(1, Math.ceil(Math.min(card.summary.length, 320) / cpl)) : 1;
+  const body = card.parts.reduce((sum, part) => {
+    const text = String(part.text || '').slice(0, 1200);
+    const wrappedLines = text
+      .split('\n')
+      .reduce((acc, line) => acc + Math.max(1, Math.ceil(line.length / cpl)), 0);
+    // Matches CardView autoGrow cap (300px per textarea) + part separator chrome
+    return sum + Math.min(300, Math.max(2, wrappedLines) * 23 + 12) + 14;
+  }, 0);
+  // Header + summary + chips/footer chrome (~150px) + Detail prose body
+  return Math.min(540, Math.max(210, 140 + summaryLines * 20 + body));
 }
 
 export interface Rect {
@@ -34,6 +82,7 @@ export interface Rect {
   h: number;
 }
 
+/** Visual bounding rect at the current zoom level (used for flush SVG edge ports & hit testing). */
 export function getCardRect(card: Card, measuredHeights?: Map<string, number>): Rect {
   const w = card.width || DEFAULT_CARD_WIDTH;
   const measured = measuredHeights?.get(card.id) || 0;
@@ -42,6 +91,21 @@ export function getCardRect(card: Card, measuredHeights?: Map<string, number>): 
     y: card.y,
     w,
     h: measured > 0 ? measured : estimateCardHeight(card),
+  };
+}
+
+/**
+ * Collision-safe bounding rect reserving full Detail-zoom height so layouts computed
+ * at Abstract or Summary zoom never overlap when the user zooms in to Detail.
+ */
+export function getLayoutCardRect(card: Card, measuredHeights?: Map<string, number>): Rect {
+  const w = card.width || DEFAULT_CARD_WIDTH;
+  const measured = measuredHeights?.get(card.id) || 0;
+  return {
+    x: card.x,
+    y: card.y,
+    w,
+    h: Math.max(measured, estimateCardHeight(card)),
   };
 }
 
@@ -57,7 +121,7 @@ export function overlapsAny(
 ): boolean {
   return cards.some(other => {
     if (skipIds?.has(other.id)) return false;
-    const b = getCardRect(other, measuredHeights);
+    const b = getLayoutCardRect(other, measuredHeights);
     return x < b.x + b.w + pad && x + w + pad > b.x && y < b.y + b.h + pad && y + h + pad > b.y;
   });
 }
@@ -88,7 +152,7 @@ export function findFreeSpot(
   // Guaranteed non-overlapping fallback to the right of all active cards
   const active = cards.filter(c => !skipIds?.has(c.id));
   const maxRight = active.reduce((mx, c) => {
-    const r = getCardRect(c, measuredHeights);
+    const r = getLayoutCardRect(c, measuredHeights);
     return Math.max(mx, r.x + r.w);
   }, x);
   return [Math.round(maxRight + 48), Math.round(y)];
@@ -107,10 +171,10 @@ export function computeSiblingColumnLayout(
   existingCards: Card[],
   measuredHeights?: Map<string, number>
 ): { x: number; y: number }[] {
-  const parentRect = getCardRect(parent, measuredHeights);
-  const gapY = 24;
+  const parentRect = getLayoutCardRect(parent, measuredHeights);
+  const gapY = 32;
   const gapX = 96;
-  const safeHeights = childHeights.map(h => Math.max(170, Math.round(h)));
+  const safeHeights = childHeights.map(h => Math.max(210, Math.round(h)));
   const totalH =
     safeHeights.reduce((sum, h) => sum + h, 0) + Math.max(0, safeHeights.length - 1) * gapY;
 
@@ -334,24 +398,18 @@ export function computeThemeLayout(
       row.forEach((c, colIdx) => {
         const w = c.width || DEFAULT_CARD_WIDTH;
         maxColW = Math.max(maxColW, w);
-        positions.set(c.id, { x: Math.round(x0 + colIdx * (w + 36)), y: Math.round(y) });
-        rowH = Math.max(rowH, getCardRect(c, measuredHeights).h);
+        positions.set(c.id, { x: Math.round(x0 + colIdx * (w + 42)), y: Math.round(y) });
+        rowH = Math.max(rowH, getLayoutCardRect(c, measuredHeights).h);
       });
-      y += Math.max(rowH, 200) + 48;
+      y += Math.max(rowH, 220) + 48;
     }
-    x0 += cols * (maxColW + 36) + 128;
+    x0 += cols * (maxColW + 42) + 136;
   }
 
   return positions;
 }
 
-export interface AxisVisual {
-  x0: number;
-  x1: number;
-  y: number;
-  low: string;
-  high: string;
-}
+export type { AxisVisualData, QuadrantVisualData };
 
 export function computeAxisLayout(
   scores: { cardId: string; value: number }[],
@@ -366,20 +424,20 @@ export function computeAxisLayout(
     .filter((x): x is { card: Card; value: number } => Boolean(x.card))
     .sort((a, b) => a.value - b.value);
 
-  const width = Math.max(900, ordered.length * 240);
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const width = Math.max(1050, ordered.length * 260);
+  const placed: Rect[] = [];
   const positions = new Map<string, { x: number; y: number }>();
 
   for (const item of ordered) {
-    const r = getCardRect(item.card, measuredHeights);
+    const r = getLayoutCardRect(item.card, measuredHeights);
     const x = Math.round(item.value * width);
     let y = 0;
-    for (let guard = 0; guard < 40; guard += 1) {
+    for (let guard = 0; guard < 60; guard += 1) {
       const hit = placed.find(
-        p => Math.abs(p.x - x) < r.w + 20 && y < p.y + p.h + 24 && y + r.h + 24 > p.y
+        p => x < p.x + p.w + 32 && x + r.w + 32 > p.x && y < p.y + p.h + 36 && y + r.h + 36 > p.y
       );
       if (!hit) break;
-      y = Math.round(hit.y + hit.h + 24);
+      y = Math.round(hit.y + hit.h + 36);
     }
     placed.push({ x, y, w: r.w, h: r.h });
     positions.set(item.card.id, { x, y });
@@ -391,17 +449,30 @@ export function computeAxisLayout(
   };
 }
 
-export interface QuadrantVisual {
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-  midX: number;
-  midY: number;
-  xLow: string;
-  xHigh: string;
-  yLow: string;
-  yHigh: string;
+/**
+ * Expands an existing 2D quadrant frame smoothly if cards were dragged outside its bounds
+ * while keeping the user's original midX/midY crosshair stable.
+ */
+export function expandQuadrantBounds(
+  quadrant: QuadrantVisual,
+  cards: Card[],
+  measuredHeights?: Map<string, number>
+): QuadrantVisual {
+  let x0 = quadrant.x0;
+  let x1 = quadrant.x1;
+  let y0 = quadrant.y0;
+  let y1 = quadrant.y1;
+  for (const c of cards) {
+    const r = getCardRect(c, measuredHeights);
+    x0 = Math.min(x0, Math.round(r.x - 56));
+    y0 = Math.min(y0, Math.round(r.y - 56));
+    x1 = Math.max(x1, Math.round(r.x + r.w + 56));
+    y1 = Math.max(y1, Math.round(r.y + r.h + 56));
+  }
+  if (x0 === quadrant.x0 && x1 === quadrant.x1 && y0 === quadrant.y0 && y1 === quadrant.y1) {
+    return quadrant;
+  }
+  return { ...quadrant, x0, x1, y0, y1 };
 }
 
 export function computeQuadrantLayout(
@@ -420,26 +491,26 @@ export function computeQuadrantLayout(
     };
   });
 
-  const planeW = clamp(Math.max(1040, ordered.length * 165), 1040, 2400);
-  const planeH = clamp(Math.max(760, ordered.length * 130), 760, 1800);
+  const planeW = clamp(Math.max(1180, ordered.length * 195), 1180, 2800);
+  const planeH = clamp(Math.max(920, ordered.length * 175), 920, 2400);
   const midX = Math.round(planeW / 2 + DEFAULT_CARD_WIDTH / 2);
-  const midY = Math.round(planeH / 2 + 80);
+  const midY = Math.round(planeH / 2 + 120);
 
   const placed: Rect[] = [];
   const positions = new Map<string, { x: number; y: number }>();
 
   const hitsPlaced = (x: number, y: number, w: number, h: number) =>
     placed.some(
-      p => x < p.x + p.w + 22 && x + w + 22 > p.x && y < p.y + p.h + 22 && y + h + 22 > p.y
+      p => x < p.x + p.w + 34 && x + w + 34 > p.x && y < p.y + p.h + 34 && y + h + 34 > p.y
     );
 
   let minX = 0;
   let minY = 0;
   let maxX = planeW + DEFAULT_CARD_WIDTH;
-  let maxY = planeH + 180;
+  let maxY = planeH + 240;
 
   for (const item of ordered) {
-    const r = getCardRect(item.card, measuredHeights);
+    const r = getLayoutCardRect(item.card, measuredHeights);
     const idealX = Math.round(item.sx * planeW);
     const idealY = Math.round((1 - item.sy) * planeH);
     let chosenX = idealX;
@@ -447,10 +518,10 @@ export function computeQuadrantLayout(
 
     if (hitsPlaced(idealX, idealY, r.w, r.h)) {
       let found = false;
-      for (let ring = 1; ring <= 20 && !found; ring += 1) {
-        const radius = ring * 64;
-        for (let k = 0; k < 12; k += 1) {
-          const angle = (k / 12) * Math.PI * 2;
+      for (let ring = 1; ring <= 28 && !found; ring += 1) {
+        const radius = ring * 76;
+        for (let k = 0; k < 16; k += 1) {
+          const angle = (k / 16) * Math.PI * 2;
           const tx = Math.round(idealX + Math.cos(angle) * radius);
           const ty = Math.round(idealY + Math.sin(angle) * radius);
           if (!hitsPlaced(tx, ty, r.w, r.h)) {
@@ -460,6 +531,10 @@ export function computeQuadrantLayout(
             break;
           }
         }
+      }
+      if (!found) {
+        chosenX = Math.round(maxX + 48);
+        chosenY = idealY;
       }
     }
 
@@ -497,7 +572,7 @@ export function computeTidyLayout(
   const positions = new Map<string, { x: number; y: number }>();
 
   for (const c of ordered) {
-    const r = getCardRect(c, measuredHeights);
+    const r = getLayoutCardRect(c, measuredHeights);
     const [fx, fy] = findFreeSpot(c.x, c.y, r.w, r.h, placedCards, undefined, measuredHeights);
     positions.set(c.id, { x: fx, y: fy });
     placedCards.push({ ...c, x: fx, y: fy });

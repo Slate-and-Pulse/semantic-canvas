@@ -5,6 +5,7 @@ import path from 'node:path';
 const watch = process.argv.includes('--watch');
 const outDir = path.resolve('dist');
 fs.mkdirSync(outDir, { recursive: true });
+const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
 
 function copyAssets() {
   const srcCss = path.resolve('src/webview/canvas.css');
@@ -47,6 +48,9 @@ const webviewConfig = {
   sourcemap: true,
   jsx: 'automatic',
   jsxImportSource: 'preact',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [cssPlugin],
 };
 

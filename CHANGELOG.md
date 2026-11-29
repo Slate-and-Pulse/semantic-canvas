@@ -2,6 +2,33 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.2] - 2026-11-29
+
+Fluid scale, persistent Saved Spatial Views (including editing inside 2D Quadrants), Persona-Based Lenses, and faster canvas controls.
+
+### Added
+- **Saved Spatial Views (Perspectives) & Non-Destructive Arrange → Edit**:
+  - Added additive `views[]` + `activeViewId` support in `.semcanvas` v2 to store multiple spatial layouts (freeform Concept Map, 2D Quadrants, 1D Axes, Theme groups) with persisted crosshair/axis overlays and smooth ~250ms view transitions.
+  - Upgraded **Arrange Mode** with **Save as New View** and **Apply Layout**, plus an inline confirmation prompt whenever clicking **Edit** (or pressing `Esc`) with unsaved arrangement changes so layouts are never silently destroyed.
+  - Added compact **View Tabs** with inline rename, duplicate, delete, `+ View`, and a **Show/Hide Axes** toggle so users can edit, drag, and add cards directly inside a 2D Quadrant view.
+- **Hide / Show Links & Bridges (`L`)**: Added a non-destructive top-bar toggle button and `L` shortcut (persisted per view) to hide all curved links and bridge connectors without deleting underlying edges.
+- **Toolbar Discoverability & Comprehensive `?` Guide**:
+  - Elevated **Ask / Debate** (working on selected cards *or* the entire canvas) and **Synthesize** (`.md`) directly into the top toolbar.
+  - Expanded the **`?` Guide & Shortcuts** popover into a two-tab reference covering all capabilities (with where to find them) and every keyboard shortcut.
+- **Persona-Based In-Place Lenses**: Replaced abstract lens names with 9 domain-agnostic human personas (**Curious 9-Year-Old**, **Skeptical Reviewer**, **Thoughtful Contrarian**, **Outside Reader**, plus **Patient Teacher**, **Strict Editor**, **Seasoned Practitioner**, **Systems Thinker**, and **Future Historian**) with anti-roleplay prompts, legacy lens ID compatibility, and offline Demo fixtures.
+- **P0 Engine Scale & Reliability**:
+  - Imperative `requestAnimationFrame` camera (`translate3d`/`scale`) with `±0.04` optical zoom and group-collapse hysteresis deadbands.
+  - 2D spatial grid viewport culling (250px overscan) and SVG edge virtualization for 150+ card boards.
+  - Deterministic `buildContextDigest` token budgeter (never truncating Canvas Goal), XML boundary-tag injection escaping, single-pass structured JSON repair fallback, content-addressed caching (FNV-1a hashes), and resilient `.semcanvas` loader warnings for dangling references.
+- **Speed-of-Thought Navigation & Orientation**:
+  - Instant local BM25/prefix/fuzzy **Spotlight** (`/` in `< 10 ms`) with explicit `Shift+Enter` / **Ask AI** semantic second gear.
+  - Directional keyboard focus (`Arrow` / `hjkl`), `Tab` / `Shift+Tab` lens cycling, `Enter` / `Shift+Enter` inline edit & Reader entry, and context-aware **Canvas Action Palette (`Ctrl+K` / `Cmd+K`)**.
+  - Collapsible **Semantic Minimap (`M`)**, Detail-tier **Focus Breadcrumb**, and top-bar **Active Job Queue Pill** with per-job and bulk cancellation.
+- **Polish & Collision Avoidance**:
+  - Widened **Ask & Debate** drawer (`500px` default) with a left-edge drag resize handle, **Expand** width toggle, and **A− / A+ font-size stepper** (`15px` default, `13–22px`).
+  - Replaced misaligned inline axis arrows with crisp **Abstract vs Concrete** and **Short-term vs Long-term** presets (moving *Cause vs Effect* to Custom Axis) and SVG axis icons in dialogs.
+  - Upgraded layout collision avoidance to reserve full Detail-zoom card heights (`getLayoutCardRect`) and cap inline Detail textarea growth with internal scrolling so cards arranged while zoomed out no longer overlap when zooming in.
+
 ## [0.2.1] - 2026-11-28
 
 Public VS Code Marketplace launch release.

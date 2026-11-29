@@ -37,6 +37,7 @@ export interface CardLensView {
   summary: string;
   body: string;
   keyPoints?: string[];
+  sourceHash?: string;
 }
 
 export const SEMANTIC_ACCENTS = [
@@ -115,6 +116,8 @@ export interface Card {
   svg: string | null;
   lenses?: CardLensView[];
   attributes?: CardAttributes;
+  /** Content hash of (body + goal) when abstract/summary was generated */
+  sourceHash?: string;
   /** Persisted UI state: true when this parent card's derived child branch is tucked in */
   branchCollapsed?: boolean;
   /** True when a card was imported lazily and has not yet been abstracted */
@@ -158,6 +161,42 @@ export interface Edge {
   label?: string;
 }
 
+export interface AxisVisualData {
+  x0: number;
+  x1: number;
+  y: number;
+  low: string;
+  high: string;
+}
+
+export interface QuadrantVisualData {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  midX: number;
+  midY: number;
+  xLow: string;
+  xHigh: string;
+  yLow: string;
+  yHigh: string;
+}
+
+export type CanvasViewKind = 'freeform' | 'axis' | 'quadrant' | 'themes';
+
+export interface CanvasView {
+  id: string;
+  name: string;
+  kind: CanvasViewKind;
+  positions: Record<string, { x: number; y: number }>;
+  accents?: Record<string, SemanticAccent>;
+  roles?: Record<string, string>;
+  axis?: AxisVisualData | null;
+  quadrant?: QuadrantVisualData | null;
+  showOverlay?: boolean;
+  hideLinks?: boolean;
+}
+
 export type HistoryOp =
   | 'merge'
   | 'bridge'
@@ -197,6 +236,8 @@ export interface CanvasDocument {
   cards: Card[];
   groups: Group[];
   edges: Edge[];
+  views?: CanvasView[];
+  activeViewId?: string;
   history: HistoryEntry[];
 }
 
@@ -207,69 +248,94 @@ export interface LensPreset {
   bestFor?: string;
 }
 
+export const CORE_PERSONA_LENS_IDS = new Set([
+  'curious-9yo',
+  'skeptical-reviewer',
+  'thoughtful-contrarian',
+  'outside-reader',
+]);
+
+export const LEGACY_LENS_ALIASES: Record<string, string> = {
+  why: 'curious-9yo',
+  first_principles: 'curious-9yo',
+  skeptical_reviewer: 'skeptical-reviewer',
+  reverse: 'thoughtful-contrarian',
+  non_technical: 'outside-reader',
+  'non-technical': 'outside-reader',
+  end_user_friction: 'outside-reader',
+  spec_readiness: 'strict-editor',
+  operational_risks: 'seasoned-practitioner',
+  second_order: 'systems-thinker',
+};
+
+export function resolveLensPresetId(id: string | null | undefined): string | null {
+  if (!id) return null;
+  return LEGACY_LENS_ALIASES[id] ?? id;
+}
+
 export const DEFAULT_LENS_PRESETS: LensPreset[] = [
   {
-    id: 'why',
-    label: 'Why?',
+    id: 'curious-9yo',
+    label: 'Curious 9-Year-Old',
     prompt:
-      'Ask "Why?" recursively (root cause & purpose): what deeper motivation, underlying need, or systemic driver explains why this idea exists and why it matters?',
-    bestFor: 'Uncovering root causes, deeper purpose, and underlying motivations',
+      'Adopt the analytical habit of a relentlessly curious 9-year-old asking "why does that have to be true?" repeatedly. Strip away sophistication, jargon, and inherited conventions to expose the root cause, deeper purpose, or shaky foundation underneath. Write in clear, grounded prose — never talk like a cartoon child.',
+    bestFor: 'Uncovering first principles, root causes, and shaky assumptions',
   },
   {
-    id: 'reverse',
-    label: 'Reverse',
-    prompt:
-      'Produce the strongest opposing, inverted, or contrarian statement to this idea. What is the most compelling argument that the opposite is true?',
-    bestFor: 'Challenging assumptions, exploring inversions, red-teaming',
-  },
-  {
-    id: 'operational_risks',
-    label: 'Operational Risks',
-    prompt:
-      'What are the operational risks, hidden dependencies, or ways this could fail in practice?',
-    bestFor: 'Project plans, product specs, rollout strategies',
-  },
-  {
-    id: 'non_technical',
-    label: 'Non-Technical Reader',
-    prompt:
-      "Reframe this from a non-technical reader's view: what is the core takeaway, why does it matter, and what jargon can be cut?",
-    bestFor: 'Executive briefs, stakeholder updates, essays',
-  },
-  {
-    id: 'spec_readiness',
-    label: 'Spec Readiness',
-    prompt:
-      'Evaluate this as an implementation handoff: what is ambiguous, underspecified, or missing a concrete acceptance criterion?',
-    bestFor: 'Turning brainstorms into software or process specs',
-  },
-  {
-    id: 'skeptical_reviewer',
+    id: 'skeptical-reviewer',
     label: 'Skeptical Reviewer',
     prompt:
-      'Read this as a skeptical domain expert. Which claims lack evidence, what assumptions are unstated, and what is the strongest objection?',
-    bestFor: 'Research synthesis, RFCs, strategy memos',
+      'Adopt the analytical habit of a skeptical domain expert reviewing a claim. Accept the premise temporarily, then stress-test the reasoning: flag weak evidence, unstated assumptions, logical leaps, and the strongest objection.',
+    bestFor: 'Stress-testing claims, RFCs, research synthesis, and strategy memos',
   },
   {
-    id: 'end_user_friction',
-    label: 'End-User Friction',
+    id: 'thoughtful-contrarian',
+    label: 'Thoughtful Contrarian',
     prompt:
-      "View this strictly through the end user's experience: what friction does it add or remove, and what is likely to confuse them?",
-    bestFor: 'UX copy, onboarding flows, feature proposals',
+      'Step outside the framing and build the strongest, most charitable case for the opposite conclusion. What evidence, mechanism, or priority makes the contrarian position compelling?',
+    bestFor: 'Challenging assumptions, exploring inversions, and red-teaming',
   },
   {
-    id: 'first_principles',
-    label: 'First-Principles Core',
+    id: 'outside-reader',
+    label: 'Outside Reader',
     prompt:
-      'Strip away conventions and framing. What is the simplest irreducible truth or constraint underneath this?',
-    bestFor: 'Clarifying bloated notes or tangled debates',
+      'Read as an intelligent person from another discipline. Flag insider jargon, missing context, and steps that only make sense if the reader already agrees; clarify the core takeaway and why it matters.',
+    bestFor: 'Executive briefs, cross-disciplinary clarity, and eliminating blind spots',
   },
   {
-    id: 'second_order',
-    label: 'Second-Order Effects',
+    id: 'patient-teacher',
+    label: 'Patient Teacher',
     prompt:
-      'Assume this succeeds as described. What unintended consequences or downstream shifts follow 6–12 months later?',
-    bestFor: 'Policy, architecture, and long-term planning',
+      'Translate dense or abstract notes into an intuitive mental model, everyday analogy, or concrete example that makes the underlying mechanism click immediately.',
+    bestFor: 'Learning complex topics, clarifying mechanisms, and teaching',
+  },
+  {
+    id: 'strict-editor',
+    label: 'Strict Editor',
+    prompt:
+      'Strip away hedging, filler, ambiguity, and repetition down to the sharpest core claim. Call out vague statements, missing definitions, or underspecified criteria directly.',
+    bestFor: 'Tightening bloated notes, specs, and hazy drafts',
+  },
+  {
+    id: 'seasoned-practitioner',
+    label: 'Seasoned Practitioner',
+    prompt:
+      'Test this idea against reality: identify operational friction, hidden constraints, edge cases, resource bottlenecks, and the most likely ways it breaks in actual execution.',
+    bestFor: 'Project plans, architectures, rollout strategies, and real-world feasibility',
+  },
+  {
+    id: 'systems-thinker',
+    label: 'Systems Thinker',
+    prompt:
+      'Zoom out to trace dependencies, feedback loops, incentives, and unintended second-order effects 6 to 12 months downstream if this succeeds as described.',
+    bestFor: 'Policy, architecture, complex dynamics, and long-term planning',
+  },
+  {
+    id: 'future-historian',
+    label: 'Future Historian',
+    prompt:
+      'Evaluate this idea from 5 to 10 years in the future. Separate durable structural substance that will still matter from short-term noise, hype, or temporary constraints.',
+    bestFor: 'Long-term bets, strategic prioritization, and separating signal from noise',
   },
 ];
 
@@ -317,6 +383,7 @@ export function createCard(params: {
   parts: CardPart[];
   source?: CardSource | null;
   svg?: string | null;
+  sourceHash?: string;
   lazy?: boolean;
   heading?: string;
   lenses?: CardLensView[];
@@ -343,6 +410,7 @@ export function createCard(params: {
     svg: params.svg ?? null,
   };
   if (params.width !== undefined) card.width = Math.round(params.width);
+  if (params.sourceHash) card.sourceHash = params.sourceHash;
   if (params.lenses?.length) card.lenses = params.lenses;
   if (params.attributes) card.attributes = params.attributes;
   if (params.branchCollapsed) card.branchCollapsed = true;
@@ -356,8 +424,116 @@ export function createCard(params: {
   return card;
 }
 
+export const DEFAULT_VIEW_ID = 'view-default';
+
+export function buildDefaultViewFromCards(cards: Card[], name = 'Concept Map'): CanvasView {
+  const positions: Record<string, { x: number; y: number }> = {};
+  const accents: Record<string, SemanticAccent> = {};
+  const roles: Record<string, string> = {};
+  for (const c of cards) {
+    positions[c.id] = { x: Math.round(c.x), y: Math.round(c.y) };
+    if (c.attributes?.accent) accents[c.id] = c.attributes.accent;
+    if (c.attributes?.role) roles[c.id] = c.attributes.role;
+  }
+  return {
+    id: DEFAULT_VIEW_ID,
+    name,
+    kind: 'freeform',
+    positions,
+    ...(Object.keys(accents).length > 0 ? { accents } : {}),
+    ...(Object.keys(roles).length > 0 ? { roles } : {}),
+  };
+}
+
+/**
+ * Ensures doc.views has at least one view and activeViewId points to an existing view.
+ * Mutates a cloned doc cleanly (callers should cloneDoc first if needed).
+ */
+export function ensureCanvasViews(doc: CanvasDocument): CanvasView {
+  if (!doc.views || doc.views.length === 0) {
+    const def = buildDefaultViewFromCards(doc.cards);
+    doc.views = [def];
+    doc.activeViewId = def.id;
+    return def;
+  }
+  let active = doc.views.find(v => v.id === doc.activeViewId);
+  if (!active) {
+    active = doc.views[0];
+    doc.activeViewId = active.id;
+  }
+  return active;
+}
+
+/**
+ * Synchronizes the currently active view's positions/accents/roles from doc.cards,
+ * and ensures inactive views retain coordinates (assigning fallback coordinates for new cards).
+ */
+export function syncActiveViewFromCards(doc: CanvasDocument): void {
+  if (!doc.views || doc.views.length === 0) return;
+  const active = ensureCanvasViews(doc);
+  const activeIds = new Set(doc.cards.map(c => c.id));
+  const nextPositions: Record<string, { x: number; y: number }> = {};
+  const nextAccents: Record<string, SemanticAccent> = {};
+  const nextRoles: Record<string, string> = {};
+
+  for (const c of doc.cards) {
+    nextPositions[c.id] = { x: Math.round(c.x), y: Math.round(c.y) };
+    if (c.attributes?.accent) nextAccents[c.id] = c.attributes.accent;
+    if (c.attributes?.role) nextRoles[c.id] = c.attributes.role;
+  }
+  active.positions = nextPositions;
+  if (Object.keys(nextAccents).length > 0) active.accents = nextAccents;
+  else delete active.accents;
+  if (Object.keys(nextRoles).length > 0) active.roles = nextRoles;
+  else delete active.roles;
+
+  // Prune deleted cards and assign clean fallback positions for brand-new cards in inactive views
+  for (const v of doc.views) {
+    if (v.id === active.id) continue;
+    for (const cid of Object.keys(v.positions)) {
+      if (!activeIds.has(cid)) delete v.positions[cid];
+    }
+    if (v.accents) {
+      for (const cid of Object.keys(v.accents)) {
+        if (!activeIds.has(cid)) delete v.accents[cid];
+      }
+      if (Object.keys(v.accents).length === 0) delete v.accents;
+    }
+    if (v.roles) {
+      for (const cid of Object.keys(v.roles)) {
+        if (!activeIds.has(cid)) delete v.roles[cid];
+      }
+      if (Object.keys(v.roles).length === 0) delete v.roles;
+    }
+    // Give any newly created card a non-colliding fallback position in this inactive view
+    let maxRight = 0;
+    for (const pos of Object.values(v.positions)) {
+      maxRight = Math.max(maxRight, pos.x);
+    }
+    let offsetIdx = 0;
+    for (const c of doc.cards) {
+      if (!v.positions[c.id]) {
+        const parentId = c.unfoldMeta?.parentCardId || c.lensMeta?.sourceCardIds?.[0];
+        const parentPos = parentId ? v.positions[parentId] : undefined;
+        if (parentPos) {
+          v.positions[c.id] = {
+            x: Math.round(parentPos.x + 310),
+            y: Math.round(parentPos.y + offsetIdx * 190),
+          };
+        } else {
+          v.positions[c.id] = {
+            x: Math.round(maxRight > 0 ? maxRight + 310 : c.x),
+            y: Math.round(offsetIdx * 200),
+          };
+        }
+        offsetIdx += 1;
+      }
+    }
+  }
+}
+
 export type ParseDocumentResult =
-  | { ok: true; doc: CanvasDocument }
+  | { ok: true; doc: CanvasDocument; warnings?: string[] }
   | { ok: false; error: string; unsupportedVersion?: number };
 
 export function parseCanvasDocument(raw: string): ParseDocumentResult {
@@ -396,9 +572,49 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
     };
   }
 
-  const cards = Array.isArray(obj.cards) ? (obj.cards as Card[]).map(normalizeCard) : [];
-  const groups = Array.isArray(obj.groups) ? (obj.groups as Group[]).map(normalizeGroup) : [];
-  const edges = Array.isArray(obj.edges) ? (obj.edges as Edge[]).map(normalizeEdge) : [];
+  const warnings: string[] = [];
+  const rawCards = Array.isArray(obj.cards) ? (obj.cards as Card[]).map(normalizeCard) : [];
+  // Deduplicate card IDs if corrupted
+  const seenCardIds = new Set<string>();
+  const cards: Card[] = [];
+  for (const c of rawCards) {
+    if (seenCardIds.has(c.id)) {
+      warnings.push(`Skipped duplicate card ID "${c.id}".`);
+      continue;
+    }
+    seenCardIds.add(c.id);
+    cards.push(c);
+  }
+
+  const rawGroups = Array.isArray(obj.groups) ? (obj.groups as Group[]).map(normalizeGroup) : [];
+  let droppedGroupRefs = 0;
+  const groups: Group[] = [];
+  for (const g of rawGroups) {
+    const validIds = g.cardIds.filter(id => seenCardIds.has(id));
+    droppedGroupRefs += g.cardIds.length - validIds.length;
+    if (validIds.length > 0) {
+      groups.push({ ...g, cardIds: validIds });
+    }
+  }
+  if (droppedGroupRefs > 0) {
+    warnings.push(`Cleaned up ${droppedGroupRefs} dangling group reference${droppedGroupRefs === 1 ? '' : 's'}.`);
+  }
+
+  // Reconcile card.groupId with valid groups
+  const validGroupIds = new Set(groups.map(g => g.id));
+  for (const c of cards) {
+    if (c.groupId && !validGroupIds.has(c.groupId)) {
+      c.groupId = null;
+    }
+  }
+
+  const rawEdges = Array.isArray(obj.edges) ? (obj.edges as Edge[]).map(normalizeEdge) : [];
+  const edges = rawEdges.filter(e => seenCardIds.has(e.from) && seenCardIds.has(e.to));
+  const droppedEdges = rawEdges.length - edges.length;
+  if (droppedEdges > 0) {
+    warnings.push(`Cleaned up ${droppedEdges} dangling link${droppedEdges === 1 ? '' : 's'}.`);
+  }
+
   const history = Array.isArray(obj.history) ? (obj.history as HistoryEntry[]) : [];
   const canvasId =
     typeof obj.canvasId === 'string' && obj.canvasId.trim()
@@ -406,6 +622,18 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
       : generateId('cv');
   const goal =
     typeof obj.goal === 'string' && obj.goal.trim() ? obj.goal.trim().slice(0, 600) : undefined;
+
+  const views = Array.isArray(obj.views)
+    ? (obj.views as CanvasView[])
+        .map(v => normalizeView(v, seenCardIds))
+        .filter((v): v is CanvasView => Boolean(v))
+    : undefined;
+  const activeViewId =
+    typeof obj.activeViewId === 'string' && views?.some(v => v.id === obj.activeViewId)
+      ? obj.activeViewId
+      : views && views.length > 0
+        ? views[0].id
+        : undefined;
 
   return {
     ok: true,
@@ -416,9 +644,107 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
       cards,
       groups,
       edges,
+      ...(views && views.length > 0 ? { views, activeViewId } : {}),
       history,
     },
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
+}
+
+function normalizeAxisVisual(a: unknown): AxisVisualData | null {
+  if (!a || typeof a !== 'object') return null;
+  const o = a as Record<string, unknown>;
+  if (
+    !Number.isFinite(Number(o.x0)) ||
+    !Number.isFinite(Number(o.x1)) ||
+    !Number.isFinite(Number(o.y))
+  ) {
+    return null;
+  }
+  return {
+    x0: Math.round(Number(o.x0)),
+    x1: Math.round(Number(o.x1)),
+    y: Math.round(Number(o.y)),
+    low: typeof o.low === 'string' ? o.low.slice(0, 60) : 'Low',
+    high: typeof o.high === 'string' ? o.high.slice(0, 60) : 'High',
+  };
+}
+
+function normalizeQuadrantVisual(q: unknown): QuadrantVisualData | null {
+  if (!q || typeof q !== 'object') return null;
+  const o = q as Record<string, unknown>;
+  const nums = [o.x0, o.x1, o.y0, o.y1, o.midX, o.midY].map(Number);
+  if (nums.some(n => !Number.isFinite(n))) return null;
+  return {
+    x0: Math.round(nums[0]),
+    x1: Math.round(nums[1]),
+    y0: Math.round(nums[2]),
+    y1: Math.round(nums[3]),
+    midX: Math.round(nums[4]),
+    midY: Math.round(nums[5]),
+    xLow: typeof o.xLow === 'string' ? o.xLow.slice(0, 60) : 'Low X',
+    xHigh: typeof o.xHigh === 'string' ? o.xHigh.slice(0, 60) : 'High X',
+    yLow: typeof o.yLow === 'string' ? o.yLow.slice(0, 60) : 'Low Y',
+    yHigh: typeof o.yHigh === 'string' ? o.yHigh.slice(0, 60) : 'High Y',
+  };
+}
+
+function normalizeView(v: CanvasView, validCardIds: Set<string>): CanvasView | null {
+  if (!v || typeof v !== 'object') return null;
+  const id = typeof v.id === 'string' && v.id.trim() ? v.id.trim().slice(0, 64) : generateId('view');
+  const name = typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 60) : 'View';
+  const kind: CanvasViewKind =
+    v.kind === 'axis' || v.kind === 'quadrant' || v.kind === 'themes' ? v.kind : 'freeform';
+
+  const positions: Record<string, { x: number; y: number }> = {};
+  if (v.positions && typeof v.positions === 'object') {
+    for (const cid of Object.keys(v.positions).sort()) {
+      if (!validCardIds.has(cid)) continue;
+      const p = v.positions[cid];
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        positions[cid] = { x: Math.round(p.x), y: Math.round(p.y) };
+      }
+    }
+  }
+
+  const accents: Record<string, SemanticAccent> = {};
+  if (v.accents && typeof v.accents === 'object') {
+    for (const cid of Object.keys(v.accents).sort()) {
+      if (!validCardIds.has(cid)) continue;
+      const acc = v.accents[cid];
+      if (typeof acc === 'string' && (SEMANTIC_ACCENTS as readonly string[]).includes(acc)) {
+        accents[cid] = acc as SemanticAccent;
+      }
+    }
+  }
+
+  const roles: Record<string, string> = {};
+  if (v.roles && typeof v.roles === 'object') {
+    for (const cid of Object.keys(v.roles).sort()) {
+      if (!validCardIds.has(cid)) continue;
+      const role = v.roles[cid];
+      if (typeof role === 'string' && role.trim()) {
+        roles[cid] = role.trim().slice(0, 32);
+      }
+    }
+  }
+
+  const axis = normalizeAxisVisual(v.axis);
+  const quadrant = normalizeQuadrantVisual(v.quadrant);
+
+  const out: CanvasView = {
+    id,
+    name,
+    kind,
+    positions,
+  };
+  if (Object.keys(accents).length > 0) out.accents = accents;
+  if (Object.keys(roles).length > 0) out.roles = roles;
+  if (axis) out.axis = axis;
+  if (quadrant) out.quadrant = quadrant;
+  if (v.showOverlay === false) out.showOverlay = false;
+  if (v.hideLinks === true) out.hideLinks = true;
+  return out;
 }
 
 function normalizeAttributes(a: CardAttributes | undefined): CardAttributes | undefined {
@@ -467,6 +793,7 @@ function normalizeCard(c: Card): Card {
     parts,
     source: c.source ?? null,
     svg: typeof c.svg === 'string' ? c.svg : null,
+    sourceHash: typeof c.sourceHash === 'string' && c.sourceHash ? c.sourceHash : undefined,
     lenses: Array.isArray(c.lenses) ? c.lenses : undefined,
     attributes: normalizeAttributes(c.attributes),
     branchCollapsed: Boolean(c.branchCollapsed),
@@ -507,7 +834,7 @@ function normalizeEdge(e: Edge): Edge {
  * - 2-space pretty-printed JSON with trailing newline
  * - integer (x, y) coordinates
  * - cards sorted stably by id
- * - filters out dangling edges / empty groups
+ * - filters out dangling edges / empty groups / stale view card coordinates
  */
 export function serializeCanvas(doc: CanvasDocument): string {
   const activeCardIds = new Set(doc.cards.map(c => c.id));
@@ -526,6 +853,18 @@ export function serializeCanvas(doc: CanvasDocument): string {
     .map(normalizeEdge)
     .filter(e => activeCardIds.has(e.from) && activeCardIds.has(e.to));
 
+  const cleanViews = doc.views
+    ?.map(v => normalizeView(v, activeCardIds))
+    .filter((v): v is CanvasView => Boolean(v));
+  const shouldEmitViews =
+    Boolean(cleanViews && cleanViews.length > 0) &&
+    (cleanViews!.length > 1 ||
+      Boolean(cleanViews![0].axis) ||
+      Boolean(cleanViews![0].quadrant) ||
+      Boolean(cleanViews![0].hideLinks) ||
+      cleanViews![0].kind !== 'freeform' ||
+      cleanViews![0].name !== 'Concept Map');
+
   const cleanGoal = doc.goal?.trim().slice(0, 600);
   const out: CanvasDocument = {
     schemaVersion: SCHEMA_VERSION,
@@ -534,6 +873,14 @@ export function serializeCanvas(doc: CanvasDocument): string {
     cards: sortedCards,
     groups: cleanGroups,
     edges: cleanEdges,
+    ...(shouldEmitViews && cleanViews
+      ? {
+          views: cleanViews,
+          activeViewId: cleanViews.some(v => v.id === doc.activeViewId)
+            ? doc.activeViewId
+            : cleanViews[0].id,
+        }
+      : {}),
     history: doc.history,
   };
   return JSON.stringify(out, null, 2) + '\n';

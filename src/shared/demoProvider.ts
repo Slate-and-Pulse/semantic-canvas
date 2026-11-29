@@ -156,31 +156,87 @@ export function runDemoPrompt(prompt: string): string {
   }
 
   if (prompt.includes('analytical reframing engine') && prompt.includes('</lens>')) {
-    const lensMatch = prompt.match(/<lens>([^<]*)<\/lens>/i);
+    const lensMatch = prompt.match(/<lens>([\s\S]*?)<\/lens>/i);
     const lensText = (lensMatch ? lensMatch[1] : '').trim();
-    const isReverse = /opposing|inverted|contrarian/i.test(lensText);
-    const isWhy = /ask "why\?"|root cause|deeper motivation/i.test(lensText);
+    const title = cards[0]?.title || 'this idea';
     const base = cards[0]?.text || 'this idea';
     const first = splitSentences(base)[0] || base.slice(0, 100);
-    if (isWhy) {
+
+    if (/curious 9-year-old|ask "why\?"|root cause|deeper motivation/i.test(lensText)) {
       return JSON.stringify({
-        title: 'Root Purpose',
-        summary: `Beneath "${cards[0]?.title || 'this note'}", the deeper driver is solving an underlying structural need.`,
-        body: `Asking "why" reveals that "${first}" is not an end in itself—it responds to a more fundamental constraint that shapes every downstream choice.`,
-        keyPoints: ['Traces surface claim to root need', 'Clarifies why it matters in practice'],
+        title: 'First-Principles Why',
+        summary: `Beneath "${title}", the fundamental question is why the assumed constraint has to exist at all.`,
+        body: `Tracing "${first}" back to first principles exposes that the current framing inherits an unexamined premise. Asking why twice points to the core mechanism that actually matters.`,
+        keyPoints: ['Exposes the inherited premise', 'Separates surface habit from root purpose'],
       });
     }
-    if (isReverse) {
+    if (/skeptical domain expert|stress-test the reasoning|weak evidence/i.test(lensText)) {
       return JSON.stringify({
-        title: 'Inverted Perspective',
-        summary: `The opposite case challenges the core assumption behind "${cards[0]?.title || 'this note'}".`,
-        body: `Reversing the claim suggests that instead of "${first}", the constraining factor may operate in the opposite direction.`,
-        keyPoints: ['Questions the primary assumption', 'Tests whether the inverse holds under different conditions'],
+        title: 'Evidence & Gaps',
+        summary: `"${title}" rests on an unverified leap between the observed problem and the proposed fix.`,
+        body: `Accepting the premise of "${first}", the strongest objection is the lack of falsifiable evidence showing this specific lever outperforms simpler alternatives.`,
+        keyPoints: ['Flags unstated causal leap', 'Asks what evidence would disprove the claim'],
+      });
+    }
+    if (/opposite conclusion|contrarian|opposing|inverted/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Contrarian Case',
+        summary: `The strongest opposing case argues the primary bottleneck in "${title}" runs in the reverse direction.`,
+        body: `Stepping outside the framing of "${first}", a charitable contrarian would argue that optimizing the opposite variable yields more leverage with fewer side effects.`,
+        keyPoints: ['Builds the strongest opposing thesis', 'Tests whether the inverse holds under real constraints'],
+      });
+    }
+    if (/another discipline|insider jargon|non-technical/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Plain-Language Core',
+        summary: `Stripped of insider framing, "${title}" is a practical trade-off between speed and reliability.`,
+        body: `For an outside reader, "${first}" assumes shared background context that is never stated. Making the core stake and concrete outcome explicit clarifies why anyone should care.`,
+        keyPoints: ['Cuts jargon and implicit context', 'States the concrete stake in plain terms'],
+      });
+    }
+    if (/everyday analogy|intuitive mental model|patient teacher/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Mental Model',
+        summary: `Think of "${title}" like a traffic bottleneck: widening one lane moves congestion to the next junction.`,
+        body: `An intuitive way to picture "${first}" is as a coupled system where local improvements only pay off when downstream capacity matches the increased throughput.`,
+        keyPoints: ['Anchors abstract idea in concrete analogy', 'Highlights the key mechanism visually'],
+      });
+    }
+    if (/strip away hedging|sharpest core claim|strict editor/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Sharpened Claim',
+        summary: `Cut the qualifiers: "${title}" must commit to one measurable outcome and one clear boundary.`,
+        body: `Tightening "${first}" removes filler and forces explicit definitions—specifically what counts as success, what is out of scope, and what fails the bar.`,
+        keyPoints: ['Cuts hedging and repetition', 'Forces a falsifiable core statement'],
+      });
+    }
+    if (/operational friction|breaks in actual execution|seasoned practitioner/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Execution Reality',
+        summary: `In practice, "${title}" is most likely to stall at handoffs, edge cases, and maintenance load.`,
+        body: `Testing "${first}" against real-world execution surfaces operational bottlenecks: onboarding friction, unclear ownership, and recovery paths when inputs are messy.`,
+        keyPoints: ['Pinpoints real-world failure modes', 'Highlights ownership and maintenance cost'],
+      });
+    }
+    if (/feedback loops|second-order effects|systems thinker/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Second-Order Dynamics',
+        summary: `If "${title}" succeeds, downstream incentives and feedback loops will reshape how people use it.`,
+        body: `Zooming out 6 to 12 months from "${first}", solving the immediate constraint shifts demand elsewhere—creating new dependencies and behavioral adaptations across the system.`,
+        keyPoints: ['Maps downstream feedback loops', 'Anticipates 6–12 month incentive shifts'],
+      });
+    }
+    if (/5 to 10 years|durable structural substance|future historian/i.test(lensText)) {
+      return JSON.stringify({
+        title: 'Durable Signal',
+        summary: `Five years from now, the lasting core of "${title}" is the structural trade-off, not today's tooling.`,
+        body: `Looking back at "${first}" from a decade out separates temporary implementation constraints from the enduring human and systemic principle worth investing in.`,
+        keyPoints: ['Separates durable substance from short-term noise', 'Focuses on long-horizon leverage'],
       });
     }
     return JSON.stringify({
       title: 'Reframed View',
-      summary: `Examined through this lens, the critical factor is how "${cards[0]?.title || 'this idea'}" holds up under scrutiny.`,
+      summary: `Examined through this lens, the critical factor is how "${title}" holds up under scrutiny.`,
       body: `Viewed through the requested lens, "${first}" highlights hidden trade-offs, dependencies, and criteria worth validating before committing.`,
       keyPoints: ['Surfaces hidden assumptions', 'Highlights actionable gaps'],
     });

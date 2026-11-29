@@ -99,7 +99,9 @@ export function QuadrantSheet({ onConfirm, onCancel }: QuadrantSheetProps) {
               placeholder="Left (0.0)"
               onInput={e => setXLow(e.currentTarget.value)}
             />
-            <span class="axis-arrow">↔</span>
+            <span class="axis-arrow" aria-hidden="true">
+              <Icon name="axis" size={14} />
+            </span>
             <input
               data-quad-xhigh="1"
               value={xHigh}
@@ -118,7 +120,9 @@ export function QuadrantSheet({ onConfirm, onCancel }: QuadrantSheetProps) {
               placeholder="Bottom (0.0)"
               onInput={e => setYLow(e.currentTarget.value)}
             />
-            <span class="axis-arrow">↕</span>
+            <span class="axis-arrow axis-arrow-v" aria-hidden="true">
+              <Icon name="axis" size={14} />
+            </span>
             <input
               data-quad-yhigh="1"
               value={yHigh}

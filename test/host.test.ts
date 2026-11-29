@@ -290,7 +290,7 @@ describe('extension host', () => {
     assert.ok(!/<script(?![^>]*src=)[^>]*>/.test(html));
   });
 
-  it('sends document and config (including 9 lens presets with Why?) on ready', async () => {
+  it('sends document and config (including 9 persona lens presets) on ready', async () => {
     ed.posted.length = 0;
     await ed.send({ type: 'ready' });
     const loadMsg = ed.posted.find(m => m.type === 'load');
@@ -300,7 +300,7 @@ describe('extension host', () => {
     assert.equal(loadMsg?.text, emptyV2);
     assert.equal(cfgMsg.config.modelLabel, 'GPT-4O');
     assert.equal(cfgMsg.config.lensPresets.length, 9);
-    assert.equal(cfgMsg.config.lensPresets[0].id, 'why');
+    assert.equal(cfgMsg.config.lensPresets[0].id, 'curious-9yo');
     assert.equal(cfgMsg.config.maxConcurrentRequests, 2);
   });
 
@@ -340,11 +340,14 @@ describe('extension host', () => {
     state.models = [makeModel('gpt-4o', 'copilot')];
   });
 
-  it('streams LLM replies, enforces concurrency queue, and propagates LanguageModelError codes', async () => {
+  it('streams LLM replies, reports queueState, supports cancellation, and propagates LanguageModelError codes', async () => {
     ed.posted.length = 0;
-    await ed.send({ type: 'llm', id: 11, prompt: 'hello', tier: 'smart' });
+    await ed.send({ type: 'llm', id: 11, prompt: 'hello', tier: 'smart', label: 'Test job' });
     await new Promise(r => setTimeout(r, 20));
-    assert.deepEqual(ed.posted[0], {
+    const llmReply = ed.posted.find(m => m.type === 'llm' && m.id === 11);
+    const queueEvents = ed.posted.filter(m => m.type === 'queueState');
+    assert.ok(queueEvents.length >= 1, 'emits queueState updates');
+    assert.deepEqual(llmReply, {
       type: 'llm',
       id: 11,
       text: '{"title":"Ok","summary":"Done."}',
@@ -358,8 +361,33 @@ describe('extension host', () => {
     ed.posted.length = 0;
     await ed.send({ type: 'llm', id: 12, prompt: 'hello', tier: 'smart' });
     await new Promise(r => setTimeout(r, 20));
-    assert.equal((ed.posted[0] as { code?: string }).code, 'NoPermissions');
+    const errReply = ed.posted.find(m => m.type === 'llm' && m.id === 12) as { code?: string };
+    assert.equal(errReply?.code, 'NoPermissions');
 
+    // Verify cancelAll cancels pending queued requests
+    state.cfg.maxConcurrentRequests = 1;
+    let releaseFirst!: () => void;
+    state.models = [
+      makeModel('gpt-4o', 'copilot', async () => ({
+        text: (async function* () {
+          await new Promise<void>(r => {
+            releaseFirst = r;
+          });
+          yield '{"title":"Ok","summary":"Done."}';
+        })(),
+      })),
+    ];
+    ed.posted.length = 0;
+    void ed.send({ type: 'llm', id: 21, prompt: 'slow 1', tier: 'smart', label: 'Slow 1' });
+    void ed.send({ type: 'llm', id: 22, prompt: 'slow 2', tier: 'smart', label: 'Slow 2' });
+    await new Promise(r => setTimeout(r, 15));
+    await ed.send({ type: 'cancelAll' });
+    releaseFirst?.();
+    await new Promise(r => setTimeout(r, 20));
+    const cancelledPending = ed.posted.find(m => m.type === 'llm' && m.id === 22) as { code?: string };
+    assert.equal(cancelledPending?.code, 'cancelled');
+
+    state.cfg.maxConcurrentRequests = 2;
     state.models = [makeModel('gpt-4o', 'copilot')];
   });
 

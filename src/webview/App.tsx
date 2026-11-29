@@ -1,5 +1,7 @@
 import { h } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { buildContextDigest } from '../shared/contextBudget';
+import { computeCardContentHash } from '../shared/hash';
 import {
   applyBack,
   applyOriginals,
@@ -53,51 +55,69 @@ import {
   thumbSvgPrompt,
   unfoldPrompt,
 } from '../shared/prompts';
-import { HostConfigState, HostToWebviewMessage } from '../shared/protocol';
+import { HostConfigState, HostToWebviewMessage, QueueJobInfo } from '../shared/protocol';
 import {
   CanvasDocument,
+  CanvasView,
+  CanvasViewKind,
   Card,
   CardAttributes,
   CardLensView,
   CardSource,
   DEFAULT_LENS_PRESETS,
+  DEFAULT_VIEW_ID,
   Edge,
   Group,
   MergeIntent,
+  SemanticAccent,
   UnfoldMode,
+  buildDefaultViewFromCards,
   cloneDoc,
   createCard,
   createEmptyCanvas,
   createPart,
+  ensureCanvasViews,
   generateId,
   parseCanvasDocument,
+  resolveLensPresetId,
   serializeCanvas,
+  syncActiveViewFromCards,
 } from '../shared/schema';
 import { fallbackGlyphSvg, sanitizeSvg, svgToDataUri } from '../shared/svg';
 import {
+  cancelAllLlmJobs,
+  cancelLlmJob,
   loadSavedViewState,
   onHostMessage,
+  onQueueStateChange,
   postToHost,
   requestLlm,
+  requestStructuredLlm,
   saveViewState,
 } from './bridge';
+import { CameraController, CameraState, WorldBounds } from './camera';
 import { AboutModal } from './components/AboutModal';
+import { ActionPalette, PaletteAction } from './components/ActionPalette';
 import { ArrangeBar } from './components/ArrangeBar';
 import { CardView, PendingContinuation, PendingPreview } from './components/CardView';
 import { CustomAxisSheet } from './components/CustomAxisSheet';
 import { DemoSheet } from './components/DemoSheet';
 import { EdgesLayer } from './components/EdgesLayer';
 import { ExportSheet, SynthesisDestination, SynthesisFormat } from './components/ExportSheet';
+import { FocusBreadcrumb } from './components/FocusBreadcrumb';
 import { GoalPopover } from './components/GoalPopover';
 import { HelpPopover } from './components/HelpPopover';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
+import { JobQueuePill } from './components/JobQueuePill';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
+import { Minimap } from './components/Minimap';
 import { QuadrantSheet } from './components/QuadrantSheet';
 import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
 import { SpotlightBar } from './components/SpotlightBar';
 import { ThreadDrawer, ThreadTurn } from './components/ThreadDrawer';
+import { ViewTabsBar } from './components/ViewTabsBar';
 import { DemoScenarioId, buildDemoCanvas } from './demos';
 import { Icon } from './icons';
 import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
@@ -116,11 +136,15 @@ import {
   computeThemeLayout,
   computeTidyLayout,
   estimateCardHeight,
+  expandQuadrantBounds,
   findFreeSpot,
   getCardRect,
   isGroupCollapsed,
   zoomLevel,
 } from './layout';
+import { LocalSearchIndex } from './searchIndex';
+import { SpatialGridIndex } from './spatialIndex';
+import { NavDirection, findDirectionalNeighbor } from './spatialNav';
 
 type CanvasMode = 'edit' | 'arrange';
 
@@ -174,79 +198,18 @@ function buildCardsSignature(cards: { id: string; title: string; summary: string
 
 function buildCanvasContextForCards(
   doc: CanvasDocument,
-  focusCardIds: string[] = []
+  focusCardIds: string[] = [],
+  tokenBudget = 1200
 ): CanvasContextDigest {
-  const focusSet = new Set(focusCardIds);
-  const byId = new Map(doc.cards.map(c => [c.id, c]));
-  const ctx: CanvasContextDigest = {};
-  if (doc.goal?.trim()) {
-    ctx.goal = doc.goal.trim();
-  }
-
-  const seenIds = new Set<string>(focusSet);
-  if (focusCardIds.length === 1) {
-    const card = byId.get(focusCardIds[0]);
-    if (card?.groupId) {
-      const grp = doc.groups.find(g => g.id === card.groupId);
-      if (grp) {
-        ctx.groupLabel = grp.label;
-        const sibTitles: string[] = [];
-        for (const id of grp.cardIds) {
-          if (seenIds.has(id)) continue;
-          const sib = byId.get(id);
-          if (sib?.title) {
-            sibTitles.push(sib.title);
-            seenIds.add(id);
-          }
-          if (sibTitles.length >= 8) break;
-        }
-        if (sibTitles.length > 0) ctx.siblingTitles = sibTitles;
-      }
-    }
-  }
-
-  if (focusSet.size > 0) {
-    const neighborIds = new Set<string>();
-    for (const e of doc.edges) {
-      if (e.kind === 'import_hierarchy') continue;
-      if (focusSet.has(e.from) && !focusSet.has(e.to)) neighborIds.add(e.to);
-      if (focusSet.has(e.to) && !focusSet.has(e.from)) neighborIds.add(e.from);
-    }
-    for (const id of focusSet) {
-      const c = byId.get(id);
-      if (c?.unfoldMeta?.parentCardId && !focusSet.has(c.unfoldMeta.parentCardId)) {
-        neighborIds.add(c.unfoldMeta.parentCardId);
-      }
-    }
-    const linkedNeighbors: { title: string; summary: string }[] = [];
-    for (const nid of neighborIds) {
-      const nb = byId.get(nid);
-      if (nb && (nb.title || nb.summary)) {
-        linkedNeighbors.push({ title: nb.title || 'Note', summary: nb.summary || '' });
-        seenIds.add(nid);
-      }
-      if (linkedNeighbors.length >= 4) break;
-    }
-    if (linkedNeighbors.length > 0) ctx.linkedNeighbors = linkedNeighbors;
-
-    const otherTitles: string[] = [];
-    for (const c of doc.cards) {
-      if (seenIds.has(c.id) || !c.title) continue;
-      otherTitles.push(c.title);
-      if (otherTitles.length >= 12) break;
-    }
-    if (otherTitles.length > 0) ctx.otherTitles = otherTitles;
-  }
-
-  return ctx;
+  return buildContextDigest(doc, focusCardIds, tokenBudget);
 }
 
 const EDIT_TIPS = [
-  'Tip: Shift+Drag selects multiple cards to Group, Bridge, or apply Lenses.',
-  'Tip: Drag one card onto another to Synthesize, Compare, Resolve, or Group.',
-  'Tip: Double-click any title, summary, or group label to edit inline.',
-  'Tip: Press / for Semantic Spotlight, N for a new note, or F to fit all.',
-  'Tip: Switch to Arrange for 2D quadrants and semantic color accents.',
+  'Tip: Press Ctrl+K (Cmd+K) for the context-aware Action Palette.',
+  'Tip: Save a 2D Quadrant as a New View to edit cards inside it without losing your Concept Map.',
+  'Tip: Press L to hide or show all links & bridges, or M for the Semantic Minimap.',
+  'Tip: Use Arrow keys / hjkl to move between cards and Tab to cycle Persona Lenses.',
+  'Tip: Click Ask / Debate or Synthesize in the top bar to work across the whole canvas.',
 ];
 
 function formatLlmError(err: unknown): string {
@@ -357,16 +320,87 @@ export function App() {
   const docRef = useRef<CanvasDocument>(doc);
   docRef.current = doc;
 
-  const initialView = useMemo(() => loadSavedViewState(), []);
-  const [view, setView] = useState(() => initialView || { S: 0.75, PX: 0, PY: 0 });
-  const viewRef = useRef(view);
+  const initialView = useMemo(() => loadSavedViewState() || { S: 0.75, PX: 0, PY: 0 }, []);
+  const [view, setViewRaw] = useState<CameraState>(() => initialView);
+  const viewRef = useRef<CameraState>(view);
   viewRef.current = view;
+  const [level, setLevel] = useState<0 | 1 | 2>(() => zoomLevel(initialView.S));
+  const [collapsed, setCollapsed] = useState<boolean>(() => isGroupCollapsed(initialView.S));
+  const [viewportBounds, setViewportBounds] = useState<WorldBounds>(() => {
+    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const hVal = typeof window !== 'undefined' ? window.innerHeight : 800;
+    return {
+      x0: -initialView.PX / initialView.S,
+      y0: -initialView.PY / initialView.S,
+      x1: (w - initialView.PX) / initialView.S,
+      y1: (hVal - initialView.PY) / initialView.S,
+    };
+  });
+
+  const cameraRef = useRef<CameraController | null>(null);
+  if (!cameraRef.current) {
+    cameraRef.current = new CameraController(initialView, {
+      onTierChange: (nextLevel, nextCollapsed, nextState) => {
+        viewRef.current = nextState;
+        setLevel(nextLevel);
+        setCollapsed(nextCollapsed);
+        setViewRaw(nextState);
+        setViewportBounds(cameraRef.current!.getWorldBounds());
+      },
+      onViewportMove: (nextBounds, nextState) => {
+        viewRef.current = nextState;
+        setViewportBounds(nextBounds);
+      },
+      onSettle: nextState => {
+        viewRef.current = nextState;
+        setViewRaw(nextState);
+        setViewportBounds(cameraRef.current!.getWorldBounds());
+        saveViewState(nextState);
+      },
+    });
+  }
+
+  const setView = useCallback((nextOrUpdater: CameraState | ((prev: CameraState) => CameraState)) => {
+    const cam = cameraRef.current!;
+    const next =
+      typeof nextOrUpdater === 'function' ? nextOrUpdater(cam.getState()) : nextOrUpdater;
+    cam.setState(next, { immediate: true });
+    viewRef.current = cam.getState();
+    setLevel(cam.getLevel());
+    setCollapsed(cam.isCollapsed());
+    setViewRaw(cam.getState());
+    setViewportBounds(cam.getWorldBounds());
+  }, []);
+
+  useEffect(() => {
+    const cam = cameraRef.current;
+    const onResize = () => {
+      if (cam) setViewportBounds(cam.getWorldBounds());
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      cam?.dispose();
+    };
+  }, []);
 
   const [mode, setMode] = useState<CanvasMode>('edit');
   const modeRef = useRef<CanvasMode>(mode);
   modeRef.current = mode;
   const arrangeBaselineRef = useRef<ArrangeBaseline | null>(null);
   const [arrangeDirty, setArrangeDirty] = useState(false);
+  const [arrangeExitPromptOpen, setArrangeExitPromptOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [minimapOpen, setMinimapOpen] = useState(false);
+  const [queueState, setQueueState] = useState<{ running: QueueJobInfo[]; queued: QueueJobInfo[] }>({
+    running: [],
+    queued: [],
+  });
+  const [threadWholeCanvas, setThreadWholeCanvas] = useState(false);
+  const [spotlightLatencyMs, setSpotlightLatencyMs] = useState<number | null>(null);
+  const spatialIndexRef = useRef<SpatialGridIndex>(new SpatialGridIndex(512));
+  const searchIndexRef = useRef<LocalSearchIndex>(new LocalSearchIndex());
+  const worldElRef = useRef<HTMLDivElement | null>(null);
 
   const [hostConfig, setHostConfig] = useState<HostConfigState>({
     modelLabel: '',
@@ -457,7 +491,7 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
-  const [, setMeasureTick] = useState(0);
+  const [measureTick, setMeasureTick] = useState(0);
   const measureRafRef = useRef<number | null>(null);
   const revMapRef = useRef<Map<string, number>>(new Map());
   const groupOverviewBusyRef = useRef<Set<string>>(new Set());
@@ -504,6 +538,9 @@ export function App() {
       const shouldPersist = options?.persist !== false;
       setDoc(prev => {
         const next = updater(prev);
+        if (next !== prev && next.views && next.views.length > 0 && modeRef.current === 'edit') {
+          syncActiveViewFromCards(next);
+        }
         docRef.current = next;
         if (shouldPersist) {
           setHasUnsaved(true);
@@ -514,6 +551,8 @@ export function App() {
     },
     [schedulePersist]
   );
+
+  useEffect(() => onQueueStateChange(setQueueState), []);
 
   const handleSaveCanvas = useCallback(() => {
     if (persistTimerRef.current) {
@@ -819,9 +858,13 @@ export function App() {
           undefined,
           buildCanvasContextForCards(docRef.current, [fromId, toId])
         );
-        const { promise } = requestLlm(prompt, 'smart');
-        const raw = await promise;
-        const parsed = parseBridgeResult(raw);
+        const parsed = await requestStructuredLlm({
+          prompt,
+          tier: 'smart',
+          label: 'Bridge cards',
+          schemaHint: '{"title":"...","summary":"...","body":"...","relation":"..."}',
+          parse: parseBridgeResult,
+        });
 
         const curFrom = docRef.current.cards.find(c => c.id === fromId);
         const curTo = docRef.current.cards.find(c => c.id === toId);
@@ -921,9 +964,13 @@ export function App() {
           cardInputs,
           buildCanvasContextForCards(docRef.current, members.map(m => m.id))
         );
-        const { promise } = requestLlm(prompt, 'smart');
-        const raw = await promise;
-        const parsed = parseDistillGroupResult(raw, validPartIds);
+        const parsed = await requestStructuredLlm({
+          prompt,
+          tier: 'smart',
+          label: `Distill: ${group.label}`,
+          schemaHint: '{"title":"...","summary":"...","themes":[],"unresolved":[],"attributions":[]}',
+          parse: raw => parseDistillGroupResult(raw, validPartIds),
+        });
 
         const curGroup = docRef.current.groups.find(g => g.id === groupId);
         if (!curGroup) return;
@@ -1001,12 +1048,13 @@ export function App() {
         list.map(c => ({ id: c.id, title: c.title, summary: c.summary })),
         buildCanvasContextForCards(docRef.current)
       );
-      const { promise } = requestLlm(prompt, 'fast');
-      const raw = await promise;
-      const matches = parseSpotlightResult(
-        raw,
-        list.map(c => c.id)
-      );
+      const matches = await requestStructuredLlm({
+        prompt,
+        tier: 'fast',
+        label: 'Semantic spotlight',
+        schemaHint: '{"matches":[{"cardId":"c_1","score":0.85,"reason":"..."}]}',
+        parse: raw => parseSpotlightResult(raw, list.map(c => c.id)),
+      });
       const nextMap = new Map<string, string>();
       for (const m of matches) nextMap.set(m.cardId, m.reason);
       setSemanticMatches(nextMap);
@@ -1036,12 +1084,13 @@ export function App() {
         list.map(c => ({ id: c.id, title: c.title, summary: c.summary })),
         buildCanvasContextForCards(docRef.current)
       );
-      const { promise } = requestLlm(prompt, 'smart');
-      const raw = await promise;
-      const found = parseContradictionScanResult(
-        raw,
-        list.map(c => c.id)
-      );
+      const found = await requestStructuredLlm({
+        prompt,
+        tier: 'smart',
+        label: 'Contradiction scan',
+        schemaHint: '{"contradictions":[{"cardIds":["c_1","c_2"],"tension":"...","reason":"..."}]}',
+        parse: raw => parseContradictionScanResult(raw, list.map(c => c.id)),
+      });
       if (found.length === 0) {
         toast('No substantive contradictions detected.');
         return;
@@ -1141,7 +1190,41 @@ export function App() {
     [fitAll, toast, updateDoc]
   );
 
-  /* ---------------- Edit Mode <-> Arrange Mode ---------------- */
+  /* ---------------- Edit Mode <-> Arrange Mode & Saved Spatial Views ---------------- */
+  const activeSavedView = useMemo(() => {
+    if (doc.views && doc.views.length > 0) {
+      return doc.views.find(v => v.id === doc.activeViewId) || doc.views[0];
+    }
+    return null;
+  }, [doc.activeViewId, doc.views]);
+
+  const effectiveViews = useMemo(() => {
+    if (doc.views && doc.views.length > 0) return doc.views;
+    return [buildDefaultViewFromCards(doc.cards)];
+  }, [doc.cards, doc.views]);
+
+  const activeViewId = activeSavedView?.id || DEFAULT_VIEW_ID;
+  const hideLinks = Boolean(activeSavedView?.hideLinks);
+  const overlayVisible = activeSavedView ? activeSavedView.showOverlay !== false : true;
+
+  const suggestedArrangeViewName = useMemo(() => {
+    if (quadrant) {
+      const xPart = quadrant.xHigh.replace(/^(High|More)\s+/i, '').trim() || quadrant.xHigh;
+      const yPart = quadrant.yHigh.replace(/^(High|More)\s+/i, '').trim() || quadrant.yHigh;
+      return `${xPart} × ${yPart}`.slice(0, 48);
+    }
+    if (axis) {
+      return `${axis.low} ↔ ${axis.high}`.slice(0, 48);
+    }
+    if (activeAccentCriterion) {
+      return `Color: ${activeAccentCriterion}`.slice(0, 48);
+    }
+    if (doc.groups.length > 0) {
+      return 'Theme Groups';
+    }
+    return `View ${effectiveViews.length + 1}`;
+  }, [activeAccentCriterion, axis, doc.groups.length, effectiveViews.length, quadrant]);
+
   const enterArrangeMode = useCallback(() => {
     if (modeRef.current === 'arrange') return;
     arrangeBaselineRef.current = {
@@ -1157,6 +1240,7 @@ export function App() {
       quadrant: quadrantRef.current,
     };
     setArrangeDirty(false);
+    setArrangeExitPromptOpen(false);
     setSelectedIds(new Set());
     setSelLensOpen(false);
     setPendingMerge(null);
@@ -1167,6 +1251,7 @@ export function App() {
   const cancelArrangeMode = useCallback(() => {
     const base = arrangeBaselineRef.current;
     arrangeBaselineRef.current = null;
+    setArrangeExitPromptOpen(false);
     if (base && arrangeDirty) {
       triggerGlide(docRef.current.cards.map(c => c.id));
       updateDoc(
@@ -1202,9 +1287,21 @@ export function App() {
     setMode('edit');
   }, [arrangeDirty, triggerGlide, updateDoc]);
 
+  const requestExitArrangeMode = useCallback(() => {
+    if (modeRef.current !== 'arrange') return;
+    if (!arrangeDirty) {
+      cancelArrangeMode();
+      return;
+    }
+    setArrangeExitPromptOpen(true);
+  }, [arrangeDirty, cancelArrangeMode]);
+
   const applyArrangeMode = useCallback(() => {
     const base = arrangeBaselineRef.current;
     arrangeBaselineRef.current = null;
+    setArrangeExitPromptOpen(false);
+    const curAxis = axisRef.current;
+    const curQuad = quadrantRef.current;
     if (base && arrangeDirty) {
       const entry = createHistoryEntry({
         op: 'layout',
@@ -1219,13 +1316,248 @@ export function App() {
       updateDoc(prev => {
         const next = cloneDoc(prev);
         next.history.push(entry);
+        // Persist quadrant/axis overlay on the active view so Edit Mode & reloads retain it
+        if (curQuad || curAxis || (next.views && next.views.length > 0)) {
+          const activeV = ensureCanvasViews(next);
+          activeV.axis = curAxis ? structuredClone(curAxis) : null;
+          activeV.quadrant = curQuad ? structuredClone(curQuad) : null;
+          activeV.kind = curQuad ? 'quadrant' : curAxis ? 'axis' : activeV.kind;
+          activeV.showOverlay = true;
+          syncActiveViewFromCards(next);
+        }
         return next;
       });
-      toast('Arrangement applied. Undo arrangement reverts it.');
+      toast('Arrangement applied — you can edit cards here freely.');
     }
     setArrangeDirty(false);
     setMode('edit');
   }, [arrangeDirty, toast, updateDoc]);
+
+  const saveArrangeAsNewView = useCallback(
+    (customName?: string) => {
+      const base = arrangeBaselineRef.current;
+      arrangeBaselineRef.current = null;
+      setArrangeExitPromptOpen(false);
+      const curAxis = axisRef.current;
+      const curQuad = quadrantRef.current;
+      const viewName = (customName || suggestedArrangeViewName).trim().slice(0, 60) || 'Saved View';
+      const kind: CanvasViewKind = curQuad
+        ? 'quadrant'
+        : curAxis
+          ? 'axis'
+          : docRef.current.groups.length > 0
+            ? 'themes'
+            : 'freeform';
+
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        // Preserve the original active view's pre-Arrange baseline coordinates/overlay
+        const prevActive = ensureCanvasViews(next);
+        if (base) {
+          prevActive.positions = structuredClone(base.positions);
+          const baseAccents: Record<string, SemanticAccent> = {};
+          const baseRoles: Record<string, string> = {};
+          for (const [cid, attr] of Object.entries(base.attributes)) {
+            if (attr?.accent) baseAccents[cid] = attr.accent;
+            if (attr?.role) baseRoles[cid] = attr.role;
+          }
+          if (Object.keys(baseAccents).length > 0) prevActive.accents = baseAccents;
+          else delete prevActive.accents;
+          if (Object.keys(baseRoles).length > 0) prevActive.roles = baseRoles;
+          else delete prevActive.roles;
+          prevActive.axis = base.axis ? structuredClone(base.axis) : null;
+          prevActive.quadrant = base.quadrant ? structuredClone(base.quadrant) : null;
+        }
+
+        const newPositions: Record<string, { x: number; y: number }> = {};
+        const newAccents: Record<string, SemanticAccent> = {};
+        const newRoles: Record<string, string> = {};
+        for (const c of next.cards) {
+          newPositions[c.id] = { x: Math.round(c.x), y: Math.round(c.y) };
+          if (c.attributes?.accent) newAccents[c.id] = c.attributes.accent;
+          if (c.attributes?.role) newRoles[c.id] = c.attributes.role;
+        }
+
+        const newView: CanvasView = {
+          id: generateId('view'),
+          name: viewName,
+          kind,
+          positions: newPositions,
+          ...(Object.keys(newAccents).length > 0 ? { accents: newAccents } : {}),
+          ...(Object.keys(newRoles).length > 0 ? { roles: newRoles } : {}),
+          ...(curAxis ? { axis: structuredClone(curAxis) } : {}),
+          ...(curQuad ? { quadrant: structuredClone(curQuad) } : {}),
+          showOverlay: true,
+        };
+        next.views!.push(newView);
+        next.activeViewId = newView.id;
+        return next;
+      });
+
+      setArrangeDirty(false);
+      setMode('edit');
+      toast(`Saved “${viewName}” view — edit cards freely or switch views anytime.`);
+    },
+    [suggestedArrangeViewName, toast, updateDoc]
+  );
+
+  const handleSelectView = useCallback(
+    (targetViewId: string) => {
+      if (modeRef.current === 'arrange') return;
+      const curDoc = docRef.current;
+      const targetView = curDoc.views?.find(v => v.id === targetViewId);
+      if (!targetView || targetView.id === curDoc.activeViewId) return;
+
+      triggerGlide(curDoc.cards.map(c => c.id));
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        syncActiveViewFromCards(next);
+        const tv = next.views?.find(v => v.id === targetViewId);
+        if (!tv) return prev;
+        next.activeViewId = tv.id;
+        for (const c of next.cards) {
+          const pos = tv.positions[c.id];
+          if (pos) {
+            c.x = Math.round(pos.x);
+            c.y = Math.round(pos.y);
+          }
+          const nextAcc = tv.accents?.[c.id];
+          const nextRole = tv.roles?.[c.id];
+          if (nextAcc || nextRole) {
+            c.attributes = {
+              ...(c.attributes || {}),
+              ...(nextAcc ? { accent: nextAcc } : {}),
+              ...(nextRole ? { role: nextRole } : {}),
+            };
+            if (!nextAcc) delete c.attributes.accent;
+            if (!nextRole) delete c.attributes.role;
+          } else if (c.attributes) {
+            delete c.attributes.accent;
+            delete c.attributes.role;
+            if (!c.attributes.scores || Object.keys(c.attributes.scores).length === 0) {
+              delete c.attributes;
+            }
+          }
+        }
+        return next;
+      });
+      setAxis(targetView.axis ?? null);
+      setQuadrant(targetView.quadrant ?? null);
+      window.setTimeout(() => fitAll(docRef.current.cards), 40);
+    },
+    [fitAll, triggerGlide, updateDoc]
+  );
+
+  const handleCreateView = useCallback(() => {
+    const newName = `View ${(docRef.current.views?.length || 1) + 1}`;
+    updateDoc(prev => {
+      const next = cloneDoc(prev);
+      ensureCanvasViews(next);
+      syncActiveViewFromCards(next);
+      const copy = buildDefaultViewFromCards(next.cards, newName);
+      copy.id = generateId('view');
+      next.views!.push(copy);
+      next.activeViewId = copy.id;
+      return next;
+    });
+    setAxis(null);
+    setQuadrant(null);
+    toast(`Created spatial view “${newName}”.`);
+  }, [toast, updateDoc]);
+
+  const handleDuplicateView = useCallback(
+    (sourceViewId: string) => {
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        ensureCanvasViews(next);
+        syncActiveViewFromCards(next);
+        const src = next.views!.find(v => v.id === sourceViewId);
+        if (!src) return prev;
+        const dup: CanvasView = {
+          ...structuredClone(src),
+          id: generateId('view'),
+          name: `${src.name} (copy)`.slice(0, 60),
+        };
+        next.views!.push(dup);
+        next.activeViewId = dup.id;
+        return next;
+      });
+      toast('Duplicated spatial view.');
+    },
+    [toast, updateDoc]
+  );
+
+  const handleRenameView = useCallback(
+    (viewId: string, name: string) => {
+      const clean = name.trim().slice(0, 60);
+      if (!clean) return;
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        ensureCanvasViews(next);
+        const v = next.views!.find(x => x.id === viewId);
+        if (v) v.name = clean;
+        return next;
+      });
+    },
+    [updateDoc]
+  );
+
+  const handleDeleteView = useCallback(
+    (viewId: string) => {
+      const curViews = docRef.current.views || [];
+      if (curViews.length <= 1) return;
+      const remaining = curViews.filter(v => v.id !== viewId);
+      const fallback = remaining[0];
+      const deletingActive = docRef.current.activeViewId === viewId;
+      if (deletingActive) {
+        triggerGlide(docRef.current.cards.map(c => c.id));
+      }
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        if (!next.views || next.views.length <= 1) return prev;
+        next.views = next.views.filter(v => v.id !== viewId);
+        if (next.activeViewId === viewId) {
+          const target = next.views[0];
+          next.activeViewId = target.id;
+          for (const c of next.cards) {
+            const pos = target.positions[c.id];
+            if (pos) {
+              c.x = Math.round(pos.x);
+              c.y = Math.round(pos.y);
+            }
+          }
+        }
+        return next;
+      });
+      if (deletingActive && fallback) {
+        setAxis(fallback.axis ?? null);
+        setQuadrant(fallback.quadrant ?? null);
+      }
+      toast('Deleted view.');
+    },
+    [toast, triggerGlide, updateDoc]
+  );
+
+  const handleToggleViewOverlay = useCallback(() => {
+    updateDoc(prev => {
+      const next = cloneDoc(prev);
+      const activeV = ensureCanvasViews(next);
+      activeV.showOverlay = activeV.showOverlay === false ? true : false;
+      return next;
+    });
+  }, [updateDoc]);
+
+  const handleToggleHideLinks = useCallback(() => {
+    let nextHidden = false;
+    updateDoc(prev => {
+      const next = cloneDoc(prev);
+      const activeV = ensureCanvasViews(next);
+      nextHidden = !activeV.hideLinks;
+      activeV.hideLinks = nextHidden ? true : undefined;
+      return next;
+    });
+    toast(nextHidden ? 'Links and bridges hidden (press L to show).' : 'Links and bridges shown.');
+  }, [toast, updateDoc]);
 
   /* ---------------- Core LLM Reasoning ---------------- */
   const thinkCard = useCallback(
@@ -1234,6 +1566,11 @@ export function App() {
       if (!card) return;
       if (card.summaryPinned && !force) return;
 
+      const contentHash = computeCardContentHash(card, docRef.current.goal);
+      if (!force && card.sourceHash === contentHash && card.status === 'ready' && card.title && card.summary) {
+        return;
+      }
+
       const rev = (revMapRef.current.get(cardId) || 0) + 1;
       revMapRef.current.set(cardId, rev);
       setBusyCards(prev => ({ ...prev, [cardId]: true }));
@@ -1241,22 +1578,21 @@ export function App() {
       try {
         const isMulti = card.parts.length > 1;
         const intent: MergeIntent = card.mergeMeta?.intent || 'synthesize';
-        const ctx = buildCanvasContextForCards(docRef.current, [cardId]);
+        const ctx = buildCanvasContextForCards(docRef.current, [cardId], isMulti ? 2400 : 1200);
         const prompt = isMulti
           ? mergePrompt(card.parts, intent, card.mergeMeta?.steer, ctx)
           : abstractPrompt(card.parts[0] || createPart(''), ctx);
 
-        const { promise } = requestLlm(prompt, isMulti ? 'smart' : 'fast');
-        const raw = await promise;
-
-        if (revMapRef.current.get(cardId) !== rev) return;
-        if (!docRef.current.cards.some(c => c.id === cardId)) return;
-
         if (isMulti) {
-          const parsed = parseMergeResult(
-            raw,
-            card.parts.map(p => p.id)
-          );
+          const parsed = await requestStructuredLlm({
+            prompt,
+            tier: 'smart',
+            label: `Merge: ${card.title || 'notes'}`,
+            schemaHint: '{"title":"...","summary":"...","themes":[],"agreements":[],"divergences":[],"unresolved":[],"attributions":[]}',
+            parse: raw => parseMergeResult(raw, card.parts.map(p => p.id)),
+          });
+          if (revMapRef.current.get(cardId) !== rev) return;
+          if (!docRef.current.cards.some(c => c.id === cardId)) return;
           updateDoc(prev => {
             const next = cloneDoc(prev);
             const target = next.cards.find(c => c.id === cardId);
@@ -1266,6 +1602,7 @@ export function App() {
             target.summaryPinned = false;
             target.status = 'ready';
             target.lazy = false;
+            target.sourceHash = contentHash;
             target.mergeMeta = {
               intent,
               ...(target.mergeMeta?.steer ? { steer: target.mergeMeta.steer } : {}),
@@ -1278,7 +1615,15 @@ export function App() {
             return next;
           });
         } else {
-          const parsed = parseAbstractResult(raw);
+          const parsed = await requestStructuredLlm({
+            prompt,
+            tier: 'fast',
+            label: `Abstract: ${card.title || 'note'}`,
+            schemaHint: '{"title":"2 to 5 word title","summary":"One sharp sentence."}',
+            parse: parseAbstractResult,
+          });
+          if (revMapRef.current.get(cardId) !== rev) return;
+          if (!docRef.current.cards.some(c => c.id === cardId)) return;
           updateDoc(prev => {
             const next = cloneDoc(prev);
             const target = next.cards.find(c => c.id === cardId);
@@ -1288,6 +1633,7 @@ export function App() {
             target.summaryPinned = false;
             target.status = 'ready';
             target.lazy = false;
+            target.sourceHash = contentHash;
             return next;
           });
         }
@@ -1663,11 +2009,18 @@ export function App() {
         setPendingMerge(null);
         setPendingPreviews({});
         setSuggestions([]);
-        setAxis(null);
-        setQuadrant(null);
+        const loadedActiveView =
+          parsed.doc.views && parsed.doc.views.length > 0
+            ? parsed.doc.views.find(v => v.id === parsed.doc.activeViewId) || parsed.doc.views[0]
+            : null;
+        setAxis(loadedActiveView?.axis ?? null);
+        setQuadrant(loadedActiveView?.quadrant ?? null);
         setActiveAccentCriterion(null);
         setSelectedIds(new Set());
         loadingDocRef.current = false;
+        if (parsed.warnings && parsed.warnings.length > 0) {
+          handlers.toast(parsed.warnings.join(' '));
+        }
 
         if (!loadedRef.current) {
           loadedRef.current = true;
@@ -1795,7 +2148,31 @@ export function App() {
     [updateDoc]
   );
 
-  // Keyboard shortcuts (N, F/0, Esc, Delete/Backspace)
+  const focusCardInView = useCallback(
+    (card: Card) => {
+      const cam = cameraRef.current;
+      if (!cam) return;
+      const bounds = cam.getWorldBounds();
+      const r = getCardRect(card, measuredHeightsRef.current);
+      const margin = 40;
+      const inside =
+        r.x >= bounds.x0 + margin &&
+        r.x + r.w <= bounds.x1 - margin &&
+        r.y >= bounds.y0 + margin &&
+        r.y + r.h <= bounds.y1 - margin;
+      if (!inside) {
+        const s = cam.getState().S;
+        setView({
+          S: s,
+          PX: window.innerWidth / 2 - (r.x + r.w / 2) * s,
+          PY: window.innerHeight / 2 - (r.y + r.h / 2) * s,
+        });
+      }
+    },
+    [setView]
+  );
+
+  // Keyboard shortcuts (Ctrl/Cmd+K, Arrow/hjkl spatial nav, Tab lens cycle, Enter/Shift+Enter, L, M, /, ?, N, F/0, Esc, Delete)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const active = document.activeElement as HTMLElement | null;
@@ -1811,7 +2188,17 @@ export function App() {
         return;
       }
 
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setPaletteOpen(o => !o);
+        return;
+      }
+
       if (e.key === 'Escape') {
+        if (paletteOpen) {
+          setPaletteOpen(false);
+          return;
+        }
         if (aboutOpen) {
           setAboutOpen(false);
           return;
@@ -1849,6 +2236,7 @@ export function App() {
         }
         if (threadAnchorIds.length > 0) {
           setThreadAnchorIds([]);
+          setThreadWholeCanvas(false);
           return;
         }
         if (clearConfirmOpen) {
@@ -1875,8 +2263,16 @@ export function App() {
           setSelLensOpen(false);
           return;
         }
+        if (inInput && active) {
+          active.blur();
+          return;
+        }
         if (modeRef.current === 'arrange') {
-          cancelArrangeMode();
+          if (arrangeExitPromptOpen) {
+            setArrangeExitPromptOpen(false);
+          } else {
+            requestExitArrangeMode();
+          }
           return;
         }
         setOrgMenuOpen(false);
@@ -1901,6 +2297,99 @@ export function App() {
         return;
       }
 
+      if (e.key === 'l' || e.key === 'L') {
+        if (e.key === 'l' && selectedIdsRef.current.size === 1) {
+          // Allow hjkl right-navigation when a card is selected
+        } else {
+          e.preventDefault();
+          handleToggleHideLinks();
+          return;
+        }
+      }
+
+      if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        setMinimapOpen(o => !o);
+        return;
+      }
+
+      // Directional spatial focus (Arrow keys or hjkl) when a card is selected
+      const dirMap: Record<string, NavDirection> = {
+        ArrowUp: 'up',
+        ArrowDown: 'down',
+        ArrowLeft: 'left',
+        ArrowRight: 'right',
+        k: 'up',
+        j: 'down',
+        h: 'left',
+        l: 'right',
+      };
+      const navDir = dirMap[e.key];
+      if (navDir && modeRef.current === 'edit' && selectedIdsRef.current.size === 1) {
+        const curId = [...selectedIdsRef.current][0];
+        const nextId = findDirectionalNeighbor(
+          curId,
+          navDir,
+          docRef.current.cards,
+          collapsedBranchHiddenIds,
+          measuredHeightsRef.current,
+          45
+        );
+        if (nextId) {
+          e.preventDefault();
+          setSelectedIds(new Set([nextId]));
+          const target = docRef.current.cards.find(c => c.id === nextId);
+          if (target) focusCardInView(target);
+          return;
+        }
+      }
+
+      // Tab / Shift+Tab cycles cached in-place Persona Lenses on the focused card
+      if (e.key === 'Tab' && modeRef.current === 'edit' && selectedIdsRef.current.size === 1) {
+        const curId = [...selectedIdsRef.current][0];
+        const card = docRef.current.cards.find(c => c.id === curId);
+        if (card?.lenses && card.lenses.length > 0) {
+          e.preventDefault();
+          const totalSlides = card.lenses.length + 1;
+          setActiveLensIdx(prev => {
+            const cur = prev[curId] ?? 0;
+            const nextIdx = e.shiftKey
+              ? (cur - 1 + totalSlides) % totalSlides
+              : (cur + 1) % totalSlides;
+            return { ...prev, [curId]: nextIdx };
+          });
+          return;
+        }
+      }
+
+      // Enter focuses inline Detail editing; Shift+Enter opens Comfortable Reader
+      if (e.key === 'Enter' && modeRef.current === 'edit' && selectedIdsRef.current.size === 1) {
+        const curId = [...selectedIdsRef.current][0];
+        const card = docRef.current.cards.find(c => c.id === curId);
+        if (card) {
+          e.preventDefault();
+          if (e.shiftKey) {
+            setReaderCardId(curId);
+          } else {
+            const curS = cameraRef.current?.getState().S ?? viewRef.current.S;
+            const nextS = curS < 1.56 ? 1.62 : curS;
+            const r = getCardRect(card, measuredHeightsRef.current);
+            setView({
+              S: nextS,
+              PX: window.innerWidth / 2 - (r.x + r.w / 2) * nextS,
+              PY: window.innerHeight / 2 - (r.y + r.h / 2) * nextS,
+            });
+            window.setTimeout(() => {
+              const ta = document.querySelector<HTMLTextAreaElement>(
+                `textarea[data-card-id="${curId}"]`
+              );
+              ta?.focus();
+            }, 40);
+          }
+          return;
+        }
+      }
+
       if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         addBlankNote();
@@ -1921,22 +2410,28 @@ export function App() {
   }, [
     aboutOpen,
     addBlankNote,
-    cancelArrangeMode,
+    arrangeExitPromptOpen,
     clearConfirmOpen,
+    collapsedBranchHiddenIds,
     customAxisOpen,
     deleteCards,
     demoSheetOpen,
     exportSheetOpen,
     fitAll,
+    focusCardInView,
     goalOpen,
     handleSaveCanvas,
+    handleToggleHideLinks,
     helpOpen,
+    paletteOpen,
     pendingImport,
     pendingMerge,
     pendingPreviews,
     quadrantSheetOpen,
     readerCardId,
+    requestExitArrangeMode,
     selLensOpen,
+    setView,
     spotlightOpen,
     threadAnchorIds.length,
   ]);
@@ -1954,16 +2449,32 @@ export function App() {
       const runOne = async (cardId: string) => {
         const card = docRef.current.cards.find(c => c.id === cardId);
         if (!card) return;
+        const resolvedPreset = resolveLensPresetId(presetId);
+        const lensHash = computeCardContentHash(card, docRef.current.goal, promptText);
+        const cachedIdx = (card.lenses || []).findIndex(
+          l =>
+            ((resolvedPreset && resolveLensPresetId(l.presetId) === resolvedPreset) ||
+              (!presetId && l.prompt === promptText)) &&
+            l.sourceHash === lensHash
+        );
+        if (cachedIdx >= 0) {
+          setActiveLensIdx(prev => ({ ...prev, [cardId]: cachedIdx + 1 }));
+          return;
+        }
         setBusyCards(prev => ({ ...prev, [cardId]: true }));
         try {
           const prompt = customLensPrompt(
             promptText,
             [{ id: card.id, title: card.title, text: card.parts.map(p => p.text).join('\n') }],
-            buildCanvasContextForCards(docRef.current, [cardId])
+            buildCanvasContextForCards(docRef.current, [cardId], 2000)
           );
-          const { promise } = requestLlm(prompt, 'smart');
-          const raw = await promise;
-          const parsed = parseLensResult(raw);
+          const parsed = await requestStructuredLlm({
+            prompt,
+            tier: 'smart',
+            label: `Lens: ${label}`,
+            schemaHint: '{"title":"...","summary":"...","body":"...","keyPoints":["..."]}',
+            parse: parseLensResult,
+          });
 
           let targetSlideIndex = 1;
           updateDoc(prev => {
@@ -1972,7 +2483,9 @@ export function App() {
             if (!target) return prev;
             const lenses = target.lenses ? [...target.lenses] : [];
             const existingIdx = lenses.findIndex(
-              l => (presetId && l.presetId === presetId) || (!presetId && l.prompt === promptText)
+              l =>
+                (resolvedPreset && resolveLensPresetId(l.presetId) === resolvedPreset) ||
+                (!presetId && l.prompt === promptText)
             );
             const viewObj: CardLensView = {
               id: existingIdx >= 0 ? lenses[existingIdx].id : generateId('ln'),
@@ -1982,6 +2495,7 @@ export function App() {
               title: parsed.title,
               summary: parsed.summary,
               body: parsed.body,
+              sourceHash: lensHash,
               ...(parsed.keyPoints.length > 0 ? { keyPoints: parsed.keyPoints } : {}),
             };
             if (existingIdx >= 0) {
@@ -2089,9 +2603,13 @@ export function App() {
           count,
           buildCanvasContextForCards(docRef.current, [cardId])
         );
-        const { promise } = requestLlm(prompt, 'smart');
-        const raw = await promise;
-        const items = parseUnfoldResult(raw, modeArg === 'parts' ? count : 6);
+        const items = await requestStructuredLlm({
+          prompt,
+          tier: 'smart',
+          label: modeArg === 'stress_test' ? 'Stress-Test' : `Unfold (${modeArg})`,
+          schemaHint: '[{"title":"...","kind":"claim","text":"..."}]',
+          parse: raw => parseUnfoldResult(raw, modeArg === 'parts' ? count : 6),
+        });
         if (!docRef.current.cards.some(c => c.id === cardId)) return;
         setPendingPreviews(prev => ({ ...prev, [cardId]: { mode: modeArg, items } }));
       } catch (err) {
@@ -2245,17 +2763,30 @@ export function App() {
     [pendingContinuations, thinkCard, toast, updateDoc]
   );
 
-  const handleOpenThread = useCallback((cardIds: string[]) => {
+  const handleOpenThread = useCallback((cardIds: string[], wholeCanvas = false) => {
     const valid = cardIds.filter(id => docRef.current.cards.some(c => c.id === id));
     if (valid.length === 0) return;
     setSelLensOpen(false);
     setCardMenus({});
+    setThreadWholeCanvas(wholeCanvas);
     setThreadAnchorIds(prev => {
       const same = prev.length === valid.length && prev.every((id, i) => id === valid[i]);
       if (!same) setThreadTurns([]);
       return valid;
     });
   }, []);
+
+  const handleOpenToolbarThread = useCallback(() => {
+    if (docRef.current.cards.length === 0) {
+      toast('Add at least one card first.');
+      return;
+    }
+    if (selectedIdsRef.current.size > 0) {
+      handleOpenThread([...selectedIdsRef.current], false);
+    } else {
+      handleOpenThread(docRef.current.cards.slice(0, 12).map(c => c.id), true);
+    }
+  }, [handleOpenThread, toast]);
 
   const handleSendThreadMessage = useCallback(
     async (message: string) => {
@@ -2282,9 +2813,13 @@ export function App() {
           clean,
           buildCanvasContextForCards(docRef.current, anchors.map(a => a.id))
         );
-        const { promise } = requestLlm(prompt, 'smart');
-        const raw = await promise;
-        const parsed = parseThreadReplyResult(raw);
+        const parsed = await requestStructuredLlm({
+          prompt,
+          tier: 'smart',
+          label: 'Ask & Debate',
+          schemaHint: '{"reply":"...","suggestedTitle":"...","suggestedSummary":"...","followUps":[]}',
+          parse: parseThreadReplyResult,
+        });
         const assistantTurn: ThreadTurn = {
           id: generateId('tm'),
           role: 'assistant',
@@ -2699,7 +3234,7 @@ export function App() {
   /* ---------------- Organize & Arrange Layouts ---------------- */
   const handleOrganize = useCallback(
     async (
-      op: 'themes' | 'concrete' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
+      op: 'themes' | 'concrete' | 'horizon' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
       isPreviewOnly = false,
       customLabels?: { low: string; high: string }
     ) => {
@@ -2771,9 +3306,13 @@ export function App() {
       try {
         if (op === 'themes' || op === 'suggest') {
           const prompt = themeClusterPrompt(cardBriefs, buildCanvasContextForCards(docRef.current));
-          const { promise } = requestLlm(prompt, 'fast');
-          const raw = await promise;
-          const parsed = parseThemeClustersResult(raw, validIds);
+          const parsed = await requestStructuredLlm({
+            prompt,
+            tier: 'fast',
+            label: op === 'suggest' ? 'Suggest merges' : 'Group by theme',
+            schemaHint: '{"clusters":[{"label":"...","cardIds":["c_1"]}],"merge":[]}',
+            parse: raw => parseThemeClustersResult(raw, validIds),
+          });
 
           if (op === 'suggest') {
             setSuggestions(
@@ -2849,16 +3388,22 @@ export function App() {
             ? [customLabels.low, customLabels.high]
             : op === 'concrete'
               ? ['Abstract', 'Concrete']
-              : ['Cause', 'Effect'];
+              : op === 'horizon'
+                ? ['Short-term', 'Long-term']
+                : ['Cause', 'Effect'];
         const prompt = axisScorePrompt(
           cardBriefs,
           lowLabel,
           highLabel,
           buildCanvasContextForCards(docRef.current)
         );
-        const { promise } = requestLlm(prompt, 'fast');
-        const raw = await promise;
-        const parsed = parseAxisScoresResult(raw, validIds);
+        const parsed = await requestStructuredLlm({
+          prompt,
+          tier: 'fast',
+          label: `Axis: ${lowLabel} ↔ ${highLabel}`,
+          schemaHint: '{"low":"...","high":"...","scores":[{"cardId":"c_1","value":0.5}]}',
+          parse: raw => parseAxisScoresResult(raw, validIds),
+        });
         const { positions, axis: nextAxis } = computeAxisLayout(
           parsed.scores,
           parsed.low,
@@ -2942,9 +3487,13 @@ export function App() {
             yHigh,
             buildCanvasContextForCards(docRef.current)
           );
-          const { promise } = requestLlm(prompt, 'fast');
-          const raw = await promise;
-          parsed = parseQuadrantScoresResult(raw, validIds);
+          parsed = await requestStructuredLlm({
+            prompt,
+            tier: 'fast',
+            label: `2D Quadrant: ${xHigh} × ${yHigh}`,
+            schemaHint: '{"xLow":"...","xHigh":"...","yLow":"...","yHigh":"...","scores":[{"cardId":"c_1","x":0.5,"y":0.5}]}',
+            parse: raw => parseQuadrantScoresResult(raw, validIds),
+          });
           sessionAttrCacheRef.current.set(cacheKey, parsed);
         }
 
@@ -3053,9 +3602,13 @@ export function App() {
             cleanCrit,
             buildCanvasContextForCards(docRef.current)
           );
-          const { promise } = requestLlm(prompt, 'fast');
-          const raw = await promise;
-          parsed = parseAccentClassifyResult(raw, validIds);
+          parsed = await requestStructuredLlm({
+            prompt,
+            tier: 'fast',
+            label: `Color: ${cleanCrit}`,
+            schemaHint: '{"criterion":"...","items":[{"cardId":"c_1","accent":"blue","tag":"Claim"}]}',
+            parse: raw => parseAccentClassifyResult(raw, validIds),
+          });
           sessionAttrCacheRef.current.set(cacheKey, parsed);
         }
 
@@ -3185,24 +3738,13 @@ export function App() {
   };
 
   const findOverlappingTarget = (dragId: string, wx: number, wy: number): string | null => {
-    for (const o of docRef.current.cards) {
-      if (o.id === dragId || collapsedBranchHiddenIds.has(o.id)) continue;
-      const w = o.width || DEFAULT_CARD_WIDTH;
-      const h = measuredHeightsRef.current.get(o.id) || 120;
-      if (wx >= o.x && wx <= o.x + w && wy >= o.y && wy <= o.y + h) {
-        return o.id;
-      }
-    }
-    return null;
+    const skip = new Set<string>(collapsedBranchHiddenIds);
+    skip.add(dragId);
+    return spatialIndexRef.current.hitTestPoint(wx, wy, skip);
   };
 
   const zoomAt = useCallback((factor: number, sx: number, sy: number) => {
-    setView(v => {
-      const nextS = clamp(v.S * factor, 0.15, 4);
-      const wx = (sx - v.PX) / v.S;
-      const wy = (sy - v.PY) / v.S;
-      return { S: nextS, PX: sx - wx * nextS, PY: sy - wy * nextS };
-    });
+    cameraRef.current?.zoomAt(factor, sx, sy);
   }, []);
 
   const handleCardPointerDown = useCallback((e: PointerEvent, card: Card) => {
@@ -3395,13 +3937,10 @@ export function App() {
         setMarquee(box);
         const [wx0, wy0] = screenToWorld(box.x0, box.y0);
         const [wx1, wy1] = screenToWorld(box.x1, box.y1);
+        const hits = spatialIndexRef.current.queryRect(wx0, wy0, wx1, wy1, 0);
         const nextSel = new Set<string>();
-        for (const c of docRef.current.cards) {
-          if (collapsedBranchHiddenIds.has(c.id)) continue;
-          const r = getCardRect(c, measuredHeightsRef.current);
-          if (r.x < wx1 && r.x + r.w > wx0 && r.y < wy1 && r.y + r.h > wy0) {
-            nextSel.add(c.id);
-          }
+        for (const cid of hits) {
+          if (!collapsedBranchHiddenIds.has(cid)) nextSel.add(cid);
         }
         setSelectedIds(nextSel);
         return;
@@ -3429,6 +3968,21 @@ export function App() {
           if (card) {
             card.x = nx;
             card.y = ny;
+          }
+          if (quadrantRef.current) {
+            const expanded = expandQuadrantBounds(
+              quadrantRef.current,
+              next.cards,
+              measuredHeightsRef.current
+            );
+            if (expanded !== quadrantRef.current) {
+              quadrantRef.current = expanded;
+              setQuadrant(expanded);
+              if (next.views && next.views.length > 0) {
+                const av = ensureCanvasViews(next);
+                av.quadrant = expanded;
+              }
+            }
           }
           return next;
         });
@@ -3472,7 +4026,7 @@ export function App() {
 
       if (panStateRef.current) {
         const ps = panStateRef.current;
-        setView(v => ({ ...v, PX: e.clientX - ps.x, PY: e.clientY - ps.y }));
+        cameraRef.current?.panTo(e.clientX - ps.x, e.clientY - ps.y);
       }
     },
     [collapsedBranchHiddenIds, toast, updateDoc, zoomAt]
@@ -3550,34 +4104,49 @@ export function App() {
     [zoomAt]
   );
 
+  // Attach imperative CameraController to DOM elements
+  useEffect(() => {
+    cameraRef.current?.attach({
+      worldEl: worldElRef.current,
+      viewEl: viewElRef.current,
+    });
+  }, []);
+
   // Test hook for Playwright harness
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SC__ = {
       getDoc: () => docRef.current,
-      getView: () => viewRef.current,
+      getView: () => cameraRef.current?.getState() ?? viewRef.current,
       setView: (v: { S: number; PX: number; PY: number }) => setView(v),
+      getLevel: () => cameraRef.current?.getLevel() ?? level,
       getMode: () => modeRef.current,
       setMode: (m: CanvasMode) => (m === 'arrange' ? enterArrangeMode() : cancelArrangeMode()),
       getSelectedIds: () => [...selectedIdsRef.current],
       selectCards: (ids: string[]) => setSelectedIds(new Set(ids)),
       organize: (
-        op: 'themes' | 'concrete' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
+        op: 'themes' | 'concrete' | 'horizon' | 'cause' | 'custom_axis' | 'suggest' | 'tidy' | 'undo',
         customLabels?: { low: string; high: string }
       ) => handleOrganize(op, modeRef.current === 'arrange', customLabels),
       arrangeQuadrant: (xLow: string, xHigh: string, yLow: string, yHigh: string) =>
         handleArrangeQuadrant(xLow, xHigh, yLow, yHigh, modeRef.current === 'arrange'),
       arrangeAccents: (criterion: string) =>
         handleArrangeAccents(criterion, modeRef.current === 'arrange'),
+      saveArrangeAsNewView: (name?: string) => saveArrangeAsNewView(name),
+      selectView: (viewId: string) => handleSelectView(viewId),
+      toggleHideLinks: () => handleToggleHideLinks(),
+      openPalette: () => setPaletteOpen(true),
+      setMinimapOpen: (open: boolean) => setMinimapOpen(open),
       distillGroup: (groupId: string) => handleDistillGroup(groupId),
       bridgeCards: (a: string, b: string) => handleBridgeCards(a, b),
       contradictionScan: () => handleContradictionScan(),
       originals: (cardId: string) => handleOriginals(cardId),
       think: (cardId: string, force?: boolean) => thinkCard(cardId, force),
-      isGroupCollapsed: () => isGroupCollapsed(viewRef.current.S),
+      isGroupCollapsed: () => cameraRef.current?.isCollapsed() ?? collapsed,
       getHostConfig: () => hostConfigRef.current,
     };
   }, [
     cancelArrangeMode,
+    collapsed,
     enterArrangeMode,
     handleArrangeAccents,
     handleArrangeQuadrant,
@@ -3586,11 +4155,23 @@ export function App() {
     handleDistillGroup,
     handleOrganize,
     handleOriginals,
+    handleSelectView,
+    handleToggleHideLinks,
+    level,
+    saveArrangeAsNewView,
+    setView,
     thinkCard,
   ]);
 
-  const level = zoomLevel(view.S);
-  const collapsed = isGroupCollapsed(view.S);
+  // Synchronize 2D spatial grid index & local search index when cards/groups/heights change
+  useMemo(() => {
+    spatialIndexRef.current.rebuild(doc.cards, measuredHeightsRef.current);
+  }, [doc.cards, measureTick]);
+
+  useMemo(() => {
+    searchIndexRef.current.rebuild(doc.cards, doc.groups);
+  }, [doc.cards, doc.groups]);
+
   const hiddenCardIds = useMemo(() => {
     const s = new Set<string>(collapsedBranchHiddenIds);
     if (collapsed) {
@@ -3601,30 +4182,305 @@ export function App() {
     return s;
   }, [collapsed, collapsedBranchHiddenIds, doc.groups]);
 
-  // Compute Spotlight match set (instant local filter OR semantic LLM matches)
+  // Viewport culling with 250px overscan; always retain actively interacted cards
+  const visibleCardIds = useMemo(() => {
+    if (doc.cards.length <= 24) {
+      return new Set(doc.cards.map(c => c.id));
+    }
+    const vis = spatialIndexRef.current.queryViewport(viewportBounds, 250);
+    if (draggingId) vis.add(draggingId);
+    if (editingTitleId) vis.add(editingTitleId);
+    if (editingSummaryId) vis.add(editingSummaryId);
+    for (const id of selectedIds) vis.add(id);
+    for (const id of recentSpawnIds) vis.add(id);
+    for (const [id, m] of Object.entries(cardMenus)) {
+      if (m) vis.add(id);
+    }
+    for (const id of Object.keys(pendingPreviews)) vis.add(id);
+    for (const id of Object.keys(pendingContinuations)) vis.add(id);
+    return vis;
+  }, [
+    cardMenus,
+    doc.cards,
+    draggingId,
+    editingSummaryId,
+    editingTitleId,
+    pendingContinuations,
+    pendingPreviews,
+    recentSpawnIds,
+    selectedIds,
+    viewportBounds,
+  ]);
+
+  // Compute Spotlight match set (< 10ms local BM25/prefix/fuzzy OR semantic LLM matches)
   const spotlightMatchIds = useMemo(() => {
-    const q = spotlightQuery.trim().toLowerCase();
-    if (!spotlightOpen || !q) return null;
+    const q = spotlightQuery.trim();
+    if (!spotlightOpen || !q) {
+      setSpotlightLatencyMs(null);
+      return null;
+    }
     if (spotlightMode === 'semantic') {
       return new Set<string>(semanticMatches.keys());
     }
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const hits = new Set<string>();
-    for (const c of doc.cards) {
-      const hay = [
-        c.title,
-        c.summary,
-        ...c.parts.map(p => p.text),
-        ...(c.lenses || []).flatMap(l => [l.label, l.title, l.summary, l.body]),
-      ]
-        .join(' ')
-        .toLowerCase();
-      if (tokens.every(tok => hay.includes(tok))) {
-        hits.add(c.id);
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    const hits = searchIndexRef.current.search(q);
+    const elapsed = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
+    setSpotlightLatencyMs(elapsed);
+    return new Set<string>(hits.map(h => h.cardId));
+  }, [doc.cards, doc.groups, semanticMatches, spotlightMode, spotlightOpen, spotlightQuery]);
+
+  const contradictionCardIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const sug of suggestions) {
+      if (sug.variant === 'contradiction') {
+        s.add(sug.fromId);
+        s.add(sug.toId);
       }
     }
-    return hits;
-  }, [doc.cards, semanticMatches, spotlightMode, spotlightOpen, spotlightQuery]);
+    return s;
+  }, [suggestions]);
+
+  // Focus Breadcrumb card when zoomed into Detail tier
+  const focusBreadcrumbTarget = useMemo(() => {
+    if (level !== 2 || doc.cards.length === 0) return null;
+    if (selectedIds.size === 1) {
+      const id = [...selectedIds][0];
+      const found = doc.cards.find(c => c.id === id);
+      if (found) return found;
+    }
+    const cx = (viewportBounds.x0 + viewportBounds.x1) / 2;
+    const cy = (viewportBounds.y0 + viewportBounds.y1) / 2;
+    let nearest: Card | null = null;
+    let bestDist = Infinity;
+    for (const c of doc.cards) {
+      if (hiddenCardIds.has(c.id)) continue;
+      const r = getCardRect(c, measuredHeightsRef.current);
+      const d = Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = c;
+      }
+    }
+    return nearest;
+  }, [doc.cards, hiddenCardIds, level, selectedIds, viewportBounds]);
+
+  // Context-aware Canvas Action Palette actions (Ctrl+K / Cmd+K)
+  const paletteActions = useMemo<PaletteAction[]>(() => {
+    const acts: PaletteAction[] = [];
+    const selList = [...selectedIds]
+      .map(id => doc.cards.find(c => c.id === id))
+      .filter((c): c is Card => Boolean(c));
+
+    if (selList.length === 1) {
+      const c = selList[0];
+      acts.push(
+        {
+          id: 'sel-ask',
+          label: `Ask & Debate “${c.title || 'Note'}”`,
+          section: 'Selection',
+          icon: 'chat',
+          run: () => handleOpenThread([c.id], false),
+        },
+        {
+          id: 'sel-reader',
+          label: 'Open Comfortable Reader',
+          section: 'Selection',
+          shortcut: 'Shift+Enter',
+          icon: 'read',
+          run: () => setReaderCardId(c.id),
+        },
+        {
+          id: 'sel-unfold',
+          label: 'Unfold into Atomic Parts',
+          section: 'Selection',
+          icon: 'unfold',
+          run: () => void handleStartUnfold(c.id, 'parts', 3),
+        },
+        {
+          id: 'sel-stress',
+          label: 'Stress-Test Card',
+          section: 'Selection',
+          icon: 'stress',
+          run: () => void handleStartUnfold(c.id, 'stress_test'),
+        }
+      );
+      for (const preset of hostConfig.lensPresets.slice(0, 4)) {
+        acts.push({
+          id: `lens-${preset.id}`,
+          label: `Persona Lens: ${preset.label}`,
+          section: 'Lenses',
+          hint: preset.bestFor,
+          icon: 'lens',
+          run: () => void applyLensToCards([c.id], preset.id, preset.label, preset.prompt),
+        });
+      }
+    } else if (selList.length >= 2) {
+      const ids = selList.map(c => c.id);
+      acts.push(
+        {
+          id: 'multi-ask',
+          label: `Ask & Debate (${ids.length} cards)`,
+          section: 'Selection',
+          icon: 'chat',
+          run: () => handleOpenThread(ids, false),
+        },
+        {
+          id: 'multi-group',
+          label: `Group ${ids.length} Selected Cards`,
+          section: 'Selection',
+          icon: 'themes',
+          run: () => handleGroupCards(ids),
+        },
+        {
+          id: 'multi-synth',
+          label: `Synthesize ${ids.length} Cards to Markdown`,
+          section: 'Selection',
+          icon: 'sparkle',
+          run: () => setExportSheetOpen(true),
+        }
+      );
+      if (ids.length === 2) {
+        acts.push(
+          {
+            id: 'multi-bridge',
+            label: 'Bridge Selected Cards',
+            section: 'Selection',
+            icon: 'bridge',
+            run: () => void handleBridgeCards(ids[0], ids[1]),
+          },
+          {
+            id: 'multi-merge',
+            label: 'Merge / Compare / Resolve',
+            section: 'Selection',
+            icon: 'merge',
+            run: () => setPendingMerge({ sourceId: ids[0], targetId: ids[1], origin: null }),
+          }
+        );
+      }
+      for (const preset of hostConfig.lensPresets.slice(0, 4)) {
+        acts.push({
+          id: `multi-lens-${preset.id}`,
+          label: `Apply Persona Lens: ${preset.label}`,
+          section: 'Lenses',
+          icon: 'lens',
+          run: () => void applyLensToCards(ids, preset.id, preset.label, preset.prompt),
+        });
+      }
+    }
+
+    for (const v of effectiveViews) {
+      if (v.id === activeViewId) continue;
+      acts.push({
+        id: `view-${v.id}`,
+        label: `Switch View: ${v.name}`,
+        section: 'Views',
+        icon: v.kind === 'quadrant' ? 'quadrant' : v.kind === 'axis' ? 'axis' : 'layers',
+        run: () => handleSelectView(v.id),
+      });
+    }
+
+    acts.push(
+      {
+        id: 'canvas-ask',
+        label: 'Ask & Debate Entire Canvas',
+        section: 'Canvas',
+        icon: 'chat',
+        run: handleOpenToolbarThread,
+      },
+      {
+        id: 'canvas-synth',
+        label: 'Synthesize Canvas to Markdown',
+        section: 'Canvas',
+        icon: 'sparkle',
+        run: () => setExportSheetOpen(true),
+      },
+      {
+        id: 'canvas-quadrant',
+        label: 'Arrange in 2D Quadrant…',
+        section: 'Canvas',
+        icon: 'quadrant',
+        run: () => {
+          enterArrangeMode();
+          setQuadrantSheetOpen(true);
+        },
+      },
+      {
+        id: 'canvas-links',
+        label: hideLinks ? 'Show All Links & Bridges' : 'Hide All Links & Bridges',
+        section: 'Canvas',
+        shortcut: 'L',
+        icon: hideLinks ? 'link' : 'linksOff',
+        run: handleToggleHideLinks,
+      },
+      {
+        id: 'canvas-minimap',
+        label: minimapOpen ? 'Hide Semantic Minimap' : 'Show Semantic Minimap',
+        section: 'Canvas',
+        shortcut: 'M',
+        icon: 'map',
+        run: () => setMinimapOpen(o => !o),
+      },
+      {
+        id: 'canvas-spotlight',
+        label: 'Open Spotlight Search',
+        section: 'Canvas',
+        shortcut: '/',
+        icon: 'search',
+        run: () => setSpotlightOpen(true),
+      },
+      {
+        id: 'canvas-goal',
+        label: 'Set Canvas Goal & Context',
+        section: 'Canvas',
+        icon: 'target',
+        run: () => setGoalOpen(true),
+      },
+      {
+        id: 'canvas-contradictions',
+        label: 'Scan for Contradictions',
+        section: 'Canvas',
+        icon: 'alert',
+        run: () => void handleContradictionScan(),
+      },
+      {
+        id: 'canvas-new-note',
+        label: 'Create New Note Card',
+        section: 'Canvas',
+        shortcut: 'N',
+        icon: 'plus',
+        run: addBlankNote,
+      },
+      {
+        id: 'canvas-fit',
+        label: 'Fit All Cards in View',
+        section: 'Canvas',
+        shortcut: 'F',
+        icon: 'org',
+        run: () => fitAll(),
+      }
+    );
+    return acts;
+  }, [
+    activeViewId,
+    addBlankNote,
+    applyLensToCards,
+    doc.cards,
+    effectiveViews,
+    enterArrangeMode,
+    fitAll,
+    handleBridgeCards,
+    handleContradictionScan,
+    handleGroupCards,
+    handleOpenThread,
+    handleOpenToolbarThread,
+    handleSelectView,
+    handleStartUnfold,
+    handleToggleHideLinks,
+    hideLinks,
+    hostConfig.lensPresets,
+    minimapOpen,
+    selectedIds,
+  ]);
 
   const groupLabelById = useMemo(
     () => new Map(doc.groups.map(g => [g.id, g.label])),
@@ -3681,16 +4537,20 @@ export function App() {
       >
         <div
           id="world"
-          style={{ transform: `translate(${view.PX}px, ${view.PY}px) scale(${view.S})` }}
+          ref={worldElRef}
+          style={{ transform: `translate3d(${view.PX}px, ${view.PY}px, 0) scale(${view.S})` }}
         >
           <EdgesLayer
             cards={doc.cards}
             groups={doc.groups}
             edges={doc.edges}
             suggestions={suggestions}
-            axis={axis}
-            quadrant={quadrant}
+            axis={overlayVisible ? axis : null}
+            quadrant={overlayVisible ? quadrant : null}
             scale={view.S}
+            collapsed={collapsed}
+            viewportBounds={viewportBounds}
+            hideLinks={hideLinks}
             hoveredCardId={hoveredCardId}
             selectedIds={selectedIds}
             hiddenCardIds={hiddenCardIds}
@@ -3823,6 +4683,7 @@ export function App() {
             })}
 
           {doc.cards.map(card => {
+            if (!visibleCardIds.has(card.id)) return null;
             const hasActiveDrawer = Boolean(
               cardMenus[card.id] ||
                 pendingPreviews[card.id] ||
@@ -4102,7 +4963,7 @@ export function App() {
             data-mode="edit"
             aria-selected={mode === 'edit'}
             class={mode === 'edit' ? 'active' : undefined}
-            onClick={cancelArrangeMode}
+            onClick={requestExitArrangeMode}
           >
             Edit
           </button>
@@ -4129,11 +4990,33 @@ export function App() {
         <button
           id="spot-btn"
           type="button"
-          title="Semantic Spotlight (/)"
+          title="Spotlight search (/)"
           onClick={() => setSpotlightOpen(o => !o)}
         >
           <Icon name="search" />
         </button>
+        <button
+          id="links-toggle-btn"
+          type="button"
+          class={hideLinks ? 'active-top-btn' : undefined}
+          title={hideLinks ? 'Show all links & bridges (L)' : 'Hide all links & bridges (L)'}
+          aria-pressed={hideLinks}
+          onClick={handleToggleHideLinks}
+        >
+          <Icon name={hideLinks ? 'linksOff' : 'link'} size={14} />
+        </button>
+        {mode === 'edit' && (
+          <button
+            id="ask-btn"
+            type="button"
+            disabled={doc.cards.length === 0}
+            title="Ask & Debate selected cards or the entire canvas"
+            onClick={handleOpenToolbarThread}
+          >
+            <Icon name="chat" size={14} />
+            <span>Ask</span>
+          </button>
+        )}
         {mode === 'edit' && (
           <button
             id="org"
@@ -4154,7 +5037,7 @@ export function App() {
             title="Import file, URL, editor, or clipboard"
             onClick={() => postToHost({ type: 'import' })}
           >
-            <Icon name="link" />
+            <Icon name="doc" />
           </button>
         )}
         <button
@@ -4173,6 +5056,12 @@ export function App() {
           <Icon name="target" size={14} />
           <span>{doc.goal?.trim() ? doc.goal.trim() : 'Goal…'}</span>
         </button>
+        <JobQueuePill
+          running={queueState.running}
+          queued={queueState.queued}
+          onCancelJob={cancelLlmJob}
+          onCancelAll={cancelAllLlmJobs}
+        />
         <div class="hint" id="hint">
           {!hintHidden && (
             <div class="hint-pill">
@@ -4205,6 +5094,7 @@ export function App() {
             class="danger-btn"
             type="button"
             disabled={doc.cards.length === 0}
+            aria-label="Clear entire canvas"
             title="Clear entire canvas"
             onClick={() => {
               setOrgMenuOpen(false);
@@ -4215,22 +5105,36 @@ export function App() {
             }}
           >
             <Icon name="trash" />
-            Clear
           </button>
         )}
         <button
           id="save-btn"
           type="button"
+          aria-label="Save canvas"
           title="Save canvas (Ctrl+S)"
           onClick={handleSaveCanvas}
         >
           <Icon name="save" />
-          Save
           {hasUnsaved && <span class="unsaved-dot" title="Unsaved changes" />}
+        </button>
+        <button
+          id="synth-btn"
+          type="button"
+          disabled={doc.cards.length === 0}
+          title="Synthesize canvas or selected cards into Markdown"
+          onClick={() => {
+            setExpMenuOpen(false);
+            setOrgMenuOpen(false);
+            setExportSheetOpen(true);
+          }}
+        >
+          <Icon name="sparkle" size={14} />
+          <span>Synthesize</span>
         </button>
         <button
           id="exp-btn"
           type="button"
+          aria-label="Export or share canvas"
           title="Export or share canvas"
           onClick={() => {
             setExpMenuOpen(o => !o);
@@ -4240,7 +5144,15 @@ export function App() {
           }}
         >
           <Icon name="share" />
-          Export
+        </button>
+        <button
+          id="palette-btn"
+          type="button"
+          title="Canvas Action Palette (Ctrl+K / Cmd+K)"
+          class={paletteOpen ? 'active-top-btn' : undefined}
+          onClick={() => setPaletteOpen(o => !o)}
+        >
+          <Icon name="command" size={14} />
         </button>
         <button
           id="help-btn"
@@ -4293,6 +5205,51 @@ export function App() {
         </div>
       )}
 
+      {mode === 'edit' && (effectiveViews.length > 1 || Boolean(axis) || Boolean(quadrant)) && (
+        <ViewTabsBar
+          views={effectiveViews}
+          activeViewId={activeViewId}
+          hasOverlay={Boolean(axis || quadrant)}
+          overlayVisible={overlayVisible}
+          overlayLabel={
+            quadrant
+              ? `Quadrant: ${quadrant.xHigh} × ${quadrant.yHigh}`
+              : axis
+                ? `Axis: ${axis.low} ↔ ${axis.high}`
+                : undefined
+          }
+          onSelectView={handleSelectView}
+          onCreateView={handleCreateView}
+          onDuplicateView={handleDuplicateView}
+          onRenameView={handleRenameView}
+          onDeleteView={handleDeleteView}
+          onToggleOverlay={handleToggleViewOverlay}
+        />
+      )}
+
+      {mode === 'edit' && level === 2 && focusBreadcrumbTarget && (
+        <FocusBreadcrumb
+          viewName={activeSavedView?.name || 'Concept Map'}
+          groupLabel={
+            focusBreadcrumbTarget.groupId
+              ? groupLabelById.get(focusBreadcrumbTarget.groupId) || null
+              : null
+          }
+          cardTitle={focusBreadcrumbTarget.title || 'Note'}
+          onZoomToCanvas={() => fitAll()}
+          onZoomToGroup={
+            focusBreadcrumbTarget.groupId
+              ? () => {
+                  const g = doc.groups.find(x => x.id === focusBreadcrumbTarget.groupId);
+                  if (!g) return;
+                  const members = doc.cards.filter(c => g.cardIds.includes(c.id));
+                  if (members.length > 0) fitAll(members);
+                }
+              : undefined
+          }
+        />
+      )}
+
       {spotlightOpen && (
         <SpotlightBar
           query={spotlightQuery}
@@ -4300,6 +5257,7 @@ export function App() {
           busy={spotlightBusy}
           matchCount={spotlightMatchIds ? spotlightMatchIds.size : doc.cards.length}
           totalCount={doc.cards.length}
+          latencyMs={spotlightLatencyMs}
           onQueryChange={q => {
             setSpotlightQuery(q);
             setSpotlightMode('local');
@@ -4325,13 +5283,17 @@ export function App() {
           hasChanges={arrangeDirty}
           hasAccents={hasAnyAccents}
           activeAccentCriterion={activeAccentCriterion}
+          suggestedViewName={suggestedArrangeViewName}
+          exitPromptOpen={arrangeExitPromptOpen}
           onRunLayout={layoutOp => void handleOrganize(layoutOp, true)}
           onOpenCustomAxis={() => setCustomAxisOpen(true)}
           onOpenQuadrant={() => setQuadrantSheetOpen(true)}
           onApplyAccent={criterion => void handleArrangeAccents(criterion, true)}
           onClearAccents={() => handleClearAccents(true)}
+          onSaveAsNewView={name => saveArrangeAsNewView(name)}
           onApply={applyArrangeMode}
           onCancel={cancelArrangeMode}
+          onDismissExitPrompt={() => setArrangeExitPromptOpen(false)}
         />
       )}
 
@@ -4341,10 +5303,10 @@ export function App() {
             <Icon name="themes" /> Group by theme
           </button>
           <button type="button" data-o="concrete" onClick={() => void handleOrganize('concrete')}>
-            <Icon name="axis" /> Abstract ↔ Concrete
+            <Icon name="axis" /> <span>Abstract vs Concrete</span>
           </button>
-          <button type="button" data-o="cause" onClick={() => void handleOrganize('cause')}>
-            <Icon name="axis" /> Cause ↔ Effect
+          <button type="button" data-o="horizon" onClick={() => void handleOrganize('horizon')}>
+            <Icon name="axis" /> <span>Short-term vs Long-term</span>
           </button>
           <button
             type="button"
@@ -4644,17 +5606,21 @@ export function App() {
           return (
             <ThreadDrawer
               anchorCards={anchors}
+              isWholeCanvas={threadWholeCanvas}
               turns={threadTurns}
               busy={threadBusy}
               onSend={msg => void handleSendThreadMessage(msg)}
               onSpawnCard={handleSpawnCardFromThread}
-              onAppendToCard={anchors.length === 1 ? handleAppendFromThread : undefined}
+              onAppendToCard={anchors.length === 1 && !threadWholeCanvas ? handleAppendFromThread : undefined}
               onCopyText={text => {
                 postToHost({ type: 'copyText', text });
                 toast('Copied to clipboard.');
               }}
               onClear={() => setThreadTurns([])}
-              onClose={() => setThreadAnchorIds([])}
+              onClose={() => {
+                setThreadAnchorIds([]);
+                setThreadWholeCanvas(false);
+              }}
             />
           );
         })()}
@@ -4701,11 +5667,55 @@ export function App() {
         </button>
       )}
 
+      {paletteOpen && (
+        <ActionPalette
+          actions={paletteActions}
+          selectionSummary={
+            selectedIds.size === 1
+              ? doc.cards.find(c => selectedIds.has(c.id))?.title || '1 card'
+              : selectedIds.size >= 2
+                ? `${selectedIds.size} selected cards`
+                : undefined
+          }
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+
+      {minimapOpen && doc.cards.length > 0 && (
+        <Minimap
+          cards={doc.cards}
+          groups={doc.groups}
+          viewportBounds={viewportBounds}
+          alertCardIds={contradictionCardIds}
+          selectedIds={selectedIds}
+          measuredHeights={measuredHeightsRef.current}
+          onNavigateToWorld={(wx, wy) => {
+            const s = cameraRef.current?.getState().S ?? viewRef.current.S;
+            setView({
+              S: s,
+              PX: window.innerWidth / 2 - wx * s,
+              PY: window.innerHeight / 2 - wy * s,
+            });
+          }}
+          onClose={() => setMinimapOpen(false)}
+        />
+      )}
+
       <div id="toast" class={toastOn ? 'on' : undefined}>
         {toastMsg}
       </div>
 
       <div id="zb" title="Zoom level">
+        <button
+          id="minimap-btn"
+          type="button"
+          class={minimapOpen ? 'active' : undefined}
+          aria-label="Toggle Semantic Minimap (M)"
+          title="Toggle Semantic Minimap (M)"
+          onClick={() => setMinimapOpen(o => !o)}
+        >
+          <Icon name="map" size={13} />
+        </button>
         <button
           type="button"
           aria-label="Zoom out"

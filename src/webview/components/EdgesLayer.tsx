@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { Card, Edge, Group } from '../../shared/schema';
+import { WorldBounds } from '../camera';
 import {
   AxisVisual,
   QuadrantVisual,
@@ -10,6 +11,7 @@ import {
   getCardRect,
   isGroupCollapsed,
 } from '../layout';
+import { edgeIntersectsViewport } from '../spatialIndex';
 
 export interface SuggestionConnector {
   id: string;
@@ -26,6 +28,9 @@ export interface EdgesLayerProps {
   axis: AxisVisual | null;
   quadrant: QuadrantVisual | null;
   scale: number;
+  collapsed?: boolean;
+  viewportBounds?: WorldBounds | null;
+  hideLinks?: boolean;
   hoveredCardId: string | null;
   selectedIds: Set<string>;
   hiddenCardIds: Set<string>;
@@ -42,6 +47,9 @@ export function EdgesLayer({
   axis,
   quadrant,
   scale,
+  collapsed: collapsedProp,
+  viewportBounds,
+  hideLinks = false,
   hoveredCardId,
   selectedIds,
   hiddenCardIds,
@@ -50,7 +58,7 @@ export function EdgesLayer({
   onCutEdge,
 }: EdgesLayerProps) {
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const collapsed = isGroupCollapsed(scale);
+  const collapsed = collapsedProp ?? isGroupCollapsed(scale);
   const byId = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards]);
   const fontSize = clamp(16 / scale, 16, 90);
 
@@ -116,7 +124,7 @@ export function EdgesLayer({
         })}
 
       {axis && (
-        <g>
+        <g data-axis-visual="1">
           <line class="ax" x1={axis.x0} y1={axis.y} x2={axis.x1} y2={axis.y} />
           <text
             class="gt ax"
@@ -204,114 +212,122 @@ export function EdgesLayer({
         </g>
       )}
 
-      {/* Smooth cubic Bézier curves for semantic edges — hover to highlight & click to cut */}
-      {edges.map(edge => {
-        if (edge.kind === 'import_hierarchy') return null;
-        const from = byId.get(edge.from);
-        const to = byId.get(edge.to);
-        if (!from || !to) return null;
-        if (hiddenCardIds.has(from.id) || hiddenCardIds.has(to.id)) return null;
+      {/* Smooth cubic Bézier curves for semantic edges & bridges — culled to viewport & toggleable via hideLinks */}
+      {!hideLinks &&
+        edges.map(edge => {
+          if (edge.kind === 'import_hierarchy') return null;
+          const from = byId.get(edge.from);
+          const to = byId.get(edge.to);
+          if (!from || !to) return null;
+          if (hiddenCardIds.has(from.id) || hiddenCardIds.has(to.id)) return null;
 
-        const fromRect = getCardRect(from, measuredHeights);
-        const toRect = getCardRect(to, measuredHeights);
-        const curve = computeBezierEdge(fromRect, toRect);
-        const isEdgeHovered = hoveredEdgeId === edge.id;
-        const active =
-          isEdgeHovered ||
-          hoveredCardId === from.id ||
-          hoveredCardId === to.id ||
-          selectedIds.has(from.id) ||
-          selectedIds.has(to.id);
-        const cls = [
-          'edge-curve',
-          edge.style === 'dashed' ? 'edge-dashed' : '',
-          active ? 'edge-active' : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        const btnRadius = clamp(10 / scale, 9, 16);
+          const fromRect = getCardRect(from, measuredHeights);
+          const toRect = getCardRect(to, measuredHeights);
+          if (viewportBounds && !edgeIntersectsViewport(fromRect, toRect, viewportBounds, 250)) {
+            return null;
+          }
 
-        return (
-          <g
-            key={edge.id}
-            onPointerEnter={() => setHoveredEdgeId(edge.id)}
-            onPointerLeave={() => setHoveredEdgeId(cur => (cur === edge.id ? null : cur))}
-          >
-            <path class={cls} d={curve.path} />
-            {!isArrangeMode && (
-              <path
-                class="edge-hit"
-                d={curve.path}
-                data-edge-id={edge.id}
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => {
-                  e.stopPropagation();
-                  onCutEdge(edge.id);
-                }}
-              >
-                <title>Click to cut link</title>
-              </path>
-            )}
-            <circle
-              class={active ? 'edge-port-active' : 'edge-port'}
-              cx={curve.x1}
-              cy={curve.y1}
-              r={active ? 3.5 : 2.5}
-            />
-            <circle
-              class={active ? 'edge-port-active' : 'edge-port'}
-              cx={curve.x2}
-              cy={curve.y2}
-              r={active ? 3.5 : 2.5}
-            />
-            {active && edge.label && !isEdgeHovered && (
-              <text class="edge-label" x={curve.mx} y={curve.my - 6} text-anchor="middle">
-                {edge.label}
-              </text>
-            )}
-            {isEdgeHovered && !isArrangeMode && (
-              <g
-                class="edge-cut-btn"
-                data-cut-edge={edge.id}
-                transform={`translate(${curve.mx}, ${curve.my})`}
-                onPointerDown={e => e.stopPropagation()}
-                onClick={e => {
-                  e.stopPropagation();
-                  onCutEdge(edge.id);
-                }}
-              >
-                <title>Cut link</title>
-                <circle r={btnRadius} />
-                <text
-                  text-anchor="middle"
-                  dominant-baseline="central"
-                  font-size={(btnRadius * 1.25).toFixed(1)}
+          const curve = computeBezierEdge(fromRect, toRect);
+          const isEdgeHovered = hoveredEdgeId === edge.id;
+          const active =
+            isEdgeHovered ||
+            hoveredCardId === from.id ||
+            hoveredCardId === to.id ||
+            selectedIds.has(from.id) ||
+            selectedIds.has(to.id);
+          const cls = [
+            'edge-curve',
+            edge.style === 'dashed' ? 'edge-dashed' : '',
+            active ? 'edge-active' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          const btnRadius = clamp(10 / scale, 9, 16);
+
+          return (
+            <g
+              key={edge.id}
+              onPointerEnter={() => setHoveredEdgeId(edge.id)}
+              onPointerLeave={() => setHoveredEdgeId(cur => (cur === edge.id ? null : cur))}
+            >
+              <path class={cls} d={curve.path} />
+              {!isArrangeMode && (
+                <path
+                  class="edge-hit"
+                  d={curve.path}
+                  data-edge-id={edge.id}
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => {
+                    e.stopPropagation();
+                    onCutEdge(edge.id);
+                  }}
                 >
-                  ×
+                  <title>Click to cut link</title>
+                </path>
+              )}
+              <circle
+                class={active ? 'edge-port-active' : 'edge-port'}
+                cx={curve.x1}
+                cy={curve.y1}
+                r={active ? 3.5 : 2.5}
+              />
+              <circle
+                class={active ? 'edge-port-active' : 'edge-port'}
+                cx={curve.x2}
+                cy={curve.y2}
+                r={active ? 3.5 : 2.5}
+              />
+              {active && edge.label && !isEdgeHovered && (
+                <text class="edge-label" x={curve.mx} y={curve.my - 6} text-anchor="middle">
+                  {edge.label}
                 </text>
-              </g>
-            )}
-          </g>
-        );
-      })}
+              )}
+              {isEdgeHovered && !isArrangeMode && (
+                <g
+                  class="edge-cut-btn"
+                  data-cut-edge={edge.id}
+                  transform={`translate(${curve.mx}, ${curve.my})`}
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => {
+                    e.stopPropagation();
+                    onCutEdge(edge.id);
+                  }}
+                >
+                  <title>Cut link</title>
+                  <circle r={btnRadius} />
+                  <text
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                    font-size={(btnRadius * 1.25).toFixed(1)}
+                  >
+                    ×
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
 
       {/* Subtle curved connectors for active Merge Suggestions & Contradiction Scans */}
-      {suggestions.map(sug => {
-        const a = byId.get(sug.fromId);
-        const b = byId.get(sug.toId);
-        if (!a || !b || hiddenCardIds.has(a.id) || hiddenCardIds.has(b.id)) return null;
-        const curve = computeBezierEdge(
-          getCardRect(a, measuredHeights),
-          getCardRect(b, measuredHeights)
-        );
-        return (
-          <path
-            key={`sug-${sug.id}`}
-            class={sug.variant === 'contradiction' ? 'edge-conflict' : 'edge-sug'}
-            d={curve.path}
-          />
-        );
-      })}
+      {!hideLinks &&
+        suggestions.map(sug => {
+          const a = byId.get(sug.fromId);
+          const b = byId.get(sug.toId);
+          if (!a || !b || hiddenCardIds.has(a.id) || hiddenCardIds.has(b.id)) return null;
+          const ar = getCardRect(a, measuredHeights);
+          const br = getCardRect(b, measuredHeights);
+          if (viewportBounds && !edgeIntersectsViewport(ar, br, viewportBounds, 250)) {
+            return null;
+          }
+          const curve = computeBezierEdge(ar, br);
+          return (
+            <path
+              key={`sug-${sug.id}`}
+              class={sug.variant === 'contradiction' ? 'edge-conflict' : 'edge-sug'}
+              d={curve.path}
+            />
+          );
+        })}
     </svg>
   );
 }

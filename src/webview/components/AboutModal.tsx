@@ -8,11 +8,18 @@ export interface AboutModalProps {
   onClose: () => void;
 }
 
-const APP_VERSION = '0.2.1';
+declare const __APP_VERSION__: string | undefined;
+
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.2';
 
 const SHORTCUTS: [string, string][] = [
+  ['Ctrl/Cmd + K', 'Canvas Action Palette'],
   ['N', 'New note card'],
-  ['/', 'Open Semantic Spotlight search'],
+  ['/', 'Instant Spotlight (+ Shift+Enter for AI)'],
+  ['L', 'Hide / show all links & bridges'],
+  ['M', 'Toggle Semantic Minimap'],
+  ['Arrow / hjkl', 'Spatial card focus navigation'],
+  ['Tab / Shift+Tab', 'Cycle in-place Persona Lenses'],
   ['F / 0', 'Fit all cards to view'],
   ['Shift + Drag', 'Marquee multi-select cards'],
   ['Ctrl/Cmd + S', 'Save .semcanvas file'],

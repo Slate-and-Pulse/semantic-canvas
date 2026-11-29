@@ -14,6 +14,7 @@ export interface ThreadTurn {
 
 export interface ThreadDrawerProps {
   anchorCards: Card[];
+  isWholeCanvas?: boolean;
   turns: ThreadTurn[];
   busy: boolean;
   onSend: (message: string) => void;
@@ -33,6 +34,7 @@ const STARTER_PROMPTS = [
 
 export function ThreadDrawer({
   anchorCards,
+  isWholeCanvas = false,
   turns,
   busy,
   onSend,
@@ -43,8 +45,12 @@ export function ThreadDrawer({
   onClose,
 }: ThreadDrawerProps) {
   const [draft, setDraft] = useState('');
+  const [fontSize, setFontSize] = useState(15);
+  const [drawerWidth, setDrawerWidth] = useState(500);
+  const [wide, setWide] = useState(false);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const resizeRef = useRef<{ startX: number; startW: number } | null>(null);
 
   useEffect(() => {
     if (feedRef.current) {
@@ -70,10 +76,15 @@ export function ThreadDrawer({
     return -1;
   })();
 
-  const anchorLabel =
-    anchorCards.length === 1
+  const anchorLabel = isWholeCanvas
+    ? `Entire canvas (${anchorCards.length} cards)`
+    : anchorCards.length === 1
       ? anchorCards[0].title || 'Note'
       : `${anchorCards.length} selected cards`;
+
+  const effectiveWidth = wide
+    ? 'min(760px, calc(100vw - 24px))'
+    : `min(${drawerWidth}px, calc(100vw - 24px))`;
 
   return (
     <aside
@@ -81,8 +92,38 @@ export function ThreadDrawer({
       class="thread-drawer"
       role="dialog"
       aria-label="Ask and debate thread"
+      style={{
+        width: effectiveWidth,
+        ['--thread-fs' as string]: `${fontSize}px`,
+      }}
       onPointerDown={e => e.stopPropagation()}
     >
+      <div
+        class="thread-resize-handle"
+        data-thread-resize="1"
+        title="Drag to resize Ask & Debate panel"
+        onPointerDown={e => {
+          e.stopPropagation();
+          e.preventDefault();
+          const curW = (e.currentTarget.parentElement as HTMLElement | null)?.offsetWidth || drawerWidth;
+          resizeRef.current = { startX: e.clientX, startW: curW };
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e => {
+          if (!resizeRef.current) return;
+          const dx = resizeRef.current.startX - e.clientX;
+          const maxW = Math.max(460, Math.round(window.innerWidth * 0.85));
+          setWide(false);
+          setDrawerWidth(Math.max(360, Math.min(maxW, Math.round(resizeRef.current.startW + dx))));
+        }}
+        onPointerUp={() => {
+          resizeRef.current = null;
+        }}
+        onPointerCancel={() => {
+          resizeRef.current = null;
+        }}
+      />
+
       <div class="thread-hd">
         <div class="thread-hd-title">
           <div class="thread-hd-kicker">
@@ -93,6 +134,38 @@ export function ThreadDrawer({
           </div>
         </div>
         <div class="thread-hd-actions">
+          <div class="reader-font-ctl" aria-label="Text size">
+            <button
+              type="button"
+              data-thread-fs="down"
+              title="Decrease text size"
+              disabled={fontSize <= 13}
+              onClick={() => setFontSize(s => Math.max(13, s - 1))}
+            >
+              A&minus;
+            </button>
+            <span class="reader-fs-val" data-thread-fs-val="1">
+              {fontSize}px
+            </span>
+            <button
+              type="button"
+              data-thread-fs="up"
+              title="Increase text size"
+              disabled={fontSize >= 22}
+              onClick={() => setFontSize(s => Math.min(22, s + 1))}
+            >
+              A+
+            </button>
+          </div>
+          <button
+            type="button"
+            class={`thread-icon-btn${wide ? ' active' : ''}`}
+            data-thread-wide="1"
+            title={wide ? 'Restore default panel width' : 'Expand panel width'}
+            onClick={() => setWide(w => !w)}
+          >
+            <Icon name="unfold" size={13} />
+          </button>
           {turns.length > 0 && (
             <button
               type="button"
@@ -150,7 +223,7 @@ export function ThreadDrawer({
                   >
                     <Icon name="detach" size={12} /> Spawn card
                   </button>
-                  {anchorCards.length === 1 && onAppendToCard && (
+                  {anchorCards.length === 1 && !isWholeCanvas && onAppendToCard && (
                     <button
                       type="button"
                       data-thread-append={turn.id}

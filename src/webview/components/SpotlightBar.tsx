@@ -8,6 +8,7 @@ export interface SpotlightBarProps {
   busy: boolean;
   matchCount: number;
   totalCount: number;
+  latencyMs?: number | null;
   onQueryChange: (q: string) => void;
   onRunSemantic: () => void;
   onFocusMatches: () => void;
@@ -20,6 +21,7 @@ export function SpotlightBar({
   busy,
   matchCount,
   totalCount,
+  latencyMs,
   onQueryChange,
   onRunSemantic,
   onFocusMatches,
@@ -38,12 +40,18 @@ export function SpotlightBar({
         ref={inputRef}
         id="spotlight-input"
         value={query}
-        placeholder="Filter cards… press Enter for semantic search"
+        placeholder="Instant filter… Enter to focus, Shift+Enter for AI search"
         onInput={e => onQueryChange(e.currentTarget.value)}
         onKeyDown={e => {
           if (e.key === 'Enter' && query.trim()) {
             e.preventDefault();
-            onRunSemantic();
+            if (e.shiftKey) {
+              onRunSemantic();
+            } else if (matchCount > 0) {
+              onFocusMatches();
+            } else {
+              onRunSemantic();
+            }
           } else if (e.key === 'Escape') {
             e.preventDefault();
             onClose();
@@ -51,20 +59,21 @@ export function SpotlightBar({
         }}
       />
       {query.trim() && (
-        <span class="spotlight-meta">
+        <span class="spotlight-meta" title={latencyMs != null ? `Local filter in ${latencyMs.toFixed(1)} ms` : undefined}>
           {busy
             ? 'Searching…'
-            : `${mode === 'semantic' ? 'Semantic: ' : ''}${matchCount}/${totalCount}`}
+            : `${mode === 'semantic' ? 'AI: ' : ''}${matchCount}/${totalCount}`}
         </span>
       )}
       <button
         type="button"
         class="spotlight-go"
         data-spot="semantic"
+        title="Ask AI to find conceptually related cards (Shift+Enter)"
         disabled={!query.trim() || busy}
         onClick={onRunSemantic}
       >
-        <Icon name="sparkle" size={13} /> Semantic
+        <Icon name="sparkle" size={13} /> Ask AI
       </button>
       {query.trim() && matchCount > 0 && (
         <button type="button" data-spot="focus" onClick={onFocusMatches}>

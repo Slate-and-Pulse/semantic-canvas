@@ -78,11 +78,13 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
     this.registry.set(key, entry);
     this.lastActive = entry;
 
-    const queue = new LlmQueue(this.log);
-
     const post = (msg: HostToWebviewMessage) => {
       void webview.postMessage(msg);
     };
+
+    const queue = new LlmQueue(this.log, (running, queued) => {
+      post({ type: 'queueState', running, queued });
+    });
 
     const normEol = (s: string) => s.replace(/\r\n/g, '\n');
 
@@ -157,11 +159,15 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
               msg.id,
               String(msg.prompt || ''),
               msg.tier === 'fast' ? 'fast' : 'smart',
-              result => post({ type: 'llm', ...result })
+              result => post({ type: 'llm', ...result }),
+              typeof msg.label === 'string' ? msg.label : undefined
             );
             break;
           case 'cancel':
             queue.cancel(msg.id);
+            break;
+          case 'cancelAll':
+            queue.cancelAll();
             break;
           case 'import':
             await importPicker(withCanvas);

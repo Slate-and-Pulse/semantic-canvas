@@ -2,7 +2,7 @@
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
   "description": "A zoomable optical canvas for prose, tasks, and Markdown in VS Code where AI helps you abstract, merge, reframe, debate, arrange, and synthesize ideas.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",
@@ -142,61 +142,61 @@
         },
         "semanticCanvas.lensPresets": {
           "type": "array",
-          "description": "Configurable analytical lens presets shown in the in-place Lens Carousel picker.",
+          "description": "Configurable persona-based analytical lens presets shown in the in-place Lens Carousel picker.",
           "default": [
             {
-              "id": "why",
-              "label": "Why?",
-              "prompt": "Ask \"Why?\" recursively (root cause & purpose): what deeper motivation, underlying need, or systemic driver explains why this idea exists and why it matters?",
-              "bestFor": "Uncovering root causes, deeper purpose, and underlying motivations"
+              "id": "curious-9yo",
+              "label": "Curious 9-Year-Old",
+              "prompt": "Adopt the analytical habit of a relentlessly curious 9-year-old asking \"why does that have to be true?\" repeatedly. Strip away sophistication, jargon, and inherited conventions to expose the root cause, deeper purpose, or shaky foundation underneath. Write in clear, grounded prose — never talk like a cartoon child.",
+              "bestFor": "Uncovering first principles, root causes, and shaky assumptions"
             },
             {
-              "id": "reverse",
-              "label": "Reverse",
-              "prompt": "Produce the strongest opposing, inverted, or contrarian statement to this idea. What is the most compelling argument that the opposite is true?",
-              "bestFor": "Challenging assumptions, exploring inversions, red-teaming"
-            },
-            {
-              "id": "operational_risks",
-              "label": "Operational Risks",
-              "prompt": "What are the operational risks, hidden dependencies, or ways this could fail in practice?",
-              "bestFor": "Project plans, product specs, rollout strategies"
-            },
-            {
-              "id": "non_technical",
-              "label": "Non-Technical Reader",
-              "prompt": "Reframe this from a non-technical reader's view: what is the core takeaway, why does it matter, and what jargon can be cut?",
-              "bestFor": "Executive briefs, stakeholder updates, essays"
-            },
-            {
-              "id": "spec_readiness",
-              "label": "Spec Readiness",
-              "prompt": "Evaluate this as an implementation handoff: what is ambiguous, underspecified, or missing a concrete acceptance criterion?",
-              "bestFor": "Turning brainstorms into software or process specs"
-            },
-            {
-              "id": "skeptical_reviewer",
+              "id": "skeptical-reviewer",
               "label": "Skeptical Reviewer",
-              "prompt": "Read this as a skeptical domain expert. Which claims lack evidence, what assumptions are unstated, and what is the strongest objection?",
-              "bestFor": "Research synthesis, RFCs, strategy memos"
+              "prompt": "Adopt the analytical habit of a skeptical domain expert reviewing a claim. Accept the premise temporarily, then stress-test the reasoning: flag weak evidence, unstated assumptions, logical leaps, and the strongest objection.",
+              "bestFor": "Stress-testing claims, RFCs, research synthesis, and strategy memos"
             },
             {
-              "id": "end_user_friction",
-              "label": "End-User Friction",
-              "prompt": "View this strictly through the end user's experience: what friction does it add or remove, and what is likely to confuse them?",
-              "bestFor": "UX copy, onboarding flows, feature proposals"
+              "id": "thoughtful-contrarian",
+              "label": "Thoughtful Contrarian",
+              "prompt": "Step outside the framing and build the strongest, most charitable case for the opposite conclusion. What evidence, mechanism, or priority makes the contrarian position compelling?",
+              "bestFor": "Challenging assumptions, exploring inversions, and red-teaming"
             },
             {
-              "id": "first_principles",
-              "label": "First-Principles Core",
-              "prompt": "Strip away conventions and framing. What is the simplest irreducible truth or constraint underneath this?",
-              "bestFor": "Clarifying bloated notes or tangled debates"
+              "id": "outside-reader",
+              "label": "Outside Reader",
+              "prompt": "Read as an intelligent person from another discipline. Flag insider jargon, missing context, and steps that only make sense if the reader already agrees; clarify the core takeaway and why it matters.",
+              "bestFor": "Executive briefs, cross-disciplinary clarity, and eliminating blind spots"
             },
             {
-              "id": "second_order",
-              "label": "Second-Order Effects",
-              "prompt": "Assume this succeeds as described. What unintended consequences or downstream shifts follow 6–12 months later?",
-              "bestFor": "Policy, architecture, and long-term planning"
+              "id": "patient-teacher",
+              "label": "Patient Teacher",
+              "prompt": "Translate dense or abstract notes into an intuitive mental model, everyday analogy, or concrete example that makes the underlying mechanism click immediately.",
+              "bestFor": "Learning complex topics, clarifying mechanisms, and teaching"
+            },
+            {
+              "id": "strict-editor",
+              "label": "Strict Editor",
+              "prompt": "Strip away hedging, filler, ambiguity, and repetition down to the sharpest core claim. Call out vague statements, missing definitions, or underspecified criteria directly.",
+              "bestFor": "Tightening bloated notes, specs, and hazy drafts"
+            },
+            {
+              "id": "seasoned-practitioner",
+              "label": "Seasoned Practitioner",
+              "prompt": "Test this idea against reality: identify operational friction, hidden constraints, edge cases, resource bottlenecks, and the most likely ways it breaks in actual execution.",
+              "bestFor": "Project plans, architectures, rollout strategies, and real-world feasibility"
+            },
+            {
+              "id": "systems-thinker",
+              "label": "Systems Thinker",
+              "prompt": "Zoom out to trace dependencies, feedback loops, incentives, and unintended second-order effects 6 to 12 months downstream if this succeeds as described.",
+              "bestFor": "Policy, architecture, complex dynamics, and long-term planning"
+            },
+            {
+              "id": "future-historian",
+              "label": "Future Historian",
+              "prompt": "Evaluate this idea from 5 to 10 years in the future. Separate durable structural substance that will still matter from short-term noise, hype, or temporary constraints.",
+              "bestFor": "Long-term bets, strategic prioritization, and separating signal from noise"
             }
           ],
           "items": {

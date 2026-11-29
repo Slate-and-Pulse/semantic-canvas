@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
-import { LensPreset } from '../../shared/schema';
+import { CORE_PERSONA_LENS_IDS, LensPreset, resolveLensPresetId } from '../../shared/schema';
 
 export interface LensPickerProps {
   presets: LensPreset[];
@@ -8,20 +8,19 @@ export interface LensPickerProps {
   onClose: () => void;
 }
 
-const CORE_LENS_IDS = new Set([
-  'why',
-  'reverse',
-  'skeptical_reviewer',
-  'non_technical',
-  'first_principles',
-]);
-
 export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
   const [customPrompt, setCustomPrompt] = useState('');
   const [showMore, setShowMore] = useState(false);
 
-  const corePresets = presets.filter(p => CORE_LENS_IDS.has(p.id));
-  const extraPresets = presets.filter(p => !CORE_LENS_IDS.has(p.id));
+  const isCore = (p: LensPreset) => {
+    const resolved = resolveLensPresetId(p.id);
+    return Boolean(
+      CORE_PERSONA_LENS_IDS.has(p.id) || (resolved && CORE_PERSONA_LENS_IDS.has(resolved))
+    );
+  };
+
+  const corePresets = presets.filter(isCore);
+  const extraPresets = presets.filter(p => !isCore(p));
   const visiblePresets =
     corePresets.length > 0 ? (showMore ? [...corePresets, ...extraPresets] : corePresets) : presets;
 
@@ -61,7 +60,7 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
       <div class="lens-picker-custom">
         <input
           value={customPrompt}
-          placeholder="Custom lens prompt…"
+          placeholder="Custom persona or lens prompt…"
           onInput={e => setCustomPrompt(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.key === 'Enter') submitCustom();

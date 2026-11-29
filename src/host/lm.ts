@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { runDemoPrompt } from '../shared/demoProvider';
-import { HostConfigState, ModelTier } from '../shared/protocol';
+import { HostConfigState, ModelTier, QueueJobInfo } from '../shared/protocol';
 import { DEFAULT_LENS_PRESETS, LensPreset } from '../shared/schema';
 
 export const DEMO_MODEL_FAMILY = 'demo';
@@ -245,32 +245,67 @@ export async function selectModelCommand(onUpdated: () => Promise<void>): Promis
 
 interface QueuedTask {
   id: number;
+  label: string;
   prompt: string;
   tier: ModelTier;
+  startedAt: number;
   cts: vscode.CancellationTokenSource;
   onResult: (msg: { id: number; text?: string; error?: string; code?: string }) => void;
 }
 
 /**
- * Concurrency-limited request queue with per-request cancellation.
+ * Concurrency-limited request queue with per-request cancellation and live queue state reporting.
  */
 export class LlmQueue {
   private active = 0;
+  private readonly runningTasks = new Map<number, QueuedTask>();
   private readonly pending: QueuedTask[] = [];
   private readonly tokens = new Map<number, vscode.CancellationTokenSource>();
 
-  constructor(private readonly log: (line: string) => void) {}
+  constructor(
+    private readonly log: (line: string) => void,
+    private readonly onQueueChange?: (running: QueueJobInfo[], queued: QueueJobInfo[]) => void
+  ) {}
+
+  private emitQueueState(): void {
+    if (!this.onQueueChange) return;
+    const running: QueueJobInfo[] = [...this.runningTasks.values()].map(t => ({
+      id: t.id,
+      label: t.label,
+      tier: t.tier,
+      status: 'running',
+      startedAt: t.startedAt,
+    }));
+    const queued: QueueJobInfo[] = this.pending.map(t => ({
+      id: t.id,
+      label: t.label,
+      tier: t.tier,
+      status: 'queued',
+      startedAt: t.startedAt,
+    }));
+    this.onQueueChange(running, queued);
+  }
 
   enqueue(
     id: number,
     prompt: string,
     tier: ModelTier,
-    onResult: (msg: { id: number; text?: string; error?: string; code?: string }) => void
+    onResult: (msg: { id: number; text?: string; error?: string; code?: string }) => void,
+    label?: string
   ): void {
     const cts = new vscode.CancellationTokenSource();
     this.tokens.set(id, cts);
-    this.pending.push({ id, prompt, tier, cts, onResult });
+    this.pending.push({
+      id,
+      label: (label || '').trim().slice(0, 48) || (tier === 'fast' ? 'Quick analysis' : 'AI reasoning'),
+      prompt,
+      tier,
+      startedAt: Date.now(),
+      cts,
+      onResult,
+    });
     this.pump();
+    this.emitQueueState();
   }
 
   cancel(id: number): void {
@@ -285,17 +320,21 @@ export class LlmQueue {
       task.cts.dispose();
       task.onResult({ id, error: 'Request cancelled.', code: 'cancelled' });
     }
+    this.emitQueueState();
   }
 
   cancelAll(): void {
     for (const task of this.pending.splice(0)) {
       task.cts.cancel();
       task.cts.dispose();
+      this.tokens.delete(task.id);
+      task.onResult({ id: task.id, error: 'Request cancelled.', code: 'cancelled' });
     }
     for (const cts of this.tokens.values()) {
       cts.cancel();
     }
     this.tokens.clear();
+    this.emitQueueState();
   }
 
   private pump(): void {
@@ -309,6 +348,7 @@ export class LlmQueue {
         continue;
       }
       this.active += 1;
+      this.runningTasks.set(task.id, task);
       void this.runTask(task);
     }
   }
@@ -323,10 +363,12 @@ export class LlmQueue {
       this.log(`[llm] ${code}: ${message}`);
       task.onResult({ id: task.id, error: message, code });
     } finally {
+      this.runningTasks.delete(task.id);
       this.tokens.delete(task.id);
       task.cts.dispose();
       this.active = Math.max(0, this.active - 1);
       this.pump();
+      this.emitQueueState();
     }
   }
 }
