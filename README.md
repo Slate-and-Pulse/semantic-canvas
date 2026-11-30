@@ -1,38 +1,36 @@
 # Semantic Canvas
 
-**A zoomable optical canvas for prose, tasks, and Markdown in VS Code - where AI helps you abstract, merge, reframe, debate, arrange, and synthesize your ideas.**
+**A spatial thinking canvas inside VS Code — where notes zoom cleanly between high-level concepts and full prose.**
 
-Semantic Canvas turns `.semcanvas` files into a spatial thinking workspace directly inside Visual Studio Code. Zoom out to scan concepts, zoom in to read and edit full prose, combine or debate ideas non-destructively, prioritize tasks on 2D quadrants with color accents, and synthesize your canvas back into a clean Markdown document.
+Linear documents force a bad trade-off: write in prose and you lose sight of the overall structure; outline in bullets and you lose nuance. Whiteboards give you space, but trap your thinking in sticky notes cut off from your editor, your Markdown, and Git.
+
+**Semantic Canvas** turns `.semcanvas` files into a zoomable workspace inside VS Code. Zoom out to scan the shape of an argument as crisp concepts; zoom in to write and edit full prose. Import messy Markdown lists or articles, challenge ideas in place with grounded lenses, unfold and debate assumptions, organize the same notes on 2D quadrants and Saved Views, and synthesize the canvas back into a clean Markdown doc — all saved as plain, git-diffable JSON.
 
 ---
 
 ## See It in Action
 
-### 1. Welcome Orbit, Optical Semantic Zoom & In-Place Lenses
-![Semantic Canvas welcome orbit, optical zoom between Abstract, Summary, and Detail tiers, and In-Place Lenses](assets/demos/optical-zoom-and-lenses.gif)
-*Start on a calm, gently orbiting dot grid, jump cleanly between **Abstract**, **Summary**, and **Detail** tiers, and flip through grounded **In-Place Lenses** (`Curious 9-Year-Old`, `Skeptical Reviewer`, `Thoughtful Contrarian`, `Outside Reader`, plus 5 more) right on the card.*
+### 1. Optical Semantic Zoom & In-Place Lenses
+![Optical semantic zoom transitioning between Abstract, Summary, and Detail tiers, followed by cycling through grounded In-Place Lenses directly on a note card](assets/demos/optical-zoom-and-lenses.gif)
+*Zoom seamlessly between **Abstract** titles, one-sentence **Summary** cards, and full editable **Detail** prose — then flip through 9 grounded **In-Place Lenses** (`Curious 9-Year-Old`, `Skeptical Reviewer`, `Thoughtful Contrarian`, `Outside Reader`, and more) right on the card to pressure-test an idea without leaving your canvas.*
 
-### 2. Markdown List Import → 2D Quadrant & Saved Views
-![Importing a Markdown task checklist as separate grouped cards, plotting on an Effort by Impact 2D Quadrant with semantic color accents, and saving as a persistent spatial view](assets/demos/list-import-and-quadrants.gif)
-*Import any Markdown bullet list, numbered list, or task checklist as one note per item (auto-grouped by heading), preview a **2D Quadrant** (`Effort × Impact`) + **Color Accents** safely in **Arrange Mode**, and **Save as New View** so you can switch between your Concept Map and Quadrant anytime.*
+### 2. Markdown Lists to 2D Quadrants & Saved Views
+![Importing a Markdown task checklist into grouped spatial cards, plotting them on an Effort by Impact 2D Quadrant with color accents in Arrange Mode, and saving a persistent Saved View](assets/demos/list-import-and-quadrants.gif)
+*Drop in any Markdown checklist or bullet list to turn items into heading-grouped cards, plot an **Effort × Impact** **2D Quadrant** with **Color Accents** in **Arrange Mode** without touching your prose, and **Save as New View** to switch between your Concept Map and Quadrant anytime.*
 
-### 3. Unfold, Draggable Cluster Trays & Ask / Debate
-![Unfolding a note into Logic cards, dragging the entire unfolded cluster via its tray header, promoting it into a group, and debating in the Ask & Debate drawer to spawn a linked card](assets/demos/unfold-tray-and-debate.gif)
-*Dissect an idea via **Unfold** (`Preview & Pick`), drag the whole unfolded cluster at once using its **tray header** (or click **Make group**), and challenge assumptions in **Ask & Debate** to spawn new insights straight onto the canvas.*
+### 3. Unfold Clusters, Multi-Select Move & Ask / Debate
+![Unfolding a note into selectable Logic cards, moving the unfolded cluster together via its tray header, multi-selecting with Shift to move notes together, and debating assumptions in Ask & Debate](assets/demos/unfold-tray-and-debate.gif)
+*Break an idea open with **Unfold** (`Preview & Pick`) to keep only the sharpest threads, move the whole unfolded cluster together via its tray header (or hold **Shift** to multi-select and drag any notes together), and challenge assumptions in **Ask & Debate** — spawning the best counterpoints straight onto the canvas as linked cards.*
 
 ---
 
-## Core Ideas
+## Why Semantic Canvas?
 
-- **Optical Semantic Zoom** - Move smoothly between three levels of detail:
-  - **Abstract** (`< 0.7x`): concept titles (double-click to edit inline), optional minimal SVG thumbnails, and color-coded semantic heatmaps; groups collapse into high-level overview nodes below `0.5x`.
-  - **Summary** (`0.7x - 1.5x`): crisp one-sentence abstractions, theme/agreement/divergence chips, in-place Lens Carousel, and clickable sentence provenance.
-  - **Detail** (`>= 1.5x`): full editable prose, text **Pull out** into linked cards, **Continue** writing assistance, and explicit **Done** editing controls.
-- **Canvas Goal & Contextual AI** - Set an optional **Goal** in the top bar (persisted in `.semcanvas`) and let every AI operation automatically see a compact digest of your goal, current group, linked neighbors, and surrounding titles.
-- **Ask, Debate & Continue** - Open an ephemeral **Ask & Debate** thread from any card (or multi-selection) to challenge assumptions, ask probing follow-ups, and spawn insights directly onto the canvas as linked cards - or click **Continue** on a half-finished note to extend your draft in place.
-- **Comfortable Reader** - Click the book icon on any card to read or edit long prose, titles, and lens outputs in a distraction-free modal with an adjustable font-size stepper (`A-` / `A+`).
-- **Non-Destructive Lineage** - Merges, unfolds, stress-tests, bridges, group distillations, and spatial arrangements are recorded in `history[]` inside `.semcanvas`. Reverse any step contextually (**Unmerge**, **Undo unfold**, **Expand group**, **Originals**, **Undo arrangement**), or flatten any card into a standalone **Clean note**.
-- **Git-Diffable `.semcanvas` v2 Files** - Pretty 2-space JSON with integer `(x, y)` coordinates, sorted card IDs, zero viewport noise, and zero git diff when you cancel Arrange Mode.
+- **Zoom changes fidelity, not just font size** — Move smoothly across three semantic levels on the same board: **Abstract** (`< 0.7x`) for concept titles and overview clusters, **Summary** (`0.7x–1.5x`) for one-sentence takeaways and in-place lenses, and **Detail** (`>= 1.5x`) for full editable prose. You never have to leave your outline to write, or leave your prose to see the whole map.
+- **Spatial layouts stay separate from your writing** — Toggle **Arrange Mode** to test theme clusters, 1D axes, or 2D quadrants (`Effort × Impact`, `Certainty × Risk`, or custom axes) with semantic color accents. Save any arrangement as a live **Saved View** alongside your Concept Map — card positions and axes change per view while your note text stays shared, and discarding leaves zero file diff.
+- **Challenge ideas in context, not in a detached chat sidebar** — Set an optional **Canvas Goal**, and every lens, unfold, merge, or **Ask & Debate** thread automatically sees your goal, group, and linked neighbors. Keep useful outputs directly on the board as linked cards instead of losing them in scrollback.
+- **Every transformation is non-destructive** — Merges, unfolds, bridges, group distillations, and layout changes are recorded in `history[]` inside `.semcanvas`. Reverse any move contextually (**Unmerge**, **Undo unfold**, **Expand group**, **Undo arrangement**) or flatten a finished card into a standalone plain note.
+- **Plain, git-diffable files in your repo** — `.semcanvas` v2 files are clean 2-space JSON with integer `(x, y)` coordinates, sorted card IDs, and zero viewport noise. Model calls run strictly through VS Code's `vscode.lm` API (or the built-in offline **Demo** mode) — no API keys, no external sync service, no lock-in.
 
 ---
 

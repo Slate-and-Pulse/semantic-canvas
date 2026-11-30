@@ -1,7 +1,7 @@
 {
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
-  "description": "A zoomable optical canvas for prose, tasks, and Markdown in VS Code where AI helps you abstract, merge, reframe, debate, arrange, and synthesize ideas.",
+  "description": "A git-friendly spatial canvas in VS Code. Zoom between concepts and full prose, challenge ideas in place, map Markdown on 2D quadrants, and synthesize clean docs.",
   "version": "0.2.3",
   "publisher": "micstn",
   "icon": "assets/icon.png",

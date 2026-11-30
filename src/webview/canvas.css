@@ -2381,15 +2381,18 @@ textarea.hl {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 62px;
+  bottom: 58px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  white-space: nowrap;
   background: var(--card);
   border: 1.5px solid var(--acc);
   border-radius: 12px;
-  padding: 7px 10px;
+  padding: 6px 9px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   z-index: 1150;
 }
@@ -2397,7 +2400,8 @@ textarea.hl {
 .sel-bar .sel-count {
   font: 700 12px var(--ui);
   color: var(--acc);
-  padding: 0 6px;
+  padding: 0 5px;
+  flex-shrink: 0;
 }
 
 .sel-bar .sel-drag-hint {
@@ -2408,13 +2412,14 @@ textarea.hl {
 .sel-bar button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
   border-radius: 7px;
-  padding: 6px 10px;
-  font: 600 12.5px var(--ui);
+  padding: 5px 8px;
+  font: 600 12px var(--ui);
   cursor: pointer;
 }
 
@@ -2457,7 +2462,11 @@ textarea.hl {
   padding: 6px 12px;
   font: 600 12px var(--ui);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
-  z-index: 1120;
+  z-index: 1160;
+}
+
+.dismiss-banner.banner-lifted {
+  bottom: 112px;
 }
 
 .dismiss-banner button {
@@ -3100,6 +3109,10 @@ textarea.hl {
 
 #toast.on {
   opacity: 1;
+}
+
+#toast.toast-lifted {
+  bottom: 112px;
 }
 
 #bar .brand-btn {

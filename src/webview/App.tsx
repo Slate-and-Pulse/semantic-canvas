@@ -1157,11 +1157,25 @@ export function App() {
   const fitAll = useCallback((targetCards?: Card[]) => {
     const hidden = collapsedBranchHiddenIdsRef.current;
     const list = (targetCards ?? docRef.current.cards).filter(c => !hidden.has(c.id));
+    const q = !targetCards ? quadrantRef.current : null;
+    const ax = !targetCards ? axisRef.current : null;
+    const extraBounds = q
+      ? { x0: q.x0 - 30, y0: q.y0 - 110, x1: q.x1 + 30, y1: q.y1 + 85 }
+      : ax
+        ? { x0: ax.x0 - 20, y0: ax.y - 60, x1: ax.x1 + 20, y1: ax.y + 40 }
+        : null;
+    const hasTopSubbar =
+      modeRef.current === 'arrange' ||
+      (docRef.current.views && docRef.current.views.length > 1) ||
+      Boolean(q) ||
+      Boolean(ax);
     const fitted = computeFitViewport(
       list,
       window.innerWidth,
       window.innerHeight,
-      measuredHeightsRef.current
+      measuredHeightsRef.current,
+      extraBounds,
+      hasTopSubbar ? 56 : 0
     );
     if (fitted) setView(fitted);
   }, []);
@@ -4866,7 +4880,8 @@ export function App() {
                 measuredHeightsRef.current
               );
               if (!bbox) return null;
-              const pillScale = clamp(1 / view.S, 0.85, 1.8).toFixed(3);
+              const pillScale = clamp(1 / view.S, 0.85, 1.8);
+              const boxWidth = bbox.x1 - bbox.x0 + 44;
               return (
                 <div
                   key={`ghd-${g.id}`}
@@ -4874,17 +4889,13 @@ export function App() {
                   style={{
                     left: `${bbox.x0 - 22}px`,
                     top: `${bbox.y0 - 26}px`,
-                    width: `${bbox.x1 - bbox.x0 + 44}px`,
-                    transform: 'translateY(-100%)',
+                    width: `${(boxWidth / pillScale).toFixed(1)}px`,
+                    transform: `translateY(-100%) scale(${pillScale.toFixed(3)})`,
                   }}
                 >
                   <div
                     class="group-drag-handle"
                     data-group-drag={g.id}
-                    style={{
-                      transform: `scale(${pillScale})`,
-                      transformOrigin: 'left bottom',
-                    }}
                     title="Drag to move group. Double-click title to rename."
                     onPointerDown={e =>
                       handleGroupPointerDown(e as unknown as PointerEvent, g, false)
@@ -4924,10 +4935,6 @@ export function App() {
                       type="button"
                       class="group-distill-btn"
                       data-distill-group={g.id}
-                      style={{
-                        transform: `scale(${pillScale})`,
-                        transformOrigin: 'right bottom',
-                      }}
                       disabled={distillingGroupId === g.id}
                       onPointerDown={e => e.stopPropagation()}
                       onClick={() => void handleDistillGroup(g.id)}
@@ -4951,7 +4958,8 @@ export function App() {
           {/* Draggable header handle on Unfolded / Stress-Test sibling trays */}
           {!collapsed &&
             unfoldedTrays.map(tray => {
-              const pillScale = clamp(1 / view.S, 0.85, 1.8).toFixed(3);
+              const pillScale = clamp(1 / view.S, 0.85, 1.8);
+              const trayWidth = tray.x1 - tray.x0 + 28;
               const trayLabel = `${tray.isStressTest ? 'Stress-Test' : 'Unfolded'}: ${tray.parentTitle}`;
               const siblingIds = tray.siblings.map(s => s.id);
               return (
@@ -4961,17 +4969,13 @@ export function App() {
                   style={{
                     left: `${tray.x0 - 14}px`,
                     top: `${tray.y0 - 18}px`,
-                    width: `${tray.x1 - tray.x0 + 28}px`,
-                    transform: 'translateY(-100%)',
+                    width: `${(trayWidth / pillScale).toFixed(1)}px`,
+                    transform: `translateY(-100%) scale(${pillScale.toFixed(3)})`,
                   }}
                 >
                   <div
                     class="group-drag-handle sib-tray-handle"
                     data-tray-drag={tray.parentId}
-                    style={{
-                      transform: `scale(${pillScale})`,
-                      transformOrigin: 'left bottom',
-                    }}
                     title={`Drag to move all ${tray.siblings.length} unfolded notes together`}
                     onPointerDown={e =>
                       handleSiblingTrayPointerDown(
@@ -4990,10 +4994,6 @@ export function App() {
                       type="button"
                       class="sib-tray-promote-btn"
                       data-tray-promote={tray.parentId}
-                      style={{
-                        transform: `scale(${pillScale})`,
-                        transformOrigin: 'right bottom',
-                      }}
                       title="Convert these unfolded notes into a renameable, distillable group"
                       onPointerDown={e => e.stopPropagation()}
                       onClick={() => handleGroupCards(siblingIds, trayLabel.slice(0, 56))}
@@ -5272,21 +5272,21 @@ export function App() {
           {logoUrl && <img class="empty-logo" src={logoUrl} alt="Semantic Canvas logo" />}
           <h2>Semantic Canvas</h2>
           <p class="empty-lead">
-            A spatial thinking workspace where notes zoom between concepts and prose - and AI helps
-            you unpack, connect, arrange, and synthesize them.
+            Zoom out to see the big picture - zoom in to write full prose. Think spatially with your
+            notes without leaving VS Code.
           </p>
           <div class="empty-uses">
             <div class="empty-use">
-              <b>Explore ideas</b>
-              <span>Reframe with Lenses, Unfold into clusters, Stress-Test &amp; Ask</span>
+              <b>Unpack &amp; challenge</b>
+              <span>Reframe notes with 9 lenses, unfold clusters &amp; debate assumptions</span>
             </div>
             <div class="empty-use">
-              <b>Organize tasks &amp; notes</b>
-              <span>Drag notes together to group, color-code &amp; plot on 2D quadrants</span>
+              <b>Arrange &amp; prioritize</b>
+              <span>Plot notes on 2D quadrants, add color accents &amp; save spatial views</span>
             </div>
             <div class="empty-use">
-              <b>Import lists &amp; articles</b>
-              <span>Turn Markdown checklists, bullets, or URLs into notes &amp; specs</span>
+              <b>Import &amp; synthesize</b>
+              <span>Turn Markdown lists or URLs into cards, then synthesize clean docs</span>
             </div>
           </div>
           <div class="eb">
@@ -5839,7 +5839,10 @@ export function App() {
       )}
 
       {recentSpawnIds.length > 0 && !pendingMerge && (
-        <div class="dismiss-banner" id="dismiss-banner">
+        <div
+          class={`dismiss-banner${mode === 'edit' && selectedIds.size >= 2 ? ' banner-lifted' : ''}`}
+          id="dismiss-banner"
+        >
           <span>
             Placed {recentSpawnIds.length} new {recentSpawnIds.length === 1 ? 'card' : 'cards'}
           </span>
@@ -6121,7 +6124,17 @@ export function App() {
         />
       )}
 
-      <div id="toast" class={toastOn ? 'on' : undefined}>
+      <div
+        id="toast"
+        class={
+          [
+            toastOn ? 'on' : '',
+            mode === 'edit' && selectedIds.size >= 2 && !pendingMerge ? 'toast-lifted' : '',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
+      >
         {toastMsg}
       </div>
 
