@@ -354,7 +354,7 @@ const defaultConfig = {
         (bg.includes('radial-gradient') || beforeBg.includes('radial-gradient')) &&
         Boolean(editBtn) &&
         Boolean(arrBtn) &&
-        zbRect.width < 320 &&
+        zbRect.width < 360 &&
         zbRect.left > window.innerWidth / 2
       );
     })
