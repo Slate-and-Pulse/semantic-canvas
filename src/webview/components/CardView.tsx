@@ -35,7 +35,7 @@ export interface CardViewProps {
   spotlightReason?: string;
   isEditingTitle: boolean;
   isEditingSummary: boolean;
-  activeMenu: false | 'unfold' | 'parts' | 'lens';
+  activeMenu: false | 'unfold' | 'parts' | 'lens' | 'more';
   activeLensIndex: number; // 0 = Original, 1..N = card.lenses[i - 1]
   lensPresets: LensPreset[];
   pendingPreview: PendingPreview | null;
@@ -62,7 +62,7 @@ export interface CardViewProps {
   onCommitEditSummary: (cardId: string, value: string) => void;
   onRegenerate: (cardId: string) => void;
   onDelete: (cardId: string) => void;
-  onToggleMenu: (cardId: string, menu: 'unfold' | 'lens') => void;
+  onToggleMenu: (cardId: string, menu: 'unfold' | 'lens' | 'more') => void;
   onSelectUnfoldMode: (cardId: string, mode: UnfoldMode, count?: number) => void;
   onPlacePreviewItems: (cardId: string, mode: UnfoldMode, items: ParsedUnfoldItem[]) => void;
   onDismissPreview: (cardId: string) => void;
@@ -318,7 +318,14 @@ export function CardView(props: CardViewProps) {
         </div>
       ) : (
         <>
-          <div class="hd">
+          <div
+            class="hd"
+            title={
+              props.isArrangeMode
+                ? 'Drag to reposition note'
+                : 'Drag to move · Drop onto another note to Merge or Group'
+            }
+          >
             <Icon name="grip" />
             {props.isEditingTitle && !activeLens ? (
               <div class="title-edit-inline" onPointerDown={e => e.stopPropagation()}>
@@ -379,7 +386,7 @@ export function CardView(props: CardViewProps) {
             <button
               type="button"
               data-a="read"
-              title="Open comfortable reader"
+              title="Open Comfortable Reader (Shift+Enter)"
               onClick={() => props.onOpenReader(card.id)}
             >
               <Icon name="read" size={14} />
@@ -389,7 +396,7 @@ export function CardView(props: CardViewProps) {
                 <button
                   type="button"
                   data-a="edit"
-                  title="Edit summary"
+                  title="Edit summary inline"
                   onClick={() => props.onStartEditSummary(card.id)}
                 >
                   <Icon name="edit" size={14} />
@@ -397,7 +404,7 @@ export function CardView(props: CardViewProps) {
                 <button
                   type="button"
                   data-a="redo"
-                  title="Regenerate"
+                  title="Refresh AI title & summary (keeps your full note)"
                   onClick={() => props.onRegenerate(card.id)}
                 >
                   <Icon name="redo" size={14} />
@@ -405,7 +412,7 @@ export function CardView(props: CardViewProps) {
                 <button
                   type="button"
                   data-a="del"
-                  title="Delete"
+                  title="Delete note"
                   onClick={() => props.onDelete(card.id)}
                 >
                   <Icon name="x" size={14} />
@@ -420,6 +427,7 @@ export function CardView(props: CardViewProps) {
                 type="button"
                 data-a="lens"
                 class={props.activeMenu === 'lens' || activeLens ? 'active' : undefined}
+                title="Reframe this note in place through an analytical lens (Tab to cycle)"
                 onClick={() => props.onToggleMenu(card.id, 'lens')}
               >
                 <Icon name="lens" size={14} />
@@ -429,10 +437,13 @@ export function CardView(props: CardViewProps) {
                 type="button"
                 data-a="unfold"
                 class={
-                  props.activeMenu === 'unfold' || props.activeMenu === 'parts'
+                  props.activeMenu === 'unfold' ||
+                  props.activeMenu === 'parts' ||
+                  Boolean(props.pendingPreview)
                     ? 'active'
                     : undefined
                 }
+                title="Break this note into parts, logic, concepts, examples, or stress-tests"
                 onClick={() => props.onToggleMenu(card.id, 'unfold')}
               >
                 <Icon name="unfold" size={14} />
@@ -440,27 +451,8 @@ export function CardView(props: CardViewProps) {
               </button>
               <button
                 type="button"
-                data-a="stress"
-                class={props.pendingPreview?.mode === 'stress_test' ? 'active' : undefined}
-                onClick={() => props.onSelectUnfoldMode(card.id, 'stress_test')}
-              >
-                <Icon name="stress" size={14} />
-                Stress-Test
-              </button>
-              <button
-                type="button"
-                data-a="continue"
-                class={props.pendingContinuation ? 'active' : undefined}
-                title="Continue or complete writing from here"
-                onClick={() => props.onContinueDraft(card.id)}
-              >
-                <Icon name="continue" size={14} />
-                Continue
-              </button>
-              <button
-                type="button"
                 data-a="thread"
-                title="Start a debate or follow-up thread from this card"
+                title="Open an Ask & Debate thread grounded in this note"
                 onClick={() => props.onOpenThread(card.id)}
               >
                 <Icon name="chat" size={14} />
@@ -468,42 +460,30 @@ export function CardView(props: CardViewProps) {
               </button>
               <button
                 type="button"
-                data-a="image"
-                onClick={() => props.onGenerateImage(card.id)}
+                data-a="more"
+                class={
+                  props.activeMenu === 'more' || Boolean(props.pendingContinuation)
+                    ? 'active'
+                    : undefined
+                }
+                title="More actions: Stress-Test, Continue writing, visual, lineage & unlink"
+                onClick={() => props.onToggleMenu(card.id, 'more')}
               >
-                <Icon name="image" size={14} />
-                Image
+                <Icon name="more" size={14} />
+                More
               </button>
               {/* Hide Back while a PreviewDrawer is open to avoid accidental card undo */}
               {props.backLabel && !props.pendingPreview && (
                 <button
                   type="button"
                   data-a="back"
-                  title={props.backLabel}
+                  title={`${props.backLabel} (non-destructive)`}
                   onClick={() => props.onBack(card.id)}
                 >
                   <Icon name="back" size={14} />
                   {props.backLabel}
                 </button>
               )}
-              {multi && !props.pendingPreview && (
-                <button type="button" data-a="orig" onClick={() => props.onOriginals(card.id)}>
-                  <Icon name="orig" size={14} />
-                  Originals
-                </button>
-              )}
-              {(props.backLabel || multi || card.kind !== 'note' || Boolean(activeLens)) &&
-                !props.pendingPreview && (
-                  <button
-                    type="button"
-                    data-a="flatten"
-                    title="Save as a fresh standalone note without history or links"
-                    onClick={() => props.onFlattenToCleanNote(card.id, clampedLensIdx)}
-                  >
-                    <Icon name="doc" size={14} />
-                    Clean note
-                  </button>
-                )}
             </div>
           )}
 
@@ -520,7 +500,7 @@ export function CardView(props: CardViewProps) {
           {props.activeMenu === 'unfold' && (
             <div class="submenu" data-submenu="unfold" onPointerDown={e => e.stopPropagation()}>
               <div class="submenu-hd">
-                <span>Unfold by…</span>
+                <span>Unfold into linked notes…</span>
                 <button
                   type="button"
                   aria-label="Close unfold menu"
@@ -529,23 +509,136 @@ export function CardView(props: CardViewProps) {
                   <Icon name="x" size={12} />
                 </button>
               </div>
-              <div class="submenu-items">
+              <div class="submenu-list">
                 {([
-                  ['parts', 'Parts'],
-                  ['logic', 'Logic'],
-                  ['terms', 'Concepts'],
-                  ['examples', 'Examples'],
-                ] as const).map(([mode, label]) => (
+                  ['parts', 'Parts', 'Split into 2–4 atomic sub-notes', 'parts'],
+                  ['logic', 'Logic', 'Extract claims, assumptions & implications', 'logic'],
+                  ['terms', 'Concepts', 'Pull out key terms & open questions', 'terms'],
+                  ['examples', 'Examples', 'Generate concrete real-world examples', 'examples'],
+                  ['stress_test', 'Stress-Test', 'Find failure modes & counter-examples', 'stress'],
+                ] as const).map(([mode, label, desc, icon]) => (
                   <button
                     key={mode}
                     type="button"
-                    data-a={`l:${mode}`}
+                    class="submenu-row"
+                    data-a={mode === 'stress_test' ? 'stress' : `l:${mode}`}
                     onClick={() => props.onSelectUnfoldMode(card.id, mode)}
                   >
-                    <Icon name={mode} size={13} />
-                    {label}
+                    <Icon name={icon} size={14} />
+                    <span class="submenu-row-text">
+                      <strong>{label}</strong>
+                      <small>{desc}</small>
+                    </span>
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {props.activeMenu === 'more' && (
+            <div class="submenu" data-submenu="more" onPointerDown={e => e.stopPropagation()}>
+              <div class="submenu-hd">
+                <span>More note actions</span>
+                <button
+                  type="button"
+                  aria-label="Close more actions"
+                  onClick={() => props.onToggleMenu(card.id, 'more')}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </div>
+              <div class="submenu-list">
+                <button
+                  type="button"
+                  class="submenu-row"
+                  data-a="stress"
+                  onClick={() => props.onSelectUnfoldMode(card.id, 'stress_test')}
+                >
+                  <Icon name="stress" size={14} />
+                  <span class="submenu-row-text">
+                    <strong>Stress-Test</strong>
+                    <small>Surface failure modes, edge cases &amp; counter-examples</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="submenu-row"
+                  data-a="continue"
+                  onClick={() => props.onContinueDraft(card.id)}
+                >
+                  <Icon name="continue" size={14} />
+                  <span class="submenu-row-text">
+                    <strong>Continue writing</strong>
+                    <small>Extend or finish your draft in place</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="submenu-row"
+                  data-a="image"
+                  onClick={() => {
+                    props.onToggleMenu(card.id, 'more');
+                    props.onGenerateImage(card.id);
+                  }}
+                >
+                  <Icon name="image" size={14} />
+                  <span class="submenu-row-text">
+                    <strong>Generate visual</strong>
+                    <small>Create a minimal SVG illustration for this note</small>
+                  </span>
+                </button>
+                {multi && !props.pendingPreview && (
+                  <button
+                    type="button"
+                    class="submenu-row"
+                    data-a="orig"
+                    onClick={() => {
+                      props.onToggleMenu(card.id, 'more');
+                      props.onOriginals(card.id);
+                    }}
+                  >
+                    <Icon name="orig" size={14} />
+                    <span class="submenu-row-text">
+                      <strong>Split into originals</strong>
+                      <small>Restore the separate source notes from this merge</small>
+                    </span>
+                  </button>
+                )}
+                {(props.backLabel || multi || card.kind !== 'note' || Boolean(activeLens)) &&
+                  !props.pendingPreview && (
+                    <button
+                      type="button"
+                      class="submenu-row"
+                      data-a="flatten"
+                      onClick={() => {
+                        props.onToggleMenu(card.id, 'more');
+                        props.onFlattenToCleanNote(card.id, clampedLensIdx);
+                      }}
+                    >
+                      <Icon name="doc" size={14} />
+                      <span class="submenu-row-text">
+                        <strong>Detach as plain note</strong>
+                        <small>Save a standalone copy without history or links</small>
+                      </span>
+                    </button>
+                  )}
+                {props.hasSemanticLinks && (
+                  <button
+                    type="button"
+                    class="submenu-row"
+                    data-unlink-card="1"
+                    onClick={() => {
+                      props.onToggleMenu(card.id, 'more');
+                      props.onUnlinkCard(card.id);
+                    }}
+                  >
+                    <Icon name="cut" size={14} />
+                    <span class="submenu-row-text">
+                      <strong>Unlink connections</strong>
+                      <small>Cut links connecting this note to other notes</small>
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -611,10 +704,10 @@ export function CardView(props: CardViewProps) {
                   <button
                     type="button"
                     data-lens-detach="1"
-                    title="Pull out as standalone card"
+                    title="Save this lens view as its own linked note"
                     onClick={() => props.onDetachLens(card.id, clampedLensIdx - 1)}
                   >
-                    <Icon name="detach" size={12} /> Pull out
+                    <Icon name="detach" size={12} /> Save as note
                   </button>
                 )}
                 <button
@@ -760,19 +853,6 @@ export function CardView(props: CardViewProps) {
                   onClick={() => props.onRemoveFromGroup(card.id)}
                 >
                   ×
-                </button>
-              </i>
-            )}
-            {props.hasSemanticLinks && !props.isArrangeMode && (
-              <i class="chip-action">
-                <button
-                  type="button"
-                  class="chip-btn"
-                  data-unlink-card="1"
-                  title="Cut links to connected cards"
-                  onClick={() => props.onUnlinkCard(card.id)}
-                >
-                  <Icon name="cut" size={11} /> Unlink
                 </button>
               </i>
             )}

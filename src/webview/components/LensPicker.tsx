@@ -11,6 +11,7 @@ export interface LensPickerProps {
 export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
   const [customPrompt, setCustomPrompt] = useState('');
   const [showMore, setShowMore] = useState(false);
+  const [hoveredDesc, setHoveredDesc] = useState<string | null>(null);
 
   const isCore = (p: LensPreset) => {
     const resolved = resolveLensPresetId(p.id);
@@ -42,6 +43,10 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
             type="button"
             data-preset={p.id}
             title={p.bestFor || p.prompt}
+            onMouseEnter={() => setHoveredDesc(p.bestFor || p.prompt)}
+            onMouseLeave={() => setHoveredDesc(null)}
+            onFocus={() => setHoveredDesc(p.bestFor || p.prompt)}
+            onBlur={() => setHoveredDesc(null)}
             onClick={() => onPick(p.id, p.label, p.prompt)}
           >
             {p.label}
@@ -58,10 +63,13 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
           </button>
         )}
       </div>
+      <div class="lens-picker-hint" data-lens-hint="1">
+        {hoveredDesc || 'Reframe in place without duplicating — hover a lens to preview its angle.'}
+      </div>
       <div class="lens-picker-custom">
         <input
           value={customPrompt}
-          placeholder="Custom lens prompt…"
+          placeholder="Custom lens prompt (e.g. 'Summarize for a CFO')…"
           onInput={e => setCustomPrompt(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.key === 'Enter') submitCustom();

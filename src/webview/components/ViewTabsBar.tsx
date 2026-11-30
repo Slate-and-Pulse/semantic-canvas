@@ -129,7 +129,7 @@ export function ViewTabsBar({
           type="button"
           class="view-tab-add"
           data-view-add="1"
-          title="Save a new spatial view snapshot"
+          title="Save a new spatial view snapshot (positions & axes per view; note prose stays shared)"
           onClick={onCreateView}
         >
           <Icon name="plus" size={12} /> View

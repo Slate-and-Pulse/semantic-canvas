@@ -367,13 +367,19 @@ export function computeFitViewport(
     x1 = Math.max(x1, r.x + r.w);
     y1 = Math.max(y1, r.y + r.h);
   }
+  const topReserve = 78;
+  const bottomReserve = 52;
+  const usableH = Math.max(220, viewportH - topReserve - bottomReserve);
   const S = clamp(
-    Math.min(viewportW / Math.max(100, x1 - x0 + 100), viewportH / Math.max(100, y1 - y0 + 200)),
+    Math.min(
+      viewportW / Math.max(100, x1 - x0 + 120),
+      usableH / Math.max(100, y1 - y0 + 140)
+    ),
     0.15,
     1.15
   );
   const PX = viewportW / 2 - ((x0 + x1) / 2) * S;
-  const PY = viewportH / 2 - ((y0 + y1) / 2) * S;
+  const PY = topReserve + usableH / 2 - ((y0 + y1) / 2) * S;
   return { S, PX, PY };
 }
 

@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { HostConfigState } from '../../shared/protocol';
 import { Icon } from '../icons';
+import { CANVAS_SHORTCUTS } from '../shortcuts';
 
 export interface AboutModalProps {
   logoUrl: string;
@@ -10,22 +11,7 @@ export interface AboutModalProps {
 
 declare const __APP_VERSION__: string | undefined;
 
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.2';
-
-const SHORTCUTS: [string, string][] = [
-  ['Ctrl/Cmd + K', 'Canvas Action Palette'],
-  ['N', 'New note card'],
-  ['/', 'Instant Spotlight (+ Shift+Enter for AI)'],
-  ['L', 'Hide / show all links & bridges'],
-  ['M', 'Toggle Semantic Minimap'],
-  ['Arrow / hjkl', 'Spatial card focus navigation'],
-  ['Tab / Shift+Tab', 'Cycle in-place Lenses'],
-  ['F / 0', 'Fit all cards to view'],
-  ['Shift + Drag', 'Marquee multi-select cards'],
-  ['Ctrl/Cmd + S', 'Save .semcanvas file'],
-  ['Delete', 'Remove selected card(s)'],
-  ['Esc', 'Clear selection or close active panel'],
-];
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.3';
 
 export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
   return (
@@ -85,10 +71,10 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
         <section class="about-section">
           <h4>Keyboard Shortcuts</h4>
           <div class="about-shortcuts">
-            {SHORTCUTS.map(([key, desc]) => (
-              <div key={key} class="about-sc-row">
-                <kbd>{key}</kbd>
-                <span>{desc}</span>
+            {CANVAS_SHORTCUTS.map(({ keys, description }) => (
+              <div key={keys} class="about-sc-row">
+                <kbd>{keys}</kbd>
+                <span>{description}</span>
               </div>
             ))}
           </div>

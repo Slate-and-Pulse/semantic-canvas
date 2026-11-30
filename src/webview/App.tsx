@@ -121,7 +121,7 @@ import { ThreadDrawer, ThreadTurn } from './components/ThreadDrawer';
 import { ViewTabsBar } from './components/ViewTabsBar';
 import { DemoScenarioId, buildDemoCanvas } from './demos';
 import { Icon } from './icons';
-import { ParsedImportDoc, ParsedSection, parseDocumentIntoSections } from './importParser';
+import { ParsedImportDoc, ParsedListItem, ParsedSection, parseDocumentIntoSections } from './importParser';
 import {
   AxisVisual,
   COLLAPSE_ZOOM_THRESHOLD,
@@ -207,11 +207,11 @@ function buildCanvasContextForCards(
 }
 
 const EDIT_TIPS = [
-  'Tip: Press Ctrl+K (Cmd+K) for the context-aware Action Palette.',
-  'Tip: Save a 2D Quadrant as a New View to edit cards inside it without losing your Concept Map.',
-  'Tip: Press L to hide or show all links & bridges, or M for the Semantic Minimap.',
-  'Tip: Use Arrow keys / hjkl to move between cards and Tab to cycle In-Place Lenses.',
-  'Tip: Click Ask / Debate or Synthesize in the top bar to work across the whole canvas.',
+  'Tip: Drag one note onto another to Merge or Group — or Shift+Drag to select multiple notes.',
+  'Tip: Import Markdown bullet or numbered lists to turn every item into its own note.',
+  'Tip: Drag any group header — or an Unfolded tray header — to move the whole cluster.',
+  'Tip: Save a 2D Quadrant as a New View to edit notes inside it without losing your Concept Map.',
+  'Tip: Press Ctrl+K (Cmd+K) for the Action Palette, L to toggle links, or M for the Minimap.',
 ];
 
 function formatLlmError(err: unknown): string {
@@ -425,9 +425,9 @@ export function App() {
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editingSummaryId, setEditingSummaryId] = useState<string | null>(null);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [cardMenus, setCardMenus] = useState<Record<string, false | 'unfold' | 'parts' | 'lens'>>(
-    {}
-  );
+  const [cardMenus, setCardMenus] = useState<
+    Record<string, false | 'unfold' | 'parts' | 'lens' | 'more'>
+  >({});
   const [activeLensIdx, setActiveLensIdx] = useState<Record<string, number>>({});
   const [pendingPreviews, setPendingPreviews] = useState<Record<string, PendingPreview>>({});
   const [pendingContinuations, setPendingContinuations] = useState<
@@ -445,6 +445,7 @@ export function App() {
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [glidingIds, setGlidingIds] = useState<Set<string>>(() => new Set());
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [shiftHeld, setShiftHeld] = useState(false);
 
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
@@ -1797,7 +1798,11 @@ export function App() {
   );
 
   const executeImport = useCallback(
-    async (strategy: ImportStrategy, selectedSections: ParsedSection[]) => {
+    async (
+      strategy: ImportStrategy,
+      selectedSections: ParsedSection[],
+      selectedListItems: ParsedListItem[] = []
+    ) => {
       if (!pendingImport) return;
       const { parsed, src } = pendingImport;
       const existing = docRef.current.cards;
@@ -1909,6 +1914,104 @@ export function App() {
         } finally {
           setImportBusy(false);
         }
+        return;
+      }
+
+      if (strategy === 'list') {
+        const chosenItems =
+          selectedListItems.length > 0 ? selectedListItems : parsed.listItems.slice(0, 24);
+        if (chosenItems.length === 0) return;
+
+        // Bucket items by heading label (preserving document order) so multi-section task lists become clean groups
+        const bucketOrder: string[] = [];
+        const buckets = new Map<string, ParsedListItem[]>();
+        for (const item of chosenItems) {
+          const label = item.groupLabel || parsed.title || 'Imported List';
+          if (!buckets.has(label)) {
+            bucketOrder.push(label);
+            buckets.set(label, []);
+          }
+          buckets.get(label)!.push(item);
+        }
+
+        const cardW = 360;
+        const createdCards: Card[] = [];
+        const createdGroups: Group[] = [];
+        let groupX = x0;
+
+        for (const label of bucketOrder) {
+          const items = buckets.get(label)!;
+          const groupId = generateId('g');
+          const cols = bucketOrder.length > 1 ? (items.length > 4 ? 2 : 1) : items.length > 6 ? 3 : 2;
+          const groupCardIds: string[] = [];
+          let y = y0;
+
+          for (let i = 0; i < items.length; i += cols) {
+            const row = items.slice(i, i + cols);
+            let rowH = 0;
+            row.forEach((item, colIdx) => {
+              const part = createPart(item.text, src);
+              const firstSentence = splitSentences(item.text).slice(0, 2).join(' ').slice(0, 180);
+              const attrs: CardAttributes | undefined =
+                typeof item.checked === 'boolean'
+                  ? {
+                      accent: item.checked ? 'teal' : 'blue',
+                      role: item.checked ? 'Done' : 'To Do',
+                    }
+                  : undefined;
+              const c = createCard({
+                x: groupX + colIdx * (cardW + 28),
+                y,
+                width: cardW,
+                groupId,
+                title: item.title,
+                heading: item.title,
+                summary: firstSentence || item.text.slice(0, 160),
+                status: 'ready',
+                attributes: attrs,
+                parts: [part],
+                source: src,
+              });
+              createdCards.push(c);
+              groupCardIds.push(c.id);
+              rowH = Math.max(rowH, estimateCardHeight(c));
+            });
+            y += Math.round(rowH + 34);
+          }
+
+          createdGroups.push({
+            id: groupId,
+            label,
+            kind: 'import',
+            overview: `${items.length} ${items.length === 1 ? 'item' : 'items'} imported from ${parsed.title}.`,
+            cardIds: groupCardIds,
+            source: src,
+          });
+          groupX += cols * (cardW + 28) + 96;
+        }
+
+        const entry = createHistoryEntry({
+          op: 'import',
+          targetIds: createdCards.map(c => c.id),
+          createdIds: {
+            cards: createdCards.map(c => c.id),
+            groups: createdGroups.map(g => g.id),
+          },
+        });
+
+        updateDoc(prev => {
+          const next = cloneDoc(prev);
+          next.cards.push(...createdCards);
+          next.groups.push(...createdGroups);
+          next.history.push(entry);
+          return next;
+        });
+        setPendingImport(null);
+        setRecentSpawnIds(createdCards.map(c => c.id));
+        window.setTimeout(() => fitAll(docRef.current.cards), 30);
+        toast(
+          `Imported ${createdCards.length} list ${createdCards.length === 1 ? 'item' : 'items'} into ${createdGroups.length} ${createdGroups.length === 1 ? 'group' : 'groups'}.`
+        );
         return;
       }
 
@@ -3708,6 +3811,33 @@ export function App() {
     [toast, updateDoc]
   );
 
+  useEffect(() => {
+    const isEditable = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Shift' && !isEditable(e.target)) {
+        setShiftHeld(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') {
+        setShiftHeld(false);
+      }
+    };
+    const onBlur = () => setShiftHeld(false);
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   /* ---------------- Pointer Interactions (Pan, Zoom, Drag, Marquee, Pinch) ---------------- */
   const pointersRef = useRef<Map<number, { x: number; y: number; cardId?: string }>>(new Map());
   const dragStateRef = useRef<{
@@ -3721,6 +3851,7 @@ export function App() {
     moved: boolean;
     shiftOrMeta: boolean;
     targetId: string | null;
+    multiOrigins: { id: string; x: number; y: number }[] | null;
   } | null>(null);
   const panStateRef = useRef<{ x: number; y: number } | null>(null);
   const resizeStateRef = useRef<{ cardId: string; startX: number; startW: number } | null>(null);
@@ -3798,6 +3929,24 @@ export function App() {
     }
 
     const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+    const curSel = selectedIdsRef.current;
+    const isMultiDrag = curSel.size >= 2 && curSel.has(card.id);
+    const multiOrigins = isMultiDrag
+      ? docRef.current.cards
+          .filter(c => curSel.has(c.id))
+          .map(c => ({ id: c.id, x: c.x, y: c.y }))
+      : null;
+
+    if (isMultiDrag && multiOrigins) {
+      zCounterRef.current += 1;
+      const topZ = zCounterRef.current;
+      setZIndices(prev => {
+        const next = { ...prev };
+        for (const o of multiOrigins) next[o.id] = topZ;
+        return next;
+      });
+    }
+
     dragStateRef.current = {
       cardId: card.id,
       ox: wx - card.x,
@@ -3809,6 +3958,7 @@ export function App() {
       moved: false,
       shiftOrMeta: e.shiftKey || e.metaKey || e.ctrlKey,
       targetId: null,
+      multiOrigins,
     };
     e.stopPropagation();
   }, []);
@@ -3844,6 +3994,36 @@ export function App() {
       groupDragRef.current = {
         groupId: group.id,
         isCollapsedNode,
+        wx,
+        wy,
+        sx: e.clientX,
+        sy: e.clientY,
+        moved: false,
+        origins,
+      };
+      e.stopPropagation();
+    },
+    []
+  );
+
+  const handleSiblingTrayPointerDown = useCallback(
+    (e: PointerEvent, parentId: string, cardIds: string[]) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input,button')) return;
+      setOrgMenuOpen(false);
+      setExpMenuOpen(false);
+      setCfgOpen(false);
+      setHelpOpen(false);
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+      const idSet = new Set(cardIds);
+      const origins = docRef.current.cards
+        .filter(c => idSet.has(c.id))
+        .map(c => ({ id: c.id, x: c.x, y: c.y }));
+      groupDragRef.current = {
+        groupId: `tray:${parentId}`,
+        isCollapsedNode: false,
         wx,
         wy,
         sx: e.clientX,
@@ -3968,12 +4148,24 @@ export function App() {
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const nx = Math.round(wx - d.ox);
         const ny = Math.round(wy - d.oy);
+        const dx = nx - d.x0;
+        const dy = ny - d.y0;
         updateDoc(prev => {
           const next = cloneDoc(prev);
-          const card = next.cards.find(c => c.id === d.cardId);
-          if (card) {
-            card.x = nx;
-            card.y = ny;
+          if (d.multiOrigins) {
+            for (const o of d.multiOrigins) {
+              const c = next.cards.find(x => x.id === o.id);
+              if (c) {
+                c.x = o.x + dx;
+                c.y = o.y + dy;
+              }
+            }
+          } else {
+            const card = next.cards.find(c => c.id === d.cardId);
+            if (card) {
+              card.x = nx;
+              card.y = ny;
+            }
           }
           if (quadrantRef.current) {
             const expanded = expandQuadrantBounds(
@@ -3992,9 +4184,14 @@ export function App() {
           }
           return next;
         });
-        const hit = findOverlappingTarget(d.cardId, wx, wy);
-        d.targetId = hit;
-        setDropTargetId(hit);
+        if (d.multiOrigins) {
+          d.targetId = null;
+          setDropTargetId(null);
+        } else {
+          const hit = findOverlappingTarget(d.cardId, wx, wy);
+          d.targetId = hit;
+          setDropTargetId(hit);
+        }
         return;
       }
 
@@ -4525,9 +4722,14 @@ export function App() {
 
   // Non-destructive live de-overlap when cards expand on zoom-in (e.g. Detail tier) or open inline drawers
   const displayCards = useMemo(() => {
-    // Skip visual de-overlap during active drag so drag-to-merge onto a target card works naturally
+    // Skip visual de-overlap during active drag (single or multi-selection) so cards glide smoothly
     const skip = new Set<string>();
-    if (draggingId) skip.add(draggingId);
+    if (draggingId) {
+      skip.add(draggingId);
+      if (selectedIds.size >= 2 && selectedIds.has(draggingId)) {
+        for (const sid of selectedIds) skip.add(sid);
+      }
+    }
     if (dropTargetId) skip.add(dropTargetId);
     if (pendingMerge) {
       skip.add(pendingMerge.sourceId);
@@ -4544,19 +4746,84 @@ export function App() {
       skip,
       24
     );
-  }, [doc.cards, draggingId, dropTargetId, hiddenCardIds, measureTick, pendingMerge]);
+  }, [doc.cards, draggingId, dropTargetId, hiddenCardIds, measureTick, pendingMerge, selectedIds]);
+
+  const unfoldedTrays = useMemo(() => {
+    const byId = new Map(displayCards.map(c => [c.id, c]));
+    const map = new Map<string, Card[]>();
+    for (const c of displayCards) {
+      if (hiddenCardIds.has(c.id)) continue;
+      const parentId = c.unfoldMeta?.parentCardId;
+      if (!parentId || !byId.has(parentId)) continue;
+      const list = map.get(parentId) || [];
+      list.push(c);
+      map.set(parentId, list);
+    }
+    const result: {
+      parentId: string;
+      parentTitle: string;
+      isStressTest: boolean;
+      siblings: Card[];
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+    }[] = [];
+    for (const [parentId, siblings] of map.entries()) {
+      if (siblings.length < 2) continue;
+      // Skip tray header if all siblings already belong to the same named Group (avoids duplicate header)
+      const firstGid = siblings[0].groupId;
+      if (firstGid && siblings.every(s => s.groupId === firstGid)) continue;
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (const s of siblings) {
+        const r = getCardRect(s, measuredHeightsRef.current);
+        x0 = Math.min(x0, r.x);
+        y0 = Math.min(y0, r.y);
+        x1 = Math.max(x1, r.x + r.w);
+        y1 = Math.max(y1, r.y + r.h);
+      }
+      const parentCard = byId.get(parentId);
+      const isStressTest = siblings.every(s => s.unfoldMeta?.mode === 'stress_test');
+      result.push({
+        parentId,
+        parentTitle: parentCard?.title || 'Note',
+        isStressTest,
+        siblings,
+        x0,
+        y0,
+        x1,
+        y1,
+      });
+    }
+    return result;
+  }, [displayCards, hiddenCardIds, measureTick]);
 
   const dotStep = Math.max(14, 28 * view.S);
+  const isEmptyCanvas = doc.cards.length === 0;
+  const isShiftSelectMode = shiftHeld && mode === 'edit' && !isEmptyCanvas;
+  const viewClass = [
+    view.S < 0.35 ? 'dots-hidden' : '',
+    isEmptyCanvas ? 'empty-canvas' : '',
+    isShiftSelectMode ? 'shift-mode' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
       <div
         id="view"
         ref={viewElRef}
-        class={view.S < 0.35 ? 'dots-hidden' : undefined}
+        class={viewClass || undefined}
         style={{
           backgroundSize: `${dotStep}px ${dotStep}px`,
           backgroundPosition: `${view.PX}px ${view.PY}px`,
+          '--dot-step': `${dotStep}px`,
+          '--dot-x': `${view.PX}px`,
+          '--dot-y': `${view.PY}px`,
         }}
         onWheel={e => handleWheel(e as unknown as WheelEvent)}
         onPointerDown={e => handleViewPointerDown(e as unknown as PointerEvent)}
@@ -4681,6 +4948,64 @@ export function App() {
               );
             })}
 
+          {/* Draggable header handle on Unfolded / Stress-Test sibling trays */}
+          {!collapsed &&
+            unfoldedTrays.map(tray => {
+              const pillScale = clamp(1 / view.S, 0.85, 1.8).toFixed(3);
+              const trayLabel = `${tray.isStressTest ? 'Stress-Test' : 'Unfolded'}: ${tray.parentTitle}`;
+              const siblingIds = tray.siblings.map(s => s.id);
+              return (
+                <div
+                  key={`tray-hd-${tray.parentId}`}
+                  class="group-bar sib-tray-bar"
+                  style={{
+                    left: `${tray.x0 - 14}px`,
+                    top: `${tray.y0 - 18}px`,
+                    width: `${tray.x1 - tray.x0 + 28}px`,
+                    transform: 'translateY(-100%)',
+                  }}
+                >
+                  <div
+                    class="group-drag-handle sib-tray-handle"
+                    data-tray-drag={tray.parentId}
+                    style={{
+                      transform: `scale(${pillScale})`,
+                      transformOrigin: 'left bottom',
+                    }}
+                    title={`Drag to move all ${tray.siblings.length} unfolded notes together`}
+                    onPointerDown={e =>
+                      handleSiblingTrayPointerDown(
+                        e as unknown as PointerEvent,
+                        tray.parentId,
+                        siblingIds
+                      )
+                    }
+                  >
+                    <Icon name="grip" size={13} />
+                    <span class="group-drag-label">{trayLabel}</span>
+                    <span class="group-drag-count">{tray.siblings.length}</span>
+                  </div>
+                  {mode === 'edit' && (
+                    <button
+                      type="button"
+                      class="sib-tray-promote-btn"
+                      data-tray-promote={tray.parentId}
+                      style={{
+                        transform: `scale(${pillScale})`,
+                        transformOrigin: 'right bottom',
+                      }}
+                      title="Convert these unfolded notes into a renameable, distillable group"
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={() => handleGroupCards(siblingIds, trayLabel.slice(0, 56))}
+                    >
+                      <Icon name="themes" size={12} />
+                      <span>Make group</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
           {collapsed &&
             doc.groups.map(g => {
               const bbox = computeGroupBBox(g, displayCards, measuredHeightsRef.current);
@@ -4742,7 +5067,15 @@ export function App() {
               isSelected={selectedIds.has(card.id)}
               isBusy={Boolean(busyCards[card.id])}
               isImageBusy={Boolean(imgBusyCards[card.id])}
-              isDragging={draggingId === card.id}
+              isDragging={
+                draggingId === card.id ||
+                Boolean(
+                  draggingId &&
+                    selectedIds.size >= 2 &&
+                    selectedIds.has(draggingId) &&
+                    selectedIds.has(card.id)
+                )
+              }
               isDropTarget={
                 dropTargetId === card.id ||
                 pendingMerge?.sourceId === card.id ||
@@ -4945,15 +5278,15 @@ export function App() {
           <div class="empty-uses">
             <div class="empty-use">
               <b>Explore ideas</b>
-              <span>Reframe with Lenses, Stress-Test, Bridge &amp; scan tensions</span>
+              <span>Reframe with Lenses, Unfold into clusters, Stress-Test &amp; Ask</span>
             </div>
             <div class="empty-use">
               <b>Organize tasks &amp; notes</b>
-              <span>Group, rewrite inline, color-code &amp; plot on 2D quadrants</span>
+              <span>Drag notes together to group, color-code &amp; plot on 2D quadrants</span>
             </div>
             <div class="empty-use">
-              <b>Distill articles &rarr; docs</b>
-              <span>Import Markdown or URLs and synthesize clean specs</span>
+              <b>Import lists &amp; articles</b>
+              <span>Turn Markdown checklists, bullets, or URLs into notes &amp; specs</span>
             </div>
           </div>
           <div class="eb">
@@ -5016,58 +5349,66 @@ export function App() {
           </button>
         </div>
 
-        {mode === 'edit' && (
+        {mode === 'edit' && !isEmptyCanvas && (
           <button
             id="org"
             type="button"
-            title="Organize & Discover"
+            title="Discover & Organize (suggest merges, scan contradictions, tidy & layouts)"
             onClick={() => {
               setOrgMenuOpen(o => !o);
               setCfgOpen(false);
+              setExpMenuOpen(false);
+              setHelpOpen(false);
             }}
           >
             <Icon name="org" />
           </button>
         )}
-        <button id="fit" type="button" onClick={() => fitAll()} title="Fit all cards (F)">
-          Fit
-        </button>
-        <button
-          id="links-toggle-btn"
-          type="button"
-          class={hideLinks ? 'active-top-btn' : undefined}
-          title={hideLinks ? 'Show all links & bridges (L)' : 'Hide all links & bridges (L)'}
-          aria-pressed={hideLinks}
-          onClick={handleToggleHideLinks}
-        >
-          <Icon name={hideLinks ? 'eyeOff' : 'eye'} size={13} />
-          <span>{hideLinks ? 'Show links' : 'Hide links'}</span>
-        </button>
-        <button
-          id="spot-btn"
-          type="button"
-          title="Spotlight search (/)"
-          onClick={() => setSpotlightOpen(o => !o)}
-        >
-          <Icon name="search" />
-        </button>
+        {!isEmptyCanvas && (
+          <button id="fit" type="button" onClick={() => fitAll()} title="Fit all notes in view (F)">
+            Fit
+          </button>
+        )}
+        {!isEmptyCanvas && (
+          <button
+            id="links-toggle-btn"
+            type="button"
+            class={hideLinks ? 'active-top-btn' : undefined}
+            title={hideLinks ? 'Show all links & bridges (L)' : 'Hide all links & bridges (L)'}
+            aria-label={hideLinks ? 'Show all links & bridges' : 'Hide all links & bridges'}
+            aria-pressed={hideLinks}
+            onClick={handleToggleHideLinks}
+          >
+            <Icon name={hideLinks ? 'eyeOff' : 'eye'} size={14} />
+          </button>
+        )}
+        {!isEmptyCanvas && (
+          <button
+            id="spot-btn"
+            type="button"
+            title="Spotlight search — instant filter & AI search (/)"
+            onClick={() => setSpotlightOpen(o => !o)}
+          >
+            <Icon name="search" />
+          </button>
+        )}
         {mode === 'edit' && (
-          <button id="add" type="button" onClick={addBlankNote} title="New note (N)">
-            + Text
+          <button id="add" type="button" onClick={addBlankNote} title="Create a new note (N)">
+            + Note
           </button>
         )}
         {mode === 'edit' && (
           <button
             id="imb"
             type="button"
-            title="+ Import file, URL, editor, or clipboard"
+            title="Import Markdown list, file, URL, editor, or clipboard"
             onClick={() => postToHost({ type: 'import' })}
           >
-            <Icon name="link" />
+            <Icon name="import" />
           </button>
         )}
         <div class="hint" id="hint">
-          {!hintHidden && (
+          {!hintHidden && !isEmptyCanvas && (
             <div class="hint-pill">
               <button
                 type="button"
@@ -5114,32 +5455,32 @@ export function App() {
           <Icon name="target" size={14} />
           <span>{doc.goal?.trim() ? doc.goal.trim() : 'Goal…'}</span>
         </button>
-        {mode === 'edit' && (
+        {mode === 'edit' && !isEmptyCanvas && (
           <button
             id="ask-btn"
             type="button"
-            disabled={doc.cards.length === 0}
-            title="Ask & Debate selected cards or the entire canvas"
+            title="Ask & Debate selected notes or the entire canvas"
             onClick={handleOpenToolbarThread}
           >
             <Icon name="chat" size={14} />
             <span>Ask</span>
           </button>
         )}
-        <button
-          id="synth-btn"
-          type="button"
-          disabled={doc.cards.length === 0}
-          title="Synthesize canvas or selected cards into Markdown"
-          onClick={() => {
-            setExpMenuOpen(false);
-            setOrgMenuOpen(false);
-            setExportSheetOpen(true);
-          }}
-        >
-          <Icon name="sparkle" size={14} />
-          <span>Synthesize</span>
-        </button>
+        {!isEmptyCanvas && (
+          <button
+            id="synth-btn"
+            type="button"
+            title="Synthesize canvas or selected notes into Markdown"
+            onClick={() => {
+              setExpMenuOpen(false);
+              setOrgMenuOpen(false);
+              setExportSheetOpen(true);
+            }}
+          >
+            <Icon name="sparkle" size={14} />
+            <span>Synthesize</span>
+          </button>
+        )}
         <div class="bar-sep" aria-hidden="true" />
         <button
           id="save-btn"
@@ -5154,8 +5495,8 @@ export function App() {
         <button
           id="exp-btn"
           type="button"
-          aria-label="Export or share canvas"
-          title="Export or share canvas"
+          aria-label="Export, share, or clear canvas"
+          title="Export, share, or clear canvas"
           onClick={() => {
             setExpMenuOpen(o => !o);
             setOrgMenuOpen(false);
@@ -5165,25 +5506,6 @@ export function App() {
         >
           <Icon name="share" />
         </button>
-        {mode === 'edit' && (
-          <button
-            id="clear-btn"
-            class="danger-btn"
-            type="button"
-            disabled={doc.cards.length === 0}
-            aria-label="Clear entire canvas"
-            title="Clear entire canvas"
-            onClick={() => {
-              setOrgMenuOpen(false);
-              setExpMenuOpen(false);
-              setCfgOpen(false);
-              setHelpOpen(false);
-              setClearConfirmOpen(true);
-            }}
-          >
-            <Icon name="trash" />
-          </button>
-        )}
         <button
           id="palette-btn"
           type="button"
@@ -5196,7 +5518,7 @@ export function App() {
         <button
           id="help-btn"
           type="button"
-          title="Shortcuts, tips & interactive demos (?)"
+          title="Guide, shortcuts & interactive demos (?)"
           class={helpOpen ? 'active-top-btn' : undefined}
           onClick={() => {
             setHelpOpen(o => !o);
@@ -5228,6 +5550,7 @@ export function App() {
           <button
             type="button"
             data-exp="synthesize"
+            disabled={isEmptyCanvas}
             onClick={() => {
               setExpMenuOpen(false);
               setExportSheetOpen(true);
@@ -5235,12 +5558,34 @@ export function App() {
           >
             <Icon name="sparkle" /> Synthesize to Markdown…
           </button>
-          <button type="button" data-exp="copy-md" onClick={handleCopyMarkdown}>
+          <button
+            type="button"
+            data-exp="copy-md"
+            disabled={isEmptyCanvas}
+            onClick={handleCopyMarkdown}
+          >
             <Icon name="copy" /> Copy as Markdown
           </button>
           <button type="button" data-exp="json" onClick={handleExportJson}>
             <Icon name="doc" /> Export .semcanvas copy…
           </button>
+          {mode === 'edit' && !isEmptyCanvas && (
+            <>
+              <div class="expm-sep" aria-hidden="true" />
+              <button
+                type="button"
+                id="clear-btn"
+                class="expm-danger"
+                data-exp="clear"
+                onClick={() => {
+                  setExpMenuOpen(false);
+                  setClearConfirmOpen(true);
+                }}
+              >
+                <Icon name="trash" /> Clear entire canvas…
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -5337,19 +5682,66 @@ export function App() {
       )}
 
       {orgMenuOpen && mode === 'edit' && (
-        <div id="orgm">
-          <button type="button" data-o="themes" onClick={() => void handleOrganize('themes')}>
+        <div id="orgm" onPointerDown={e => e.stopPropagation()}>
+          <div class="orgm-section-hd">Discover &amp; Tidy</div>
+          <button
+            type="button"
+            data-o="suggest"
+            title="Find pairs of notes worth synthesizing or comparing"
+            onClick={() => void handleOrganize('suggest')}
+          >
+            <Icon name="merge" /> Suggest merges
+          </button>
+          <button
+            type="button"
+            data-o="contradictions"
+            title="Scan the canvas for conflicting claims or tensions"
+            onClick={() => void handleContradictionScan()}
+          >
+            <Icon name="alert" /> Contradiction scan
+          </button>
+          <button
+            type="button"
+            data-o="tidy"
+            title="Space out overlapping notes cleanly without changing groups"
+            onClick={() => void handleOrganize('tidy')}
+          >
+            <Icon name="org" /> Resolve overlaps
+          </button>
+          {hasLayoutHistory(doc) && (
+            <button type="button" data-o="undo" onClick={() => void handleOrganize('undo')}>
+              <Icon name="back" /> Undo arrangement
+            </button>
+          )}
+          <div class="orgm-section-hd">Quick Layouts (or use Arrange Mode to preview)</div>
+          <button
+            type="button"
+            data-o="themes"
+            title="Cluster related notes into labeled theme groups"
+            onClick={() => void handleOrganize('themes')}
+          >
             <Icon name="themes" /> Group by theme
           </button>
-          <button type="button" data-o="concrete" onClick={() => void handleOrganize('concrete')}>
+          <button
+            type="button"
+            data-o="concrete"
+            title="Order notes along an Abstract ↔ Concrete spectrum"
+            onClick={() => void handleOrganize('concrete')}
+          >
             <Icon name="axis" /> <span>Abstract vs Concrete</span>
           </button>
-          <button type="button" data-o="horizon" onClick={() => void handleOrganize('horizon')}>
+          <button
+            type="button"
+            data-o="horizon"
+            title="Order notes along a Short-term ↔ Long-term spectrum"
+            onClick={() => void handleOrganize('horizon')}
+          >
             <Icon name="axis" /> <span>Short-term vs Long-term</span>
           </button>
           <button
             type="button"
             data-o="custom-axis"
+            title="Order notes along any two custom endpoints"
             onClick={() => {
               setOrgMenuOpen(false);
               setCustomAxisOpen(true);
@@ -5360,6 +5752,7 @@ export function App() {
           <button
             type="button"
             data-o="quadrant"
+            title="Plot notes across two independent axes (e.g. Effort × Impact)"
             onClick={() => {
               setOrgMenuOpen(false);
               setQuadrantSheetOpen(true);
@@ -5367,20 +5760,6 @@ export function App() {
           >
             <Icon name="quadrant" /> 2D Quadrant…
           </button>
-          <button type="button" data-o="suggest" onClick={() => void handleOrganize('suggest')}>
-            <Icon name="merge" /> Suggest merges
-          </button>
-          <button type="button" data-o="contradictions" onClick={() => void handleContradictionScan()}>
-            <Icon name="alert" /> Contradiction scan
-          </button>
-          <button type="button" data-o="tidy" onClick={() => void handleOrganize('tidy')}>
-            <Icon name="org" /> Resolve overlaps
-          </button>
-          {hasLayoutHistory(doc) && (
-            <button type="button" data-o="undo" onClick={() => void handleOrganize('undo')}>
-              <Icon name="back" /> Undo arrangement
-            </button>
-          )}
         </div>
       )}
 
@@ -5517,7 +5896,9 @@ export function App() {
         <ImportSheet
           parsed={pendingImport.parsed}
           busy={importBusy}
-          onConfirm={(strategy, chosen) => void executeImport(strategy, chosen)}
+          onConfirm={(strategy, chosen, chosenList) =>
+            void executeImport(strategy, chosen, chosenList)
+          }
           onCancel={() => setPendingImport(null)}
         />
       )}
@@ -5744,7 +6125,26 @@ export function App() {
         {toastMsg}
       </div>
 
-      <div id="zb" title="Zoom level">
+      {mode === 'edit' && !isEmptyCanvas && (
+        <div
+          id="shift-hint"
+          class={isShiftSelectMode ? 'shift-active' : undefined}
+          title="Hold Shift + Drag on canvas to box-select, or Shift + Click notes to add/remove. Drag any selected note to move all selected notes together."
+        >
+          <kbd>Shift</kbd>
+          <span>
+            {isShiftSelectMode
+              ? selectedIds.size >= 2
+                ? `Multi-select active · drag canvas to box-select or drag to move ${selectedIds.size} notes`
+                : 'Multi-select active · drag canvas to box-select or click notes to toggle'
+              : selectedIds.size >= 2
+                ? `Drag any selected note to move all ${selectedIds.size} together · hold Shift to add/remove`
+                : 'Hold to multi-select & move notes together'}
+          </span>
+        </div>
+      )}
+
+      <div id="zb" title="Optical zoom — switch between Abstract titles, Summaries, and Detail prose">
         <button
           id="minimap-btn"
           type="button"
@@ -5758,6 +6158,7 @@ export function App() {
         <button
           type="button"
           aria-label="Zoom out"
+          title="Zoom out"
           onClick={() => zoomAt(0.82, window.innerWidth / 2, window.innerHeight / 2)}
         >
           &minus;
@@ -5777,11 +6178,32 @@ export function App() {
         <button
           type="button"
           aria-label="Zoom in"
+          title="Zoom in"
           onClick={() => zoomAt(1.22, window.innerWidth / 2, window.innerHeight / 2)}
         >
           +
         </button>
-        <span id="lv">{['Abstract', 'Summary', 'Detail'][level]}</span>
+        <div class="zoom-tiers" role="group" aria-label="Optical zoom tiers">
+          {([
+            [0, 'Abstract', 0.56, 'Abstract tier: scan concept titles & collapsed groups'],
+            [1, 'Summary', 0.92, 'Summary tier: read one-sentence summaries & lenses'],
+            [2, 'Detail', 1.72, 'Detail tier: read & edit full prose inline'],
+          ] as const).map(([tierIdx, tierLabel, targetScale, tip]) => (
+            <button
+              key={tierLabel}
+              type="button"
+              id={level === tierIdx ? 'lv' : undefined}
+              data-zoom-tier={tierLabel.toLowerCase()}
+              class={`zoom-tier-btn${level === tierIdx ? ' active' : ''}`}
+              title={tip}
+              onClick={() =>
+                zoomAt(targetScale / viewRef.current.S, window.innerWidth / 2, window.innerHeight / 2)
+              }
+            >
+              {tierLabel}
+            </button>
+          ))}
+        </div>
       </div>
     </>
   );
