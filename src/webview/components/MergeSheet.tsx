@@ -43,7 +43,7 @@ export function MergeSheet({
         >
           <Icon name="merge" />
           Synthesize
-          <small>find the new idea</small>
+          <small>combine into a new insight</small>
         </button>
         <button
           type="button"
@@ -53,7 +53,7 @@ export function MergeSheet({
         >
           <Icon name="compare" />
           Compare
-          <small>agree and differ</small>
+          <small>shared ground &amp; tensions</small>
         </button>
         <button
           type="button"
@@ -63,7 +63,7 @@ export function MergeSheet({
         >
           <Icon name="resolve" />
           Resolve
-          <small>reconcile a conflict</small>
+          <small>reconcile a tradeoff</small>
         </button>
         <button
           type="button"
@@ -72,7 +72,7 @@ export function MergeSheet({
         >
           <Icon name="themes" />
           Group
-          <small>keep separate, group</small>
+          <small>keep separate in a group</small>
         </button>
       </div>
       <input

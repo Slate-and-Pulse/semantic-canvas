@@ -2,6 +2,31 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.3] - 2026-11-30
+
+Cleaner, calmer canvas UX, richer in-place descriptions, Markdown bullet/checklist list import, draggable unfolded trays, multi-card selection dragging with live `Shift` modifier feedback, and animated workflow GIFs.
+
+### Added
+- **Welcome-Screen Orbiting Dot Grid**: Subtle GPU-composited circularly drifting dot-grid animation behind the empty-canvas opener text (active only when the canvas has 0 notes, respects `prefers-reduced-motion`, and hands off seamlessly to the static camera grid when the first note is added).
+- **Markdown Bullet, Numbered & Checklist List Import**:
+  - New **List Items** strategy in the Import Sheet (automatically selected when importing list-heavy Markdown) turns each bullet (`-`, `*`, `+`), numbered item (`1.`, `1)`), or task checklist (`- [ ]` / `- [x]`) into its own note card, preserving nested sub-bullets in note prose, auto-grouping items by preceding headings, and tagging checklists with `To Do` / `Done` accents.
+- **Draggable Unfolded Sibling Trays & 1-Click Promotion**:
+  - Unfolded and Stress-Test sibling trays now display a draggable header pill (`Unfolded: <parent>` / `Stress-Test: <parent>`) so you can move an entire unfolded cluster in one drag, plus a **Make group** button to promote siblings into a renameable, distillable group.
+- **Multi-Card Selection Dragging & Visible `Shift` Modifier HUD**:
+  - Selecting 2+ notes (`Shift + Drag` or `Shift + Click`) lets you drag **any** selected note to move the whole selection together without permanently grouping them.
+  - Added a live bottom-left **`Shift` modifier pill** that stays subtly visible for discovery and lights up with an accent glow, `crosshair` canvas cursor, and dashed card hover outline while holding `Shift`.
+- **Clickable Optical Zoom Tiers**: Upgraded the bottom-right zoom pill with 1-click **Abstract · Summary · Detail** tier buttons.
+- **Animated Workflow GIFs & Merge-to-Main Auto-Release CI/CD**:
+  - Replaced static README screenshots with 3 recorded animated workflow GIFs (`assets/demos/`) and refreshed `README.md` with up-to-date lenses, shortcuts, and capabilities.
+  - Upgraded `.github/workflows/release.yml` to automatically detect newly bumped versions merged into `main`, verify tests/VSIX, publish to the VS Code Marketplace, and create the matching GitHub Release & tag.
+
+### Changed & Polished
+- **Decluttered Top Toolbar & Card Actions**:
+  - Calm empty-canvas toolbar hides canvas-only tools and tips when no notes exist; standardized `+ Text` → **`+ Note`**, replaced the chain-link import icon with a proper `import` tray icon, compacted the link toggle to an icon button, moved **Clear entire canvas…** into the Export/Canvas menu, and grouped Organize into **Discover & Tidy** vs **Quick Layouts**.
+  - Streamlined resting card actions to 4 primary controls (`Lenses`, `Unfold`, `Ask`, `More`) with contextual `Undo …` preserved, moving secondary actions (`Stress-Test`, `Continue writing`, `Generate visual`, `Split into originals`, `Detach as plain note`, `Unlink connections`) into descriptive inset menus and removing mutating action chips from passive metadata tags.
+- **Clearer Descriptions & Shared Shortcuts**:
+  - Added live hover/focus angle hints inside `LensPicker`, 1-line micro-descriptions across `Unfold` & `More` menus, plain-English copy in `GoalPopover`, `MergeSheet`, `ArrangeBar`, and `ViewTabsBar`, card drag-handle tooltips teaching drag-to-merge/group, improved `Fit` top toolbar clearance, and a single shared `CANVAS_SHORTCUTS` registry for `HelpPopover` and `AboutModal`.
+
 ## [0.2.2] - 2026-11-29
 
 Fluid scale, persistent Saved Spatial Views (including editing inside 2D Quadrants), Persona-Based Lenses, and faster canvas controls.

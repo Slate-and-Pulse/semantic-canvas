@@ -107,11 +107,11 @@ export function GoalPopover({
           type="button"
           class="goal-refresh-btn"
           data-goal-refresh="1"
-          title="Re-abstract cards whose summary has not been manually edited"
+          title="Refresh AI titles and summaries for notes you haven't manually edited"
           onClick={() => onRefreshUnlocked(draft)}
         >
-          <Icon name="redo" size={13} /> Re-abstract {unlockedCardCount} unlocked{' '}
-          {unlockedCardCount === 1 ? 'card' : 'cards'} with this goal
+          <Icon name="redo" size={13} /> Refresh AI summaries ({unlockedCardCount} auto-summarized{' '}
+          {unlockedCardCount === 1 ? 'note' : 'notes'})
         </button>
       )}
     </div>

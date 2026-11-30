@@ -57,6 +57,9 @@ const ICON_PATHS = {
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
   eyeOff: 'M17.9 17.9A10.1 10.1 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  import: 'M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M12 3v12m0 0-4-4m4 4 4-4',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
@@ -70,7 +73,7 @@ export function Icon({ name, size = 15 }: { name: IconName; size?: number }) {
       height={size}
       fill="none"
       stroke="currentColor"
-      stroke-width={name === 'grip' ? 2.6 : 2}
+      stroke-width={name === 'grip' || name === 'more' ? 2.6 : 2}
       stroke-linecap="round"
       stroke-linejoin="round"
       aria-hidden="true"

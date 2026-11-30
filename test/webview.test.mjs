@@ -344,12 +344,14 @@ const defaultConfig = {
   ok(
     'uses subtle radial-gradient dot grid, Edit/Arrange toggle, and compact right zoom pill',
     await page.evaluate(() => {
-      const bg = getComputedStyle(document.getElementById('view')).backgroundImage;
+      const viewEl = document.getElementById('view');
+      const bg = getComputedStyle(viewEl).backgroundImage;
+      const beforeBg = getComputedStyle(viewEl, '::before').backgroundImage;
       const editBtn = document.querySelector('[data-mode="edit"]');
       const arrBtn = document.querySelector('[data-mode="arrange"]');
       const zbRect = document.getElementById('zb').getBoundingClientRect();
       return (
-        bg.includes('radial-gradient') &&
+        (bg.includes('radial-gradient') || beforeBg.includes('radial-gradient')) &&
         Boolean(editBtn) &&
         Boolean(arrBtn) &&
         zbRect.width < 320 &&
@@ -399,10 +401,11 @@ const defaultConfig = {
   await page.waitForTimeout(120);
   ok('Synthesize Save to .md File sends saveMarkdown message', (await outs(page, 'saveMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
 
+  await page.click('#exp-btn');
   await page.click('#clear-btn');
   await page.click('[data-clear-confirm="1"]');
   await page.waitForTimeout(80);
-  ok('standalone Clear button empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
+  ok('Clear canvas inside Export menu empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
 
   // Add two notes + check source chip
   const src1 = { type: 'file', uri: 'file:///ws/spec.md', range: { startLine: 1, endLine: 2 }, title: 'spec.md:2-3' };
@@ -623,7 +626,9 @@ const defaultConfig = {
   await page.waitForTimeout(60);
   ok('clicking curved edge cuts the link', (await page.evaluate(() => window.__SC__.getDoc().edges.length)) === edgesBeforeCut - 1);
 
-  // Stress-Test uses Preview-and-Pick drawer, stays inside card border, hides Back, and shows explicit close button
+  // Stress-Test (inside More / Unfold menu) uses Preview-and-Pick drawer, stays inside card border, hides Back, and shows explicit close button
+  await page.click('.card [data-a="more"]');
+  await page.waitForTimeout(40);
   await page.click('.card [data-a="stress"]');
   await page.waitForTimeout(200);
   ok(
@@ -892,6 +897,8 @@ const defaultConfig = {
     return c.id;
   });
   await page.waitForTimeout(60);
+  await page.click(`.card[data-id="${mergedCardId}"] [data-a="more"]`);
+  await page.waitForTimeout(40);
   await page.click(`.card[data-id="${mergedCardId}"] [data-a="flatten"]`);
   await page.waitForTimeout(80);
   ok(
@@ -1213,6 +1220,8 @@ const defaultConfig = {
   );
 
   // Clear canvas to verify upgraded empty-state hero & Show demo button on empty canvas
+  await page.click('#exp-btn');
+  await page.waitForTimeout(40);
   await page.click('#clear-btn');
   await page.waitForTimeout(50);
   await page.click('[data-clear-confirm="1"]');
@@ -1295,6 +1304,8 @@ const defaultConfig = {
     id => window.__SC__.getDoc().cards.find(c => c.id === id)?.parts[0]?.text || '',
     contCardId
   );
+  await page.click(`.card[data-id="${contCardId}"] [data-a="more"]`);
+  await page.waitForTimeout(40);
   await page.click(`.card[data-id="${contCardId}"] [data-a="continue"]`);
   await page.waitForTimeout(160);
   ok(
@@ -1652,7 +1663,7 @@ const defaultConfig = {
     })
   );
 
-  // Verify new cards (+ Text) start wider by default (420px) with all 6 action buttons on a single row
+  // Verify new cards (+ Note) start wider by default (440px) with lean 4 primary action buttons on a single row
   await page.click('#add');
   await page.waitForTimeout(100);
   const newCardLayout = await page.evaluate(() => {
@@ -1662,7 +1673,7 @@ const defaultConfig = {
     const rect = el?.getBoundingClientRect();
     const btns = [...(el?.querySelectorAll('.act button') || [])];
     const tops = btns.map(b => Math.round(b.getBoundingClientRect().top));
-    const singleRow = tops.length === 6 && Math.max(...tops) - Math.min(...tops) <= 2;
+    const singleRow = tops.length === 4 && Math.max(...tops) - Math.min(...tops) <= 2;
     return {
       width: newest.width,
       btnCount: btns.length,
@@ -1671,7 +1682,7 @@ const defaultConfig = {
     };
   });
   ok(
-    'new + Text card defaults to wider landscape proportions (440px) fitting all 6 action buttons on 1 row',
+    'new + Note card defaults to wider landscape proportions (440px) fitting all 4 lean primary action buttons on 1 row',
     newCardLayout.width === 440 && newCardLayout.singleRow && newCardLayout.aspectRatio >= 1.5,
     JSON.stringify(newCardLayout)
   );
@@ -1727,6 +1738,321 @@ const defaultConfig = {
     '150-card benchmark culls DOM nodes to visible viewport with zero zoom-tier hysteresis flicker',
     benchRes.total === 150 && benchRes.mountedAtSummary > 0 && benchRes.mountedAtSummary < 50 && benchRes.zeroFlicker,
     JSON.stringify(benchRes)
+  );
+
+  // Welcome-screen orbiting dot grid: active ONLY when there are no notes
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'load',
+          text: JSON.stringify({
+            schemaVersion: 2,
+            canvasId: 'cv_empty_orbit',
+            cards: [],
+            groups: [],
+            edges: [],
+            history: [],
+          }),
+        },
+      })
+    );
+  });
+  await page.waitForTimeout(80);
+  const orbitCheck1 = await page.evaluate(() => {
+    const view = document.getElementById('view');
+    const before = view ? getComputedStyle(view, '::before') : null;
+    return {
+      hasEmptyClass: Boolean(view?.classList.contains('empty-canvas')),
+      hasEmptyOverlay: Boolean(document.getElementById('empty')),
+      animName: before?.animationName || '',
+      transform1: before?.transform || '',
+    };
+  });
+  await page.waitForTimeout(260);
+  const orbitCheck2 = await page.evaluate(() => {
+    const view = document.getElementById('view');
+    const before = view ? getComputedStyle(view, '::before') : null;
+    return {
+      transform2: before?.transform || '',
+    };
+  });
+  await page.click('#e1');
+  await page.waitForTimeout(80);
+  const afterNoteOrbit = await page.evaluate(() => {
+    const view = document.getElementById('view');
+    const before = view ? getComputedStyle(view, '::before') : null;
+    const staticBg = view ? getComputedStyle(view).backgroundImage : '';
+    return {
+      cardCount: window.__SC__.getDoc().cards.length,
+      hasEmptyClass: Boolean(view?.classList.contains('empty-canvas')),
+      hasEmptyOverlay: Boolean(document.getElementById('empty')),
+      animName: before?.animationName || '',
+      hasStaticDots: staticBg.includes('radial-gradient'),
+    };
+  });
+  // Verify pure translation matrix (a≈1, b≈0, c≈0, d≈1) with moving tx/ty
+  const parseMatrix = (m) => {
+    const match = m.match(/matrix\(([^)]+)\)/);
+    if (!match) return null;
+    return match[1].split(',').map(v => parseFloat(v.trim()));
+  };
+  const m1 = parseMatrix(orbitCheck1.transform1);
+  const m2 = parseMatrix(orbitCheck2.transform2);
+  const isPureOrbit =
+    Boolean(m1 && m2) &&
+    Math.abs(m1[0] - 1) < 0.01 &&
+    Math.abs(m1[1]) < 0.01 &&
+    Math.abs(m2[0] - 1) < 0.01 &&
+    Math.abs(m2[1]) < 0.01 &&
+    (Math.abs(m1[4] - m2[4]) > 0.05 || Math.abs(m1[5] - m2[5]) > 0.05);
+  ok(
+    'empty welcome screen animates dot grid in slow circles and stops as soon as a note exists',
+    orbitCheck1.hasEmptyClass &&
+      orbitCheck1.hasEmptyOverlay &&
+      orbitCheck1.animName === 'emptyGridOrbit' &&
+      isPureOrbit &&
+      afterNoteOrbit.cardCount === 1 &&
+      !afterNoteOrbit.hasEmptyClass &&
+      !afterNoteOrbit.hasEmptyOverlay &&
+      afterNoteOrbit.animName === 'none' &&
+      afterNoteOrbit.hasStaticDots,
+    JSON.stringify({ orbitCheck1, orbitCheck2, afterNoteOrbit, isPureOrbit })
+  );
+
+  // ---------------- v0.2.3: Markdown List Import, Draggable Unfolded Trays, Clickable Zoom Tiers ----------------
+  // 1. Clickable optical zoom tier buttons jump cleanly between Abstract, Summary, and Detail
+  await page.click('[data-zoom-tier="abstract"]');
+  await page.waitForTimeout(60);
+  const tierAbs = await page.evaluate(() => window.__SC__.getLevel());
+  await page.click('[data-zoom-tier="detail"]');
+  await page.waitForTimeout(60);
+  const tierDet = await page.evaluate(() => window.__SC__.getLevel());
+  await page.click('[data-zoom-tier="summary"]');
+  await page.waitForTimeout(60);
+  const tierSum = await page.evaluate(() => window.__SC__.getLevel());
+  ok(
+    'clickable optical zoom tier buttons switch directly between Abstract, Summary, and Detail',
+    tierAbs === 0 && tierDet === 2 && tierSum === 1,
+    JSON.stringify({ tierAbs, tierDet, tierSum })
+  );
+
+  // 2. Unfolded sibling tray has a draggable header handle that moves all siblings together + Make group button
+  await page.click('.card [data-a="unfold"]');
+  await page.waitForTimeout(40);
+  await page.click('.card [data-a="l:logic"]');
+  await page.waitForTimeout(200);
+  await page.click('.preview-drawer [data-p="select-all"]');
+  await page.click('.preview-drawer [data-p="place"]');
+  await page.waitForTimeout(120);
+  await page.click('#fit');
+  await page.waitForTimeout(100);
+  const trayBefore = await page.evaluate(() => {
+    const handle = document.querySelector('[data-tray-drag]');
+    const parentId = handle?.getAttribute('data-tray-drag') || '';
+    const r = handle?.getBoundingClientRect();
+    const sibs = window.__SC__.getDoc().cards.filter(c => c.unfoldMeta?.parentCardId === parentId);
+    return {
+      parentId,
+      hasPromote: Boolean(document.querySelector('[data-tray-promote]')),
+      rect: r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null,
+      xs: sibs.map(s => s.x),
+      ys: sibs.map(s => s.y),
+    };
+  });
+  if (trayBefore.rect) {
+    await page.mouse.move(trayBefore.rect.x, trayBefore.rect.y);
+    await page.mouse.down();
+    await page.mouse.move(trayBefore.rect.x + 80, trayBefore.rect.y + 40, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+  }
+  const trayAfterDrag = await page.evaluate((parentId) => {
+    const sibs = window.__SC__.getDoc().cards.filter(c => c.unfoldMeta?.parentCardId === parentId);
+    return { xs: sibs.map(s => s.x), ys: sibs.map(s => s.y) };
+  }, trayBefore.parentId);
+  const allMovedTogether =
+    trayBefore.xs.length >= 2 &&
+    trayAfterDrag.xs.length === trayBefore.xs.length &&
+    trayAfterDrag.xs.every((x, i) => x > trayBefore.xs[i] + 20) &&
+    trayAfterDrag.ys.every((y, i) => y > trayBefore.ys[i] + 10);
+  await page.click('[data-tray-promote]');
+  await page.waitForTimeout(80);
+  const trayPromoted = await page.evaluate((parentId) => {
+    const doc = window.__SC__.getDoc();
+    const sibs = doc.cards.filter(c => c.unfoldMeta?.parentCardId === parentId);
+    return sibs.length >= 2 && sibs.every(s => Boolean(s.groupId)) && doc.groups.length >= 1;
+  }, trayBefore.parentId);
+  ok(
+    'unfolded sibling tray header drags all unfolded notes together and promotes into a named group',
+    Boolean(trayBefore.parentId) && trayBefore.hasPromote && allMovedTogether && trayPromoted,
+    JSON.stringify({ trayBefore, trayAfterDrag, allMovedTogether, trayPromoted })
+  );
+
+  // 3. Markdown checklist/bullet list import defaults to List Items and imports each item as its own grouped card
+  await sendHost(page, {
+    type: 'importText',
+    title: 'Sprint Checklist',
+    text: [
+      '# Sprint Checklist',
+      '',
+      '## Launch Blockers',
+      '- [ ] **Fix Checkout Lag**: Payment form stalls on Android.',
+      '- [x] **Audit API Limits**: Load-test webhook bursts at 5x.',
+      '',
+      '## Polish',
+      '1. Update onboarding walkthrough GIFs',
+      '2. Verify dark-mode contrast ratios',
+    ].join('\n'),
+    src: { type: 'file', uri: 'file:///ws/tasks.md', title: 'tasks.md' },
+  });
+  await page.waitForTimeout(100);
+  const listSheetState = await page.evaluate(() => ({
+    hasListMode: Boolean(document.querySelector('[data-imp-mode="list"]')),
+    listActiveByDefault: Boolean(document.querySelector('[data-imp-mode="list"].active')),
+    hasListPicker: Boolean(document.querySelector('[data-imp-list-picker="1"]')),
+  }));
+  const countBeforeListImport = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  await page.click('[data-imp-confirm="1"]');
+  await page.waitForTimeout(120);
+  const afterListImport = await page.evaluate((prevCount) => {
+    const d = window.__SC__.getDoc();
+    const added = d.cards.slice(prevCount);
+    return {
+      addedCount: added.length,
+      titles: added.map(c => c.title),
+      doneAccent: added.find(c => c.title.includes('Audit API Limits'))?.attributes?.role || '',
+      todoAccent: added.find(c => c.title.includes('Fix Checkout Lag'))?.attributes?.role || '',
+      groupLabels: d.groups.map(g => g.label),
+    };
+  }, countBeforeListImport);
+  ok(
+    'Markdown bullet & checklist import defaults to List Items and creates one card per item grouped by heading',
+    listSheetState.hasListMode &&
+      listSheetState.listActiveByDefault &&
+      listSheetState.hasListPicker &&
+      afterListImport.addedCount === 4 &&
+      afterListImport.doneAccent === 'Done' &&
+      afterListImport.todoAccent === 'To Do' &&
+      afterListImport.groupLabels.includes('Launch Blockers') &&
+      afterListImport.groupLabels.includes('Polish'),
+    JSON.stringify({ listSheetState, afterListImport })
+  );
+
+  // 4. Holding Shift lights up #shift-hint + #view.shift-mode, and dragging any selected card moves all selected cards together
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'load',
+          text: JSON.stringify({
+            schemaVersion: 2,
+            canvasId: 'cv_multidrag',
+            cards: [
+              {
+                id: 'c_md_1',
+                kind: 'note',
+                x: 80,
+                y: 120,
+                width: 320,
+                groupId: null,
+                title: 'Card One',
+                summary: 'First ungrouped card.',
+                summaryPinned: false,
+                status: 'ready',
+                parts: [{ id: 'p_md_1', text: 'First ungrouped card.' }],
+                source: null,
+                svg: null,
+              },
+              {
+                id: 'c_md_2',
+                kind: 'note',
+                x: 460,
+                y: 120,
+                width: 320,
+                groupId: null,
+                title: 'Card Two',
+                summary: 'Second ungrouped card.',
+                summaryPinned: false,
+                status: 'ready',
+                parts: [{ id: 'p_md_2', text: 'Second ungrouped card.' }],
+                source: null,
+                svg: null,
+              },
+            ],
+            groups: [],
+            edges: [],
+            history: [],
+          }),
+        },
+      })
+    );
+  });
+  await page.waitForTimeout(80);
+  await page.evaluate(() => window.__SC__.setView({ S: 0.9, PX: 40, PY: 40 }));
+  await page.waitForTimeout(60);
+
+  await page.keyboard.down('Shift');
+  await page.waitForTimeout(40);
+  const shiftOnState = await page.evaluate(() => ({
+    hasShiftMode: Boolean(document.getElementById('view')?.classList.contains('shift-mode')),
+    hasShiftActive: Boolean(document.getElementById('shift-hint')?.classList.contains('shift-active')),
+    hintText: document.getElementById('shift-hint')?.textContent || '',
+  }));
+  // Shift+click both cards to multi-select them without grouping
+  const mdRects = await page.evaluate(() => {
+    const r1 = document.querySelector('.card[data-id="c_md_1"] .hd').getBoundingClientRect();
+    const r2 = document.querySelector('.card[data-id="c_md_2"] .hd').getBoundingClientRect();
+    return {
+      c1: { x: r1.x + r1.width / 2, y: r1.y + r1.height / 2 },
+      c2: { x: r2.x + r2.width / 2, y: r2.y + r2.height / 2 },
+    };
+  });
+  await page.mouse.click(mdRects.c1.x, mdRects.c1.y);
+  await page.mouse.click(mdRects.c2.x, mdRects.c2.y);
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(60);
+
+  const shiftOffState = await page.evaluate(() => ({
+    hasShiftMode: Boolean(document.getElementById('view')?.classList.contains('shift-mode')),
+    hasShiftActive: Boolean(document.getElementById('shift-hint')?.classList.contains('shift-active')),
+    selBarText: document.getElementById('sel-bar')?.textContent || '',
+  }));
+
+  // Now drag Card One — BOTH Card One and Card Two must move together by the same delta!
+  await page.mouse.move(mdRects.c1.x, mdRects.c1.y);
+  await page.mouse.down();
+  await page.mouse.move(mdRects.c1.x + 90, mdRects.c1.y + 63, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+
+  const afterMultiDrag = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    const c1 = d.cards.find(c => c.id === 'c_md_1');
+    const c2 = d.cards.find(c => c.id === 'c_md_2');
+    return {
+      dx1: c1.x - 80,
+      dy1: c1.y - 120,
+      dx2: c2.x - 460,
+      dy2: c2.y - 120,
+      stillSelected: document.querySelectorAll('.card.selected').length,
+      mergeSheetOpen: Boolean(document.getElementById('intent')),
+    };
+  });
+  ok(
+    'holding Shift activates visible modifier HUD and dragging a multi-selection moves all selected cards together',
+    shiftOnState.hasShiftMode &&
+      shiftOnState.hasShiftActive &&
+      !shiftOffState.hasShiftMode &&
+      !shiftOffState.hasShiftActive &&
+      shiftOffState.selBarText.includes('drag to move') &&
+      afterMultiDrag.dx1 > 50 &&
+      afterMultiDrag.dy1 > 30 &&
+      afterMultiDrag.dx1 === afterMultiDrag.dx2 &&
+      afterMultiDrag.dy1 === afterMultiDrag.dy2 &&
+      afterMultiDrag.stillSelected === 2 &&
+      !afterMultiDrag.mergeSheetOpen,
+    JSON.stringify({ shiftOnState, shiftOffState, afterMultiDrag })
   );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));

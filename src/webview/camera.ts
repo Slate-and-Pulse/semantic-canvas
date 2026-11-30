@@ -172,6 +172,9 @@ export class CameraController {
       const dotStep = Math.max(14, 28 * S);
       this.viewEl.style.backgroundSize = `${dotStep}px ${dotStep}px`;
       this.viewEl.style.backgroundPosition = `${PX}px ${PY}px`;
+      this.viewEl.style.setProperty('--dot-step', `${dotStep}px`);
+      this.viewEl.style.setProperty('--dot-x', `${PX}px`);
+      this.viewEl.style.setProperty('--dot-y', `${PY}px`);
       this.viewEl.classList.toggle('dots-hidden', S < 0.35);
     }
     if (this.zoomPctEl) {

@@ -2,6 +2,8 @@ name: Release to VS Code Marketplace
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*.*.*'
   workflow_dispatch:
@@ -20,12 +22,58 @@ permissions:
   contents: read
 
 jobs:
-  verify-and-package:
-    name: Verify Suite & Build VSIX
+  check-release:
+    name: Check Version Release Gate
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.meta.outputs.version }}
-      vsix_file: ${{ steps.meta.outputs.vsix_file }}
+      should_release: ${{ steps.gate.outputs.should_release }}
+      version: ${{ steps.gate.outputs.version }}
+      vsix_file: ${{ steps.gate.outputs.vsix_file }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if package.json version is unreleased
+        id: gate
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          TAG="v${PKG_VERSION}"
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "vsix_file=semantic-canvas-${PKG_VERSION}.vsix" >> "$GITHUB_OUTPUT"
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            if [[ "${GITHUB_REF_NAME}" != "${TAG}" ]]; then
+              echo "::error::Git tag ${GITHUB_REF_NAME} does not match package.json version ${TAG}."
+              exit 1
+            fi
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Push to main: release automatically ONLY when package.json introduces a version not yet tagged
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists; skipping automatic Marketplace release for this push to main."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New unreleased version ${PKG_VERSION} detected on main — triggering Marketplace release!"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify-and-package:
+    name: Verify Suite & Build VSIX
+    needs: check-release
+    if: ${{ needs.check-release.outputs.should_release == 'true' }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ needs.check-release.outputs.version }}
+      vsix_file: ${{ needs.check-release.outputs.vsix_file }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,17 +83,6 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-
-      - name: Verify version metadata
-        id: meta
-        run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
-          echo "vsix_file=semantic-canvas-${PKG_VERSION}.vsix" >> "$GITHUB_OUTPUT"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${PKG_VERSION}" ]]; then
-            echo "::error::Git tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}."
-            exit 1
-          fi
 
       - name: Install dependencies
         run: npm ci
@@ -68,16 +105,18 @@ jobs:
       - name: Upload verified VSIX
         uses: actions/upload-artifact@v4
         with:
-          name: release-vsix-${{ steps.meta.outputs.version }}
-          path: semantic-canvas-${{ steps.meta.outputs.version }}.vsix
+          name: release-vsix-${{ needs.check-release.outputs.version }}
+          path: semantic-canvas-${{ needs.check-release.outputs.version }}.vsix
           retention-days: 30
 
   publish:
-    name: Publish (Requires Environment Approval)
-    needs: verify-and-package
+    name: Publish to VS Code Marketplace
+    needs: [check-release, verify-and-package]
+    if: ${{ needs.check-release.outputs.should_release == 'true' }}
     runs-on: ubuntu-latest
-    # Configure Required Reviewers on the "marketplace-release" environment in GitHub Settings
-    # so publishing waits for explicit maintainer approval.
+    # Optional: configure Required Reviewers on the "marketplace-release" environment
+    # if you want a manual approval click before publishing; leave reviewers empty
+    # for fully automatic publish upon merging a version PR into main.
     environment:
       name: marketplace-release
       url: https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas
@@ -158,6 +197,7 @@ jobs:
             gh release edit "$TAG" --notes-file release-notes.md
           else
             gh release create "$TAG" "$VSIX_FILE" \
+              --target "${{ github.sha }}" \
               --title "Semantic Canvas v${REL_VERSION}" \
               --notes-file release-notes.md
           fi

@@ -30,7 +30,9 @@ export function SelectionBar({
 }: SelectionBarProps) {
   return (
     <div class="sel-bar" id="sel-bar" onPointerDown={e => e.stopPropagation()}>
-      <span class="sel-count">{count} selected</span>
+      <span class="sel-count" title="Drag any selected note to move all selected notes together">
+        {count} selected <small class="sel-drag-hint">· drag to move</small>
+      </span>
       <button type="button" data-sel="group" onClick={onGroupSelected}>
         <Icon name="themes" /> Group
       </button>

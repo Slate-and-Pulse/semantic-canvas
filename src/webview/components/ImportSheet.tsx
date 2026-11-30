@@ -1,22 +1,35 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from '../icons';
-import { ParsedImportDoc, ParsedSection } from '../importParser';
+import { ParsedImportDoc, ParsedListItem, ParsedSection } from '../importParser';
 
-export type ImportStrategy = 'distill' | 'outline' | 'single';
+export type ImportStrategy = 'distill' | 'outline' | 'list' | 'single';
 
 export interface ImportSheetProps {
   parsed: ParsedImportDoc;
   busy: boolean;
-  onConfirm: (strategy: ImportStrategy, selectedSections: ParsedSection[]) => void;
+  onConfirm: (
+    strategy: ImportStrategy,
+    selectedSections: ParsedSection[],
+    selectedListItems: ParsedListItem[]
+  ) => void;
   onCancel: () => void;
 }
 
 export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetProps) {
-  const defaultStrategy: ImportStrategy = parsed.sections.length >= 4 ? 'distill' : 'outline';
+  const hasList = parsed.listItems.length >= 2;
+  const defaultStrategy: ImportStrategy =
+    hasList && parsed.isPrimarilyList
+      ? 'list'
+      : parsed.sections.length >= 4
+        ? 'distill'
+        : 'outline';
   const [strategy, setStrategy] = useState<ImportStrategy>(defaultStrategy);
   const [selectedIdx, setSelectedIdx] = useState<Set<number>>(
     () => new Set(parsed.sections.slice(0, 8).map((_, i) => i))
+  );
+  const [selectedListIdx, setSelectedListIdx] = useState<Set<number>>(
+    () => new Set(parsed.listItems.slice(0, 24).map((_, i) => i))
   );
 
   const toggleSection = (idx: number) => {
@@ -28,7 +41,20 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
     });
   };
 
+  const toggleListItem = (idx: number) => {
+    setSelectedListIdx(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const allListSelected =
+    parsed.listItems.length > 0 && selectedListIdx.size === parsed.listItems.length;
+
   const chosenSections = parsed.sections.filter((_, i) => selectedIdx.has(i));
+  const chosenListItems = parsed.listItems.filter((_, i) => selectedListIdx.has(i));
 
   return (
     <div class="sheet-backdrop" onPointerDown={e => e.stopPropagation()}>
@@ -39,6 +65,7 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             <small>
               {parsed.totalWords.toLocaleString()} words · {parsed.sections.length}{' '}
               {parsed.sections.length === 1 ? 'section' : 'major sections'}
+              {hasList ? ` · ${parsed.listItems.length} list items` : ''}
             </small>
           </div>
           <button type="button" aria-label="Close" onClick={onCancel}>
@@ -46,7 +73,23 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
           </button>
         </div>
 
-        <div class="import-modes">
+        <div class={`import-modes${hasList ? ' has-list' : ''}`}>
+          {hasList && (
+            <button
+              type="button"
+              data-imp-mode="list"
+              class={`import-mode-card${strategy === 'list' ? ' active' : ''}`}
+              onClick={() => setStrategy('list')}
+            >
+              <span>
+                <Icon name="list" size={14} /> List Items ({parsed.listItems.length})
+              </span>
+              <small>
+                One card per bullet, numbered item, or checklist task (grouped by heading).
+              </small>
+            </button>
+          )}
+
           <button
             type="button"
             data-imp-mode="distill"
@@ -56,7 +99,10 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             <span>
               <Icon name="sparkle" size={14} /> Distill Concepts
             </span>
-            <small>Extract 4–7 titled conceptual cards for clean navigation (recommended).</small>
+            <small>
+              AI extracts 4–7 titled conceptual notes for clean navigation
+              {!parsed.isPrimarilyList ? ' (recommended)' : ''}.
+            </small>
           </button>
 
           <button
@@ -68,7 +114,7 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             <span>
               <Icon name="parts" size={14} /> Outline Sections
             </span>
-            <small>Pick major headings to place in a tidy numbered group.</small>
+            <small>Pick major headings to place in a tidy reading-order group.</small>
           </button>
 
           <button
@@ -78,11 +124,55 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             onClick={() => setStrategy('single')}
           >
             <span>
-              <Icon name="doc" size={14} /> Single Card
+              <Icon name="doc" size={14} /> Single Note
             </span>
-            <small>Place as one document card you can Lens or Unfold on demand.</small>
+            <small>Place as one document note you can Lens or Unfold on demand.</small>
           </button>
         </div>
+
+        {strategy === 'list' && hasList && (
+          <div class="import-section-list" data-imp-list-picker="1">
+            <div class="import-list-toolbar">
+              <span>
+                {chosenListItems.length} of {parsed.listItems.length} items selected
+              </span>
+              <button
+                type="button"
+                data-imp-list-toggle-all="1"
+                onClick={() =>
+                  setSelectedListIdx(
+                    allListSelected
+                      ? new Set()
+                      : new Set(parsed.listItems.map((_, i) => i))
+                  )
+                }
+              >
+                {allListSelected ? 'Clear all' : 'Select all'}
+              </button>
+            </div>
+            {parsed.listItems.map((item, idx) => (
+              <label key={idx} class="preview-item">
+                <input
+                  type="checkbox"
+                  checked={selectedListIdx.has(idx)}
+                  onChange={() => toggleListItem(idx)}
+                />
+                <div class="preview-item-body">
+                  <div class="preview-item-title">
+                    <span>
+                      {typeof item.checked === 'boolean' ? (item.checked ? '☑ ' : '☐ ') : ''}
+                      {item.title}
+                    </span>
+                    {item.groupLabel && <span class="preview-item-kind">{item.groupLabel}</span>}
+                  </div>
+                  {item.text !== item.title && (
+                    <div class="preview-item-text">{item.text.slice(0, 140)}</div>
+                  )}
+                </div>
+              </label>
+            ))}
+          </div>
+        )}
 
         {strategy === 'outline' && (
           <div class="import-section-list">
@@ -115,16 +205,22 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             type="button"
             class="btn-primary"
             data-imp-confirm="1"
-            disabled={busy || (strategy === 'outline' && chosenSections.length === 0)}
-            onClick={() => onConfirm(strategy, chosenSections)}
+            disabled={
+              busy ||
+              (strategy === 'outline' && chosenSections.length === 0) ||
+              (strategy === 'list' && chosenListItems.length === 0)
+            }
+            onClick={() => onConfirm(strategy, chosenSections, chosenListItems)}
           >
             {busy
               ? 'Distilling…'
-              : strategy === 'distill'
-                ? 'Distill into Concept Cards'
-                : strategy === 'outline'
-                  ? `Import ${chosenSections.length} ${chosenSections.length === 1 ? 'section' : 'sections'}`
-                  : 'Import as 1 Card'}
+              : strategy === 'list'
+                ? `Import ${chosenListItems.length} ${chosenListItems.length === 1 ? 'Item' : 'Items'} as Notes`
+                : strategy === 'distill'
+                  ? 'Distill into Concept Notes'
+                  : strategy === 'outline'
+                    ? `Import ${chosenSections.length} ${chosenSections.length === 1 ? 'section' : 'sections'}`
+                    : 'Import as 1 Note'}
           </button>
         </div>
       </div>

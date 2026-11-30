@@ -184,7 +184,7 @@ export function ArrangeBar({
           class="btn-save-view"
           data-arr="save-view"
           disabled={!hasChanges}
-          title={`Save this arrangement as a new persistent view ("${suggestedViewName}") and return to Edit Mode`}
+          title={`Save this arrangement as a new persistent view ("${suggestedViewName}") — views store positions & axes while note text stays shared across views`}
           onClick={() => onSaveAsNewView(suggestedViewName)}
         >
           <Icon name="layers" /> Save as New View

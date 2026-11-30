@@ -12,17 +12,20 @@ Three workflows live under `.github/workflows/`:
 | --- | --- | --- |
 | **CI** (`.github/workflows/ci.yml`) | Push / PR to `main` | Runs `build`, `typecheck`, `test:unit`, `test:host`, Playwright `test:webview`, and packages a test `.vsix` artifact. |
 | **Bump Version & Open Release PR** (`.github/workflows/bump-version.yml`) | Manual (`workflow_dispatch`) | Bumps `patch` / `minor` / `major` using built-in `npm version` (zero third-party actions), scaffolds `CHANGELOG.md`, verifies tests, and opens a `release/vX.Y.Z` Pull Request for review. |
-| **Release to VS Code Marketplace** (`.github/workflows/release.yml`) | Tag push `v*.*.*` or manual (`workflow_dispatch`) | Runs the full test suite and packages the `.vsix`, then pauses at the `marketplace-release` GitHub Environment for maintainer approval before publishing to the VS Code Marketplace and creating the GitHub Release. |
+| **Release to VS Code Marketplace** (`.github/workflows/release.yml`) | Push to `main` (new version), tag `v*.*.*`, or manual (`workflow_dispatch`) | Detects when `package.json` introduces an untagged version on `main`, runs the full test suite and packages the `.vsix`, publishes to the VS Code Marketplace (optionally gated by `marketplace-release` Required Reviewers), and creates the `vX.Y.Z` tag & GitHub Release. |
 
 ### One-Time GitHub Setup
 
-1. **Create the `marketplace-release` Approval Environment**:
+1. **Create the `marketplace-release` Environment**:
    - Open your repo on GitHub → **Settings → Environments → New environment** → name it `marketplace-release`.
-   - Enable **Required reviewers** and add your GitHub account (`micstn`) so every Marketplace publish waits for your explicit click on **Approve and deploy**.
+   - *(Optional)* Enable **Required reviewers** (`micstn`) if you want a manual **Approve and deploy** click; leave it unchecked for fully automatic publish immediately upon merging a version PR into `main`.
    - *(Optional)* Under **Deployment branches and tags**, restrict deployments to `main` and `v*.*.*` tags.
-2. **Enable GitHub Actions PR creation** *(needed for `bump-version.yml`)*:
+2. **Protect `main` with Required CI Checks** *(recommended for PR-based workflow)*:
+   - **Settings → Rules → Rulesets → New branch ruleset** targeting `main`.
+   - Enable **Require a pull request before merging** and **Require status checks to pass** → add `Build, Typecheck, Test & Package`.
+3. **Enable GitHub Actions PR creation** *(only needed if using `bump-version.yml`)*:
    - **Settings → Actions → General → Workflow permissions** → check **Allow GitHub Actions to create and approve pull requests**.
-3. **Configure Marketplace Authentication inside the `marketplace-release` Environment** *(choose one)*:
+4. **Configure Marketplace Authentication inside the `marketplace-release` Environment** *(choose one)*:
    - **Option A — Quick Setup (PAT Secret):**
      1. Create an Azure DevOps PAT at https://dev.azure.com → User Settings → **Personal access tokens** → **+ New Token** (Organization: **All accessible organizations**; Scopes: **Custom defined → Marketplace → Manage**).
      2. Add it as an **Environment secret** named `VSCE_PAT` inside `marketplace-release`.
@@ -31,13 +34,12 @@ Three workflows live under `.github/workflows/`:
      2. Add three **Environment variables** inside `marketplace-release`: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`.
      3. When those three variables are present, `release.yml` automatically uses `azure/login@v2` + `vsce publish --azure-credential` (via GitHub OIDC `id-token: write`) instead of `VSCE_PAT`.
 
-### Standard Release Flow
+### Standard Release Flow (PR → Merge → Auto-Release)
 
-1. Run **Actions → Bump Version & Open Release PR** (or bump `package.json` + `CHANGELOG.md` locally).
-2. Review the PR, verify **CI** is green, and merge into `main`.
-3. Push the matching tag (e.g., `git tag v0.2.2 && git push origin v0.2.2`) or run **Actions → Release to VS Code Marketplace** (supports `dry_run: true` to test safely).
-4. Once `Verify Suite & Build VSIX` completes, click **Review deployments → Approve and deploy** on `marketplace-release`.
-5. The verified `.vsix` is published to the VS Code Marketplace and attached to the GitHub Release with release notes extracted from `CHANGELOG.md`.
+1. Develop on a feature/version branch (e.g. `release/v0.2.3`), bump `package.json` / `package-lock.json` and update `CHANGELOG.md` (or run **Actions → Bump Version & Open Release PR**).
+2. Open a Pull Request into `main` and verify the **CI** check passes.
+3. Merge the PR into `main`.
+4. **Release to VS Code Marketplace** triggers automatically because `vX.Y.Z` is not tagged yet, re-verifies the build/tests, packages the `.vsix`, publishes to the VS Code Marketplace, and creates the `vX.Y.Z` tag + GitHub Release with release notes extracted from `CHANGELOG.md`. *(Merges to `main` that do not bump `package.json` skip publishing automatically.)*
 
 ---
 

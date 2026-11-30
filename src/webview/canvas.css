@@ -38,6 +38,7 @@ body {
 #view {
   position: fixed;
   inset: 0;
+  overflow: hidden;
   touch-action: none;
   background-color: var(--bg);
   background-image: radial-gradient(circle, var(--dot) 1.25px, transparent 1.25px);
@@ -45,6 +46,48 @@ body {
 
 #view.dots-hidden {
   background-image: none;
+}
+
+#view.shift-mode {
+  cursor: crosshair;
+}
+
+#view.shift-mode .card:hover {
+  outline: 2px dashed var(--acc);
+  outline-offset: 2px;
+}
+
+/* Subtle circularly drifting dot grid behind the empty-canvas welcome screen */
+#view.empty-canvas {
+  background-image: none;
+}
+
+#view.empty-canvas::before {
+  content: "";
+  position: absolute;
+  inset: -48px;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--dot) 1.25px, transparent 1.25px);
+  background-size: var(--dot-step, 21px) var(--dot-step, 21px);
+  background-position: var(--dot-x, 0px) var(--dot-y, 0px);
+  will-change: transform;
+  animation: emptyGridOrbit 28s linear infinite;
+}
+
+#view.empty-canvas.dots-hidden::before {
+  display: none;
+}
+
+@keyframes emptyGridOrbit {
+  0% {
+    transform: rotate(0deg) translate3d(20px, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: rotate(180deg) translate3d(20px, 0, 0) rotate(-180deg);
+  }
+  100% {
+    transform: rotate(360deg) translate3d(20px, 0, 0) rotate(-360deg);
+  }
 }
 
 #world {
@@ -601,8 +644,10 @@ body {
   }
   .card.busy .syn,
   .card.busy .lab,
-  .th.ph {
+  .th.ph,
+  #view.empty-canvas::before {
     animation: none;
+    transform: none;
   }
 }
 
@@ -849,6 +894,98 @@ body {
 }
 
 .submenu-items button:hover {
+  border-color: var(--acc);
+  background: var(--accbg);
+  color: var(--acc);
+}
+
+.submenu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.submenu-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 7px;
+  padding: 5px 7px;
+  cursor: pointer;
+  font: 12px var(--ui);
+}
+
+.submenu-row .ic {
+  color: var(--acc);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.submenu-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.submenu-row-text strong {
+  font: 600 12px/1.2 var(--ui);
+  color: var(--ink);
+}
+
+.submenu-row-text small {
+  font: 400 11px/1.3 var(--ui);
+  color: var(--mute);
+}
+
+.submenu-row:hover {
+  border-color: color-mix(in srgb, var(--acc) 45%, var(--line));
+  background: var(--accbg);
+}
+
+.lens-picker-hint {
+  font: 400 11px/1.35 var(--ui);
+  color: var(--mute);
+  padding: 2px 2px 0;
+  min-height: 16px;
+}
+
+/* Draggable Unfolded / Stress-Test Sibling Tray Header */
+.sib-tray-handle {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--acc) 45%, var(--line));
+  color: var(--ink);
+}
+
+.sib-tray-handle:hover {
+  border-style: solid;
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+.sib-tray-promote-btn {
+  pointer-events: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  color: var(--mute);
+  border-radius: 99px;
+  padding: 4px 9px;
+  font: 600 11.5px/1 var(--ui);
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+.sib-tray-promote-btn:hover {
   border-color: var(--acc);
   background: var(--accbg);
   color: var(--acc);
@@ -2259,6 +2396,11 @@ textarea.hl {
   padding: 0 6px;
 }
 
+.sel-bar .sel-drag-hint {
+  font: 500 11px var(--ui);
+  color: var(--mute);
+}
+
 .sel-bar button {
   display: inline-flex;
   align-items: center;
@@ -2381,6 +2523,35 @@ textarea.hl {
   gap: 8px;
 }
 
+.import-modes.has-list {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.import-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 4px;
+  font: 600 11.5px var(--ui);
+  color: var(--mute);
+}
+
+.import-list-toolbar button {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font: 600 11px var(--ui);
+  cursor: pointer;
+}
+
+.import-list-toolbar button:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
 .import-mode-card {
   display: flex;
   flex-direction: column;
@@ -2475,6 +2646,20 @@ textarea.hl {
 
 #orgm button:hover {
   background: var(--accbg);
+}
+
+.orgm-section-hd {
+  font: 700 10px/1.2 var(--ui);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+  padding: 6px 10px 3px;
+}
+
+.orgm-section-hd:not(:first-child) {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 8px;
 }
 
 #cfg {
@@ -2626,19 +2811,74 @@ textarea.hl {
   cursor: pointer;
 }
 
-#zb {
+/* Bottom-left Shift modifier discovery & live active HUD pill */
+#shift-hint {
   position: fixed;
-  right: 12px;
+  left: 12px;
   bottom: 12px;
   display: inline-flex;
-  gap: 6px;
   align-items: center;
+  gap: 7px;
   padding: 5px 10px;
   border-radius: 99px;
   background: color-mix(in srgb, var(--card) 86%, transparent);
   backdrop-filter: blur(8px);
   border: 1px solid var(--line);
-  opacity: 0.72;
+  color: var(--mute);
+  font: 500 11.5px/1.2 var(--ui);
+  opacity: 0.8;
+  transition: opacity 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+  z-index: 1000;
+  pointer-events: none;
+  max-width: calc(100vw - 340px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#shift-hint kbd {
+  flex-shrink: 0;
+  font: 700 10.5px/1 var(--vscode-editor-font-family, monospace);
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+#shift-hint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#shift-hint.shift-active {
+  opacity: 1;
+  border-color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 16%, var(--card));
+  color: var(--ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 28%, transparent), 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+#shift-hint.shift-active kbd {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--bg);
+}
+
+#zb {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  opacity: 0.78;
   transition: opacity 0.18s ease, border-color 0.18s ease;
   cursor: default;
   z-index: 1000;
@@ -2671,17 +2911,37 @@ textarea.hl {
 }
 
 #zb input {
-  width: 84px;
+  width: 48px;
   accent-color: var(--acc);
 }
 
-#lv {
-  font-size: 11px;
-  color: var(--acc);
-  font-weight: 700;
-  padding-left: 4px;
+.zoom-tiers {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 5px;
   border-left: 1px solid var(--line);
+}
+
+#zb button.zoom-tier-btn {
+  width: auto;
+  height: auto;
+  padding: 2px 5px;
+  border-radius: 99px;
+  font: 600 10.5px/1.2 var(--ui);
+  color: var(--mute);
   white-space: nowrap;
+}
+
+#zb button.zoom-tier-btn:hover {
+  color: var(--ink);
+  background: var(--accbg);
+}
+
+#zb button.zoom-tier-btn.active {
+  color: var(--acc);
+  background: var(--accbg);
+  font-weight: 700;
 }
 
 /* Share / Export Menu & Clear Confirm */
@@ -2718,11 +2978,19 @@ textarea.hl {
   background: var(--accbg);
 }
 
-#expm button.danger:hover {
-  color: var(--warn);
+#expm button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
-#expm .menu-sep {
+#expm button.danger:hover,
+#expm button.expm-danger:hover {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+#expm .menu-sep,
+#expm .expm-sep {
   height: 1px;
   background: var(--line);
   margin: 4px 6px;

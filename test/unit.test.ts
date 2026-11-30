@@ -892,4 +892,38 @@ describe('v0.2.2 Engine Scale, Saved Views, Personas & Reliability', () => {
     assert.equal(b.y, 220, 'original card coordinate must remain untouched');
     assert.ok(separated[1].y >= a.y + 320 + 24, `expected bottom card pushed below top, got y=${separated[1].y}`);
   });
+
+  it('parses Markdown bullet, numbered, and checklist task lists into individual items with headings', () => {
+    const md = [
+      '# Q3 Launch Tasks',
+      '',
+      '## Blockers',
+      '- [ ] **Fix Mobile Checkout Lag**: Payment stalls 2.8s on Android.',
+      '  - Profile hydration bundle',
+      '  - Verify <600ms p95',
+      '- [x] Audit API Rate Limits — Load test billing webhooks at 5x traffic.',
+      '',
+      '## Follow-ups',
+      '1. Write customer changelog highlighting workflow wins',
+      '2. Polish dark-mode badge contrast ratios across themes',
+    ].join('\n');
+
+    const parsed = parseDocumentIntoSections(md, 'tasks.md');
+    assert.equal(parsed.title, 'Q3 Launch Tasks');
+    assert.equal(parsed.isPrimarilyList, true);
+    assert.equal(parsed.listItems.length, 4);
+
+    assert.equal(parsed.listItems[0].title, 'Fix Mobile Checkout Lag');
+    assert.equal(parsed.listItems[0].checked, false);
+    assert.equal(parsed.listItems[0].groupLabel, 'Blockers');
+    assert.ok(parsed.listItems[0].text.includes('Profile hydration bundle'));
+
+    assert.equal(parsed.listItems[1].title, 'Audit API Rate Limits');
+    assert.equal(parsed.listItems[1].checked, true);
+    assert.equal(parsed.listItems[1].groupLabel, 'Blockers');
+
+    assert.equal(parsed.listItems[2].groupLabel, 'Follow-ups');
+    assert.equal(parsed.listItems[2].checked, undefined);
+    assert.equal(parsed.listItems[3].groupLabel, 'Follow-ups');
+  });
 });

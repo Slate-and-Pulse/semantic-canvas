@@ -8,17 +8,17 @@ Semantic Canvas turns `.semcanvas` files into a spatial thinking workspace direc
 
 ## See It in Action
 
-### Spatial Thinking, Bridges & In-Place Lens Carousel
-![Semantic Canvas overview with groups, bridge card, color accents, and Why? Lens Carousel](assets/screenshots/canvas-overview.png)
-*Group related notes, synthesize bridges between opposing ideas, keep a persistent canvas Goal in view, and flip through analytical lenses (`Why?`, `Reverse`, `Skeptical Reviewer`) right on the card.*
+### 1. Welcome Orbit, Optical Semantic Zoom & In-Place Lenses
+![Semantic Canvas welcome orbit, optical zoom between Abstract, Summary, and Detail tiers, and In-Place Lenses](assets/demos/optical-zoom-and-lenses.gif)
+*Start on a calm, gently orbiting dot grid, jump cleanly between **Abstract**, **Summary**, and **Detail** tiers, and flip through grounded **In-Place Lenses** (`Curious 9-Year-Old`, `Skeptical Reviewer`, `Thoughtful Contrarian`, `Outside Reader`, plus 5 more) right on the card.*
 
-### Ask & Debate Drawer
-![Ask & Debate thread drawer anchored to a card with follow-up chips](assets/screenshots/ask-debate.png)
-*Challenge assumptions or explore follow-up questions in a docked **Ask & Debate** thread, then spawn any reply straight onto the canvas as a linked card.*
+### 2. Markdown List Import → 2D Quadrant & Saved Views
+![Importing a Markdown task checklist as separate grouped cards, plotting on an Effort by Impact 2D Quadrant with semantic color accents, and saving as a persistent spatial view](assets/demos/list-import-and-quadrants.gif)
+*Import any Markdown bullet list, numbered list, or task checklist as one note per item (auto-grouped by heading), preview a **2D Quadrant** (`Effort × Impact`) + **Color Accents** safely in **Arrange Mode**, and **Save as New View** so you can switch between your Concept Map and Quadrant anytime.*
 
-### Arrange Mode: 2D Quadrants & Semantic Color Accents
-![Arrange Mode 2D Effort by Impact quadrant with semantic color accents](assets/screenshots/quadrant-accents.png)
-*Preview **2D Quadrants** (`Effort × Impact`, `Urgency × Importance`, or custom axes) and theme-aware semantic color accents before deciding to **Apply Layout** or **Cancel** with zero file diff.*
+### 3. Unfold, Draggable Cluster Trays & Ask / Debate
+![Unfolding a note into Logic cards, dragging the entire unfolded cluster via its tray header, promoting it into a group, and debating in the Ask & Debate drawer to spawn a linked card](assets/demos/unfold-tray-and-debate.gif)
+*Dissect an idea via **Unfold** (`Preview & Pick`), drag the whole unfolded cluster at once using its **tray header** (or click **Make group**), and challenge assumptions in **Ask & Debate** to spawn new insights straight onto the canvas.*
 
 ---
 
@@ -39,27 +39,27 @@ Semantic Canvas turns `.semcanvas` files into a spatial thinking workspace direc
 ## Features
 
 ### Capture, Starter Demos & Optical Import
-- **Interactive Starter Demos (`Show demo...`)** - Load a built-in *Conceptual Problem* or *Task Backlog* workspace right from the empty canvas or the `?` Help menu.
-- **New Note (`N`)** - Drop a blank card on the canvas, write prose, and click **Done** (or `Ctrl+Enter`) to abstract it automatically.
+- **Interactive Starter Demos (`Show demo...`)** - Load a built-in *Conceptual Problem* or *Task Backlog* workspace right from the empty canvas or the `?` Guide menu.
+- **New Note (`N`)** - Drop a blank note on the canvas, write prose, and click **Done** (or `Ctrl+Enter`) to abstract it automatically.
 - **Add Selection to Canvas** - Right-click selected prose in any VS Code editor to send it straight to the active canvas with a clickable source link.
-- **Optical Import** - Import Markdown, plain text, HTML files, web URLs, the active editor, or clipboard via the **Import Sheet** (**Distill Concepts**, **Outline Sections**, or **Single Card**).
+- **Markdown List & Optical Import** - Import Markdown bullet lists, numbered lists, or task checklists (`- [ ]` / `- [x]`) as **one note per item** (auto-grouped by heading with Done / To Do tags), or import long articles, files, URLs, and clipboard text via **Distill Concepts**, **Outline Sections**, or **Single Note**.
 
 ### Semantic Operations
-- **Combine (Synthesize / Compare / Resolve / Group)** - Drag one card onto another (or multi-select via `Shift+Drag`) to synthesize a new insight, compare agreements vs. divergences, resolve a conflict, or group them manually.
-- **In-Place Lens Carousel** - Reframe a single card or multi-selection through universal presets (**Why?**, **Reverse**, **Skeptical Reviewer**, **Non-Technical Reader**, plus **+ More** and custom prompts). Copy lens text directly or **Pull out** a lens view into a linked card.
-- **Ask & Debate Thread + Continue Writing** - Run a multi-turn debate or follow-up dialogue anchored to one or more cards, spawn replies onto the canvas as linked cards, or use **Continue** to finish an in-progress draft with **Append / Replace / Dismiss**.
-- **Unfold & Stress-Test** - Dissect a card by **Parts**, **Logic**, **Concepts**, **Examples**, or **Stress-Test** via an unchecked-by-default **Preview & Pick** drawer with guaranteed non-overlapping sibling placement and collapsible branches.
-- **Bridge, Distill Group, Spotlight (`/`) & Contradiction Scan** - Find missing links between 2 cards, collapse groups into attributed cards, search semantically with `/`, and scan for tensions across the canvas.
-- **Draggable & Renameable Groups, Cuttable Links & Resizing** - Drag expanded group headers to move clusters together, double-click to rename, hover curved links to cut them, and drag card right edges to resize (`220-640px`).
+- **Group, Merge & Bridge** - Drag one note onto another (or `Shift+Drag` to multi-select) to **Synthesize**, **Compare**, **Resolve** a conflict, generate a **Bridge** note, or **Group** notes together.
+- **In-Place Lens Carousel** - Reframe a single note or multi-selection through 9 domain-agnostic lenses (**Curious 9-Year-Old**, **Skeptical Reviewer**, **Thoughtful Contrarian**, **Outside Reader**, plus **Patient Teacher**, **Strict Editor**, **Seasoned Practitioner**, **Systems Thinker**, **Future Historian**, and custom prompts). Hover any lens to preview what it is best for, copy lens text directly, or **Save as note** into a linked card.
+- **Ask & Debate Thread + Continue Writing** - Run a resizable, font-scaled multi-turn debate anchored to selected notes or the entire canvas, spawn replies onto the board as linked notes, or open `More -> Continue writing` to finish an in-progress draft in place (**Append / Replace / Dismiss**).
+- **Unfold, Stress-Test & Draggable Cluster Trays** - Dissect a note by **Parts**, **Logic**, **Concepts**, **Examples**, or **Stress-Test** via an unchecked-by-default **Preview & Pick** drawer. Move all unfolded siblings together via their **draggable tray header**, promote them into a named group with **Make group**, or fold/expand the branch anytime.
+- **Distill Group, Spotlight (`/`) & Contradiction Scan** - Collapse groups into attributed synthesis notes, filter notes locally in `< 10 ms` with `/` (`Shift+Enter` for AI semantic search), and scan for conflicting claims across the board.
+- **Draggable & Renameable Groups, Cuttable Links, Hide Links (`L`) & Resizing** - Drag expanded group headers to move clusters together, double-click to rename, hover curved links to cut them, press `L` to hide/show links per view without deleting edges, and drag card right edges to resize (`220-640px`).
 
-### Arrange Mode (Preview-First Spatial Layouts)
-Toggle **Edit | Arrange** in the top bar to explore layouts without mutating prose or dirtying `.semcanvas`:
-- **Group by Theme**, **1D Semantic Axes** (`Abstract <-> Concrete`, `Cause <-> Effect`, or **Custom axis...**), and **2D Quadrants** (`Effort x Impact`, `Urgency x Importance`, `Certainty x Risk`, `Horizon x Leverage`, or custom X/Y axes).
+### Arrange Mode & Saved Spatial Views
+Toggle **Edit | Arrange** in the top bar to explore layouts safely without mutating prose or dirtying `.semcanvas`:
+- **Group by Theme**, **1D Semantic Axes** (`Abstract vs Concrete`, `Short-term vs Long-term`, or **Custom axis...**), and **2D Quadrants** (`Effort x Impact`, `Urgency x Importance`, `Certainty x Risk`, `Horizon x Leverage`, or custom X/Y axes).
 - **Theme-Aware Semantic Color Accents** - Overlay color-coded semantic tags (`Risk level`, `Confidence`, `Semantic Role`, or custom criteria) harmonized for both dark and light VS Code themes.
-- **Zero-Diff Cancel & Undoable Apply** - **Cancel** reverts positions, groups, and color accents with zero file edits; **Apply Layout** commits and is reversible via **Undo arrangement**.
+- **Saved Spatial Views** - Click **Save as New View** to persist a 2D Quadrant, 1D Axis, or Theme layout alongside your Concept Map and edit notes directly inside it (views store positions, groups & axes while note text stays shared across views). **Discard** reverts with zero file diff; **Apply Layout** commits and is reversible via **Undo arrangement**.
 
 ### Export & Synthesis
-- **Synthesize to Markdown** - Turn the whole canvas or a selection into a Structured Document, Executive Brief, Technical RFC / Spec, or Essay - opening in a new Markdown tab or saving directly to a `.md` file.
+- **Synthesize to Markdown** - Turn the whole canvas or a selection into a **Structured Document**, **Software Specification**, **Executive Brief**, or **Custom** Markdown doc - opening in a new editor tab or saving directly to a `.md` file.
 
 ---
 
@@ -95,15 +95,21 @@ No Copilot subscription? Run **Semantic Canvas: Select Language Model** and pick
 
 | Key | Action |
 | --- | --- |
-| `N` | New note card |
-| `/` | Open Semantic Spotlight search |
-| `?` | Open Shortcuts & Tips popover |
-| `F` or `0` | Fit all visible cards in view |
-| `Shift + Drag` | Marquee multi-select cards |
-| `Double-click` | Edit card title, summary, or group label inline |
+| `Ctrl+K` / `Cmd+K` | Open context-aware Canvas Action Palette |
+| `Drag onto note` | Combine two notes: Synthesize, Compare, Resolve, or Group |
+| `Shift + Drag` | Marquee multi-select notes (Group, Ask, Lenses, Bridge, Synthesize) |
+| `N` | Create a new note |
+| `/` | Open Spotlight (instant local filter; `Shift+Enter` for AI semantic search) |
+| `Arrow` / `hjkl` | Move spatial focus to the nearest note |
+| `Tab` / `Shift+Tab` | Cycle in-place Lenses on the selected note |
+| `Enter` / `Shift+Enter` | Edit selected note inline / open Comfortable Reader |
+| `L` | Hide or show all links & bridges in the current view |
+| `M` | Toggle collapsible Semantic Minimap |
+| `F` or `0` | Fit all visible notes in view |
+| `Double-click` | Edit note title, summary, group label, or view tab inline |
+| `?` | Open Guide & Shortcuts popover |
 | `Ctrl+S` / `Cmd+S` | Save `.semcanvas` file |
-| `Delete` / `Backspace` | Delete selected cards (in Edit Mode) |
-| `Esc` | Close active drawer/modal, clear selection, or exit Arrange Mode |
+| `Delete` / `Esc` | Delete selected notes / close dialog or exit editing |
 
 ---
 
