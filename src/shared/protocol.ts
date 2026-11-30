@@ -26,6 +26,9 @@ export type WebviewToHostMessage =
   | { type: 'cancel'; id: number }
   | { type: 'cancelAll' }
   | { type: 'import' }
+  | { type: 'importUrl'; url: string }
+  | { type: 'undo' }
+  | { type: 'redo' }
   | { type: 'pickModel' }
   | { type: 'open'; src: CardSource | string }
   | { type: 'openMarkdown'; content: string; title?: string }

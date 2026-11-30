@@ -28,6 +28,9 @@ function scoreModelForTier(m: vscode.LanguageModelChat, tier: ModelTier): number
   const key = `${m.family || ''} ${m.id || ''} ${m.name || ''}`.toLowerCase();
   const isMiniOrFast = /\b(mini|nano|haiku|flash|lite|small)\b/.test(key);
   if (tier === 'fast') {
+    if (key.includes('gpt-5-mini') || key.includes('gpt-5-nano')) return 104;
+    if (key.includes('claude') && key.includes('haiku') && /4|3\.7|3-7/.test(key)) return 102;
+    if (key.includes('gemini') && key.includes('flash') && /2\.5|3/.test(key)) return 101;
     if (key.includes('gpt-4.1-mini')) return 100;
     if (key.includes('gpt-4o-mini')) return 95;
     if (key.includes('claude') && key.includes('haiku')) return 92;
@@ -38,7 +41,11 @@ function scoreModelForTier(m: vscode.LanguageModelChat, tier: ModelTier): number
     return 50;
   }
   // 'smart' tier: prefer flagship reasoning/writing models over mini/nano variants
+  if (key.includes('claude') && key.includes('opus') && /4/.test(key)) return 112;
+  if (key.includes('claude') && key.includes('sonnet') && /4\.5|4-5|4\.6|4-6/.test(key)) return 110;
+  if (key.includes('gpt-5') && !isMiniOrFast) return 108;
   if (key.includes('claude') && key.includes('sonnet') && /4|3\.7|3-7/.test(key)) return 105;
+  if (key.includes('gemini') && key.includes('pro') && /2\.5|3/.test(key)) return 104;
   if (key.includes('claude') && key.includes('sonnet')) return 100;
   if (key.includes('gpt-4.1') && !isMiniOrFast) return 96;
   if (key.includes('gpt-4o') && !isMiniOrFast) return 92;

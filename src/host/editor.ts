@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
 import { createEmptyCanvas, serializeCanvas } from '../shared/schema';
 import { openMarkdownDocument, saveMarkdownDocument } from './export';
-import { WithCanvasFn, importPicker, openSource } from './import';
+import { WithCanvasFn, importPicker, importUrlCommand, openSource } from './import';
 import { LlmQueue, getHostConfigState, selectModelCommand } from './lm';
 
 export const VIEW_TYPE = 'semanticCanvas.editor';
@@ -171,6 +171,17 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
             break;
           case 'import':
             await importPicker(withCanvas);
+            break;
+          case 'importUrl':
+            if (typeof msg.url === 'string' && /^https?:\/\//i.test(msg.url.trim())) {
+              await importUrlCommand(withCanvas, msg.url.trim());
+            }
+            break;
+          case 'undo':
+            await vscode.commands.executeCommand('undo');
+            break;
+          case 'redo':
+            await vscode.commands.executeCommand('redo');
             break;
           case 'pickModel':
             await selectModelCommand(() => this.broadcastConfig());

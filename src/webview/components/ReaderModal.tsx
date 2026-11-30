@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { Card } from '../../shared/schema';
 import { Icon } from '../icons';
+import { MarkdownView } from '../markdown';
 
 export interface ReaderModalProps {
   card: Card;
@@ -211,9 +212,7 @@ export function ReaderModal({
 
           {activeLens ? (
             <div class="reader-prose">
-              {activeLens.body.split(/\n{2,}/).map((para, i) => (
-                <p key={i}>{para}</p>
-              ))}
+              <MarkdownView text={activeLens.body} />
               {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
                 <ul class="reader-points">
                   {activeLens.keyPoints.map((pt, i) => (

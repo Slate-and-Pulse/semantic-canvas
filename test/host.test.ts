@@ -73,6 +73,7 @@ const state = {
   selectCalls: [] as Record<string, unknown>[],
   provider: null as { id: string; p: { resolveCustomTextEditor: (doc: unknown, panel: unknown) => Promise<void> } } | null,
   commands: {} as Record<string, (...args: unknown[]) => Promise<void>>,
+  executedCommands: [] as string[],
   external: [] as string[],
   applied: [] as WorkspaceEdit[],
   shown: [] as { uri: unknown; opts: unknown }[],
@@ -184,7 +185,9 @@ const vscodeMock = {
       state.commands[id] = fn;
       return { dispose() {} };
     },
-    executeCommand: async () => {},
+    executeCommand: async (id: string) => {
+      state.executedCommands.push(id);
+    },
   },
   env: {
     openExternal: async (u: { toString(): string }) => {
@@ -497,5 +500,72 @@ describe('extension host', () => {
     await ed.send({ type: 'openMarkdown', content: '# Synthesized\n\nBody.' });
     assert.equal(state.openedMarkdown.length, 1);
     assert.equal(state.openedMarkdown[0].language, 'markdown');
+  });
+
+  it('ranks modern 2025/2026 flagship and fast model families accurately and handles undo/redo/importUrl messages', async () => {
+    // Modern smart vs fast model ranking
+    state.cfg.modelFamily = '';
+    state.cfg.fastModelFamily = '';
+    state.models = [
+      makeModel('gpt-4o', 'copilot'),
+      makeModel('claude-sonnet-4.5', 'copilot'),
+      makeModel('gpt-5-mini', 'copilot'),
+      makeModel('gemini-2.5-flash', 'copilot'),
+    ];
+    const smartPick = await ext._test.pickModel('smart');
+    const fastPick = await ext._test.pickModel('fast');
+    assert.equal(smartPick?.label, 'CLAUDE-SONNET-4.5');
+    assert.ok(
+      fastPick?.label === 'GPT-5-MINI' || fastPick?.label === 'GEMINI-2.5-FLASH',
+      `expected fast mini/flash model, got ${fastPick?.label}`
+    );
+
+    // Webview undo/redo bridge
+    state.executedCommands.length = 0;
+    await ed.send({ type: 'undo' });
+    await ed.send({ type: 'redo' });
+    assert.deepEqual(state.executedCommands, ['undo', 'redo']);
+
+    // Direct pasted URL import via webview importUrl message
+    const realFetch = global.fetch;
+    global.fetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'text/html' },
+        body: {
+          getReader() {
+            let done = false;
+            return {
+              read: async () =>
+                done
+                  ? { done: true, value: undefined }
+                  : ((done = true),
+                    {
+                      done: false,
+                      value: new TextEncoder().encode(
+                        '<html><head><title>Pasted Doc</title></head><body><h1>Pasted Doc</h1><p>Imported via smart paste URL.</p></body></html>'
+                      ),
+                    }),
+              cancel: async () => {},
+            };
+          },
+        },
+      }) as unknown as Response) as typeof fetch;
+
+    ed.posted.length = 0;
+    await ed.send({ type: 'importUrl', url: 'https://example.com/pasted' });
+    global.fetch = realFetch;
+
+    const impMsg = ed.posted.find(m => m.type === 'importText') as
+      | { name: string; text: string; src: { uri: string } }
+      | undefined;
+    assert.ok(impMsg, 'importUrl should post importText back to webview');
+    assert.equal(impMsg?.name, 'example.com');
+    assert.ok(impMsg?.text.includes('Imported via smart paste URL.'));
+    assert.equal(impMsg?.src.uri, 'https://example.com/pasted');
+
+    // Reset models
+    state.models = [makeModel('gpt-4o', 'copilot')];
   });
 });

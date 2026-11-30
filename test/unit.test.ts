@@ -927,3 +927,47 @@ describe('v0.2.2 Engine Scale, Saved Views, Personas & Reliability', () => {
     assert.equal(parsed.listItems[3].groupLabel, 'Follow-ups');
   });
 });
+
+describe('v0.2.4 Manual Links & Ergonomics', () => {
+  it('persists manual edges with optional labels and strips dangling manual edges', () => {
+    const doc = createEmptyCanvas('cv_manual');
+    doc.cards.push(
+      createCard({ id: 'c_a', x: 100, y: 100, parts: [createPart('Alpha')] }),
+      createCard({ id: 'c_b', x: 500, y: 100, parts: [createPart('Beta')] })
+    );
+    doc.edges.push(
+      { id: 'e_man', from: 'c_a', to: 'c_b', kind: 'manual', style: 'solid', label: 'depends on' },
+      { id: 'e_bad', from: 'c_a', to: 'c_gone', kind: 'manual', style: 'solid' }
+    );
+    const raw = serializeCanvas(doc);
+    const parsed = parseCanvasDocument(raw);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.doc.edges.length, 1);
+      assert.equal(parsed.doc.edges[0].kind, 'manual');
+      assert.equal(parsed.doc.edges[0].style, 'solid');
+      assert.equal(parsed.doc.edges[0].label, 'depends on');
+    }
+  });
+
+  it('round-trips freshly created blank cards with empty prose cleanly', () => {
+    const doc = createEmptyCanvas('cv_blank');
+    doc.cards.push(
+      createCard({
+        id: 'c_blank',
+        x: 240,
+        y: 160,
+        title: 'New note',
+        summary: '',
+        parts: [createPart('')],
+      })
+    );
+    const raw = serializeCanvas(doc);
+    const parsed = parseCanvasDocument(raw);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.doc.cards[0].parts[0].text, '');
+      assert.equal(parsed.doc.cards[0].summary, '');
+    }
+  });
+});

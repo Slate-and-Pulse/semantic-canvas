@@ -148,7 +148,8 @@ export type EdgeKind =
   | 'unfold'
   | 'stress_test'
   | 'bridge'
-  | 'lens';
+  | 'lens'
+  | 'manual';
 
 export type EdgeStyle = 'solid' | 'dashed';
 

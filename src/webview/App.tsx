@@ -443,6 +443,8 @@ export function App() {
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [dropGroupId, setDropGroupId] = useState<string | null>(null);
+  const [fileDropActive, setFileDropActive] = useState(false);
   const [glidingIds, setGlidingIds] = useState<Set<string>>(() => new Set());
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
@@ -1582,6 +1584,8 @@ export function App() {
       const card = docRef.current.cards.find(c => c.id === cardId);
       if (!card) return;
       if (card.summaryPinned && !force) return;
+      const joinedProse = card.parts.map(p => p.text).join('').trim();
+      if (!joinedProse) return;
 
       const contentHash = computeCardContentHash(card, docRef.current.goal);
       if (!force && card.sourceHash === contentHash && card.status === 'ready' && card.title && card.summary) {
@@ -2202,51 +2206,171 @@ export function App() {
   }, []);
 
   /* ---------------- Card CRUD & Optical Operations ---------------- */
-  const addBlankNote = useCallback(() => {
-    if (modeRef.current === 'arrange') return;
-    const v = viewRef.current;
-    const cx = (window.innerWidth / 2 - v.PX) / v.S;
-    const cy = (window.innerHeight / 2 - v.PY) / v.S;
-    const part = createPart('New idea. Write here.');
-    const [fx, fy] = findFreeSpot(
-      cx - DEFAULT_CARD_WIDTH / 2,
-      cy - 80,
-      DEFAULT_CARD_WIDTH,
-      220,
-      docRef.current.cards,
-      undefined,
-      measuredHeightsRef.current
-    );
-    const card = createCard({
-      x: fx,
-      y: fy,
-      width: DEFAULT_CARD_WIDTH,
-      title: 'New note',
-      summary: 'Edit the text, then click away to abstract it.',
-      status: 'ready',
-      parts: [part],
-    });
-    updateDoc(prev => {
-      const next = cloneDoc(prev);
-      next.cards.push(card);
-      return next;
-    });
-    const nextScale = v.S < 1.55 ? 1.6 : v.S;
-    setView({
-      S: nextScale,
-      PX: window.innerWidth / 2 - (card.x + DEFAULT_CARD_WIDTH / 2) * nextScale,
-      PY: window.innerHeight / 2 - (card.y + 70) * nextScale,
-    });
-    window.setTimeout(() => {
-      const ta = document.querySelector<HTMLTextAreaElement>(
-        `textarea[data-card-id="${card.id}"]`
+  const addBlankNote = useCallback(
+    (worldPos?: { x: number; y: number }) => {
+      if (modeRef.current === 'arrange') return;
+      const v = viewRef.current;
+      const cx = worldPos ? worldPos.x : (window.innerWidth / 2 - v.PX) / v.S;
+      const cy = worldPos ? worldPos.y : (window.innerHeight / 2 - v.PY) / v.S;
+      const part = createPart('');
+      const [fx, fy] = findFreeSpot(
+        cx - DEFAULT_CARD_WIDTH / 2,
+        cy - 70,
+        DEFAULT_CARD_WIDTH,
+        220,
+        docRef.current.cards,
+        undefined,
+        measuredHeightsRef.current
       );
-      if (ta) {
-        ta.focus();
-        ta.select();
+      const card = createCard({
+        x: fx,
+        y: fy,
+        width: DEFAULT_CARD_WIDTH,
+        title: 'New note',
+        summary: '',
+        status: 'ready',
+        parts: [part],
+      });
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.cards.push(card);
+        return next;
+      });
+      const nextScale = v.S < 1.55 ? 1.6 : v.S;
+      setView({
+        S: nextScale,
+        PX: window.innerWidth / 2 - (card.x + DEFAULT_CARD_WIDTH / 2) * nextScale,
+        PY: window.innerHeight / 2 - (card.y + 70) * nextScale,
+      });
+      window.setTimeout(() => {
+        const ta = document.querySelector<HTMLTextAreaElement>(
+          `textarea[data-card-id="${card.id}"]`
+        );
+        if (ta) {
+          ta.focus();
+        }
+      }, 30);
+    },
+    [setView, updateDoc]
+  );
+
+  const handleDuplicateCards = useCallback(
+    (cardIds: string[]) => {
+      if (cardIds.length === 0 || modeRef.current === 'arrange') return;
+      const idSet = new Set(cardIds);
+      const originals = docRef.current.cards.filter(c => idSet.has(c.id));
+      if (originals.length === 0) return;
+
+      const created: Card[] = originals.map(orig =>
+        createCard({
+          x: Math.round(orig.x + 36),
+          y: Math.round(orig.y + 36),
+          width: orig.width || DEFAULT_CARD_WIDTH,
+          title: orig.title,
+          heading: orig.heading,
+          summary: orig.summary,
+          summaryPinned: orig.summaryPinned,
+          status: orig.status,
+          attributes: orig.attributes ? { ...orig.attributes } : undefined,
+          parts: orig.parts.map(p => createPart(p.text, p.source ? { ...p.source } : null)),
+          source: orig.source ? { ...orig.source } : null,
+        })
+      );
+
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.cards.push(...created);
+        return next;
+      });
+      setSelectedIds(new Set(created.map(c => c.id)));
+      toast(`Duplicated ${created.length} ${created.length === 1 ? 'note' : 'notes'}.`);
+    },
+    [toast, updateDoc]
+  );
+
+  const handleLinkCards = useCallback(
+    (fromId: string, toId: string, label?: string) => {
+      if (!fromId || !toId || fromId === toId) return;
+      const cleanLabel = (label || '').trim().slice(0, 48);
+      let created = false;
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const already = next.edges.some(
+          e =>
+            (e.from === fromId && e.to === toId) || (e.from === toId && e.to === fromId)
+        );
+        if (already) return prev;
+        next.edges.push({
+          id: generateId('e'),
+          from: fromId,
+          to: toId,
+          kind: 'manual',
+          style: 'solid',
+          ...(cleanLabel ? { label: cleanLabel } : {}),
+        });
+        created = true;
+        return next;
+      });
+      setPendingMerge(null);
+      if (created) {
+        toast(cleanLabel ? `Linked notes (“${cleanLabel}”).` : 'Linked notes.');
+      } else {
+        toast('Those notes are already linked.');
       }
-    }, 30);
-  }, [updateDoc]);
+    },
+    [toast, updateDoc]
+  );
+
+  const handleSetCardAccent = useCallback(
+    (cardIds: string[], accent: SemanticAccent | null) => {
+      if (cardIds.length === 0) return;
+      const idSet = new Set(cardIds);
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        for (const c of next.cards) {
+          if (!idSet.has(c.id)) continue;
+          if (accent) {
+            c.attributes = { ...(c.attributes || {}), accent };
+          } else if (c.attributes) {
+            const copy = { ...c.attributes };
+            delete copy.accent;
+            if (Object.keys(copy).length === 0) delete c.attributes;
+            else c.attributes = copy;
+          }
+        }
+        return next;
+      });
+    },
+    [updateDoc]
+  );
+
+  const handleAddCardToGroup = useCallback(
+    (cardId: string, groupId: string) => {
+      let targetLabel = '';
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        const targetGroup = next.groups.find(g => g.id === groupId);
+        const card = next.cards.find(c => c.id === cardId);
+        if (!targetGroup || !card || card.groupId === groupId) return prev;
+        targetLabel = targetGroup.label;
+        for (const g of next.groups) {
+          if (g.id !== groupId) {
+            g.cardIds = g.cardIds.filter(id => id !== cardId);
+          }
+        }
+        if (!targetGroup.cardIds.includes(cardId)) {
+          targetGroup.cardIds.push(cardId);
+        }
+        card.groupId = groupId;
+        next.groups = next.groups.filter(g => g.cardIds.length > 0);
+        return next;
+      });
+      if (targetLabel) {
+        toast(`Added to group “${targetLabel}”.`);
+      }
+    },
+    [toast, updateDoc]
+  );
 
   const deleteCards = useCallback(
     (idsToDelete: string[]) => {
@@ -2315,6 +2439,33 @@ export function App() {
         e.preventDefault();
         setPaletteOpen(o => !o);
         return;
+      }
+
+      if (!inInput && (e.metaKey || e.ctrlKey)) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'a' && modeRef.current === 'edit') {
+          e.preventDefault();
+          const visibleIds = docRef.current.cards
+            .filter(c => !collapsedBranchHiddenIds.has(c.id))
+            .map(c => c.id);
+          setSelectedIds(new Set(visibleIds));
+          return;
+        }
+        if (lower === 'd' && modeRef.current === 'edit' && selectedIdsRef.current.size > 0) {
+          e.preventDefault();
+          handleDuplicateCards([...selectedIdsRef.current]);
+          return;
+        }
+        if (lower === 'z') {
+          e.preventDefault();
+          postToHost({ type: e.shiftKey ? 'redo' : 'undo' });
+          return;
+        }
+        if (lower === 'y') {
+          e.preventDefault();
+          postToHost({ type: 'redo' });
+          return;
+        }
       }
 
       if (e.key === 'Escape') {
@@ -2543,6 +2694,7 @@ export function App() {
     fitAll,
     focusCardInView,
     goalOpen,
+    handleDuplicateCards,
     handleSaveCanvas,
     handleToggleHideLinks,
     helpOpen,
@@ -2557,6 +2709,94 @@ export function App() {
     setView,
     spotlightOpen,
     threadAnchorIds.length,
+  ]);
+
+  // Direct smart Ctrl/Cmd+V paste onto canvas (URL -> fetch & import, list/long text -> ImportSheet, short text -> instant note)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (modeRef.current !== 'edit') return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      if (
+        pendingImport ||
+        pendingMerge ||
+        readerCardId ||
+        exportSheetOpen ||
+        paletteOpen ||
+        goalOpen
+      ) {
+        return;
+      }
+      const raw = (e.clipboardData?.getData('text/plain') || '').trim();
+      if (!raw) return;
+      e.preventDefault();
+
+      if (/^https?:\/\/\S+$/i.test(raw) && !raw.includes('\n')) {
+        postToHost({ type: 'importUrl', url: raw });
+        toast('Fetching pasted URL…');
+        return;
+      }
+
+      const parsed = parseDocumentIntoSections(raw, 'Clipboard');
+      const src: CardSource = { type: 'clipboard', uri: 'clipboard://', title: 'Clipboard' };
+
+      if (parsed.listItems.length >= 2 || raw.length > 340 || parsed.sections.length >= 2) {
+        setPendingImport({ parsed, src });
+        return;
+      }
+
+      const v = viewRef.current;
+      const cx = (window.innerWidth / 2 - v.PX) / v.S;
+      const cy = (window.innerHeight / 2 - v.PY) / v.S;
+      const part = createPart(raw, src);
+      const fb = localFallbackAbstract([part]);
+      const [fx, fy] = findFreeSpot(
+        cx - DEFAULT_CARD_WIDTH / 2,
+        cy - 80,
+        DEFAULT_CARD_WIDTH,
+        220,
+        docRef.current.cards,
+        undefined,
+        measuredHeightsRef.current
+      );
+      const card = createCard({
+        x: fx,
+        y: fy,
+        width: DEFAULT_CARD_WIDTH,
+        title: fb.title,
+        summary: fb.summary,
+        status: 'pending',
+        parts: [part],
+        source: src,
+      });
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        next.cards.push(card);
+        return next;
+      });
+      setSelectedIds(new Set([card.id]));
+      void thinkCard(card.id);
+      toast('Pasted note onto canvas.');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [
+    exportSheetOpen,
+    goalOpen,
+    paletteOpen,
+    pendingImport,
+    pendingMerge,
+    readerCardId,
+    thinkCard,
+    toast,
+    updateDoc,
   ]);
 
   /* ---------------- In-Place Optical Lens Carousel (Single & Multi-Card) ---------------- */
@@ -3865,6 +4105,7 @@ export function App() {
     moved: boolean;
     shiftOrMeta: boolean;
     targetId: string | null;
+    dropGroupId: string | null;
     multiOrigins: { id: string; x: number; y: number }[] | null;
   } | null>(null);
   const panStateRef = useRef<{ x: number; y: number } | null>(null);
@@ -3892,6 +4133,28 @@ export function App() {
     const skip = new Set<string>(collapsedBranchHiddenIds);
     skip.add(dragId);
     return spatialIndexRef.current.hitTestPoint(wx, wy, skip);
+  };
+
+  const findOverlappingGroup = (dragId: string, wx: number, wy: number): string | null => {
+    if (isGroupCollapsed(viewRef.current.S)) return null;
+    const dragged = docRef.current.cards.find(c => c.id === dragId);
+    for (const g of docRef.current.groups) {
+      if (dragged?.groupId === g.id) continue;
+      const otherMembers = g.cardIds.filter(
+        id => id !== dragId && !collapsedBranchHiddenIds.has(id)
+      );
+      if (otherMembers.length === 0) continue;
+      const bbox = computeGroupBBox(
+        { ...g, cardIds: otherMembers },
+        docRef.current.cards,
+        measuredHeightsRef.current
+      );
+      if (!bbox) continue;
+      if (wx >= bbox.x0 - 22 && wx <= bbox.x1 + 22 && wy >= bbox.y0 - 22 && wy <= bbox.y1 + 22) {
+        return g.id;
+      }
+    }
+    return null;
   };
 
   const zoomAt = useCallback((factor: number, sx: number, sy: number) => {
@@ -3972,6 +4235,7 @@ export function App() {
       moved: false,
       shiftOrMeta: e.shiftKey || e.metaKey || e.ctrlKey,
       targetId: null,
+      dropGroupId: null,
       multiOrigins,
     };
     e.stopPropagation();
@@ -4200,11 +4464,16 @@ export function App() {
         });
         if (d.multiOrigins) {
           d.targetId = null;
+          d.dropGroupId = null;
           setDropTargetId(null);
+          setDropGroupId(null);
         } else {
           const hit = findOverlappingTarget(d.cardId, wx, wy);
           d.targetId = hit;
           setDropTargetId(hit);
+          const grpHit = hit ? null : findOverlappingGroup(d.cardId, wx, wy);
+          d.dropGroupId = grpHit;
+          setDropGroupId(grpHit);
         }
         return;
       }
@@ -4267,6 +4536,7 @@ export function App() {
       dragStateRef.current = null;
       setDraggingId(null);
       setDropTargetId(null);
+      setDropGroupId(null);
       if (!d.moved) {
         // Click selection toggle
         if (d.shiftOrMeta) {
@@ -4281,6 +4551,8 @@ export function App() {
         }
       } else if (d.targetId) {
         setPendingMerge({ sourceId: d.cardId, targetId: d.targetId, origin: { x: d.x0, y: d.y0 } });
+      } else if (d.dropGroupId) {
+        handleAddCardToGroup(d.cardId, d.dropGroupId);
       }
     }
 
@@ -4844,6 +5116,40 @@ export function App() {
         onPointerMove={e => handleViewPointerMove(e as unknown as PointerEvent)}
         onPointerUp={e => handleViewPointerUp(e as unknown as PointerEvent)}
         onPointerCancel={e => handleViewPointerUp(e as unknown as PointerEvent)}
+        onDblClick={e => {
+          if (modeRef.current !== 'edit') return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('.card,.gn,.sug,.group-bar,button,input,textarea')) return;
+          const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+          addBlankNote({ x: wx, y: wy });
+        }}
+        onDragOver={e => {
+          if (modeRef.current !== 'edit') return;
+          if (e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            setFileDropActive(true);
+          }
+        }}
+        onDragLeave={e => {
+          if (e.target === e.currentTarget) setFileDropActive(false);
+        }}
+        onDrop={e => {
+          setFileDropActive(false);
+          if (modeRef.current !== 'edit') return;
+          const file = e.dataTransfer?.files?.[0];
+          if (!file) return;
+          e.preventDefault();
+          void file.text().then(text => {
+            if (!text.trim()) return;
+            const name = file.name.replace(/\.[^.]+$/, '') || 'Dropped File';
+            const parsed = parseDocumentIntoSections(text, name);
+            setPendingImport({
+              parsed,
+              src: { type: 'clipboard', uri: `dropped://${file.name}`, title: file.name },
+            });
+          });
+        }}
       >
         <div
           id="world"
@@ -4862,6 +5168,7 @@ export function App() {
             viewportBounds={viewportBounds}
             hideLinks={hideLinks}
             hoveredCardId={hoveredCardId}
+            dropGroupId={dropGroupId}
             selectedIds={selectedIds}
             hiddenCardIds={hiddenCardIds}
             measuredHeights={measuredHeightsRef.current}
@@ -5181,6 +5488,7 @@ export function App() {
               onDetachLens={handleDetachLens}
               onToggleBranchCollapse={handleToggleBranchCollapse}
               onGenerateImage={id => void handleGenerateImage(id)}
+              onSetAccent={(id, acc) => handleSetCardAccent([id], acc)}
               onBack={handleBack}
               onOriginals={handleOriginals}
               onFlattenToCleanNote={handleFlattenToCleanNote}
@@ -5255,6 +5563,16 @@ export function App() {
         </div>
       </div>
 
+      {fileDropActive && (
+        <div class="file-drop-overlay" aria-live="polite">
+          <div class="file-drop-card">
+            <Icon name="import" size={26} />
+            <strong>Drop file to import onto canvas</strong>
+            <span>Markdown lists, articles, HTML, or plain text</span>
+          </div>
+        </div>
+      )}
+
       {marquee && (
         <div
           class="marquee"
@@ -5290,7 +5608,7 @@ export function App() {
             </div>
           </div>
           <div class="eb">
-            <button id="e1" type="button" onClick={addBlankNote}>
+            <button id="e1" type="button" onClick={() => addBlankNote()}>
               + Note
             </button>
             <button id="e2" type="button" onClick={() => postToHost({ type: 'import' })}>
@@ -5393,7 +5711,7 @@ export function App() {
           </button>
         )}
         {mode === 'edit' && (
-          <button id="add" type="button" onClick={addBlankNote} title="Create a new note (N)">
+          <button id="add" type="button" onClick={() => addBlankNote()} title="Create a new note (N)">
             + Note
           </button>
         )}
@@ -5799,6 +6117,14 @@ export function App() {
           )}
           onOpenLenses={() => setSelLensOpen(o => !o)}
           onOpenThread={() => handleOpenThread([...selectedIds])}
+          onLinkTwo={
+            selectedIds.size === 2
+              ? () => {
+                  const [a, b] = [...selectedIds];
+                  handleLinkCards(a, b);
+                }
+              : undefined
+          }
           onBridgeTwo={
             selectedIds.size === 2
               ? () => {
@@ -5815,6 +6141,7 @@ export function App() {
                 }
               : undefined
           }
+          onSetAccent={acc => handleSetCardAccent([...selectedIds], acc)}
           onGroupSelected={() => handleGroupCards([...selectedIds])}
           onSynthesize={() => setExportSheetOpen(true)}
           onUngroupSelected={() => handleRemoveFromGroup([...selectedIds])}
@@ -5871,6 +6198,9 @@ export function App() {
           preferredIntent={pendingMerge?.preferredIntent}
           onConfirm={handleConfirmMerge}
           onGroup={handleGroupFromMerge}
+          onLink={lbl =>
+            pendingMerge && handleLinkCards(pendingMerge.sourceId, pendingMerge.targetId, lbl)
+          }
           onCancel={handleCancelMerge}
         />
       )}

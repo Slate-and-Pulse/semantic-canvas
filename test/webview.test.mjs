@@ -39,6 +39,14 @@ function fakeReply(prompt) {
     });
   }
   if (prompt.includes('collaborative thinking and debate partner')) {
+    if (prompt.includes('TEST_MARKDOWN_XSS')) {
+      return JSON.stringify({
+        reply: '**Bold insight** using \`code()\`:\u005cn\u005cn- First bullet point\u005cn- Second bullet ' + '<' + 'script>window.__xssFired=true<' + '/script>',
+        suggestedTitle: 'Formatted Reply',
+        suggestedSummary: 'Validates safe markdown rendering.',
+        followUps: ['Drill deeper']
+      });
+    }
     return JSON.stringify({
       reply: 'Pushing back: what if coordination latency, not focus time, is the true constraint?',
       suggestedTitle: 'Coordination Constraint',
@@ -2053,6 +2061,379 @@ const defaultConfig = {
       afterMultiDrag.stillSelected === 2 &&
       !afterMultiDrag.mergeSheetOpen,
     JSON.stringify({ shiftOnState, shiftOffState, afterMultiDrag })
+  );
+
+  // =========================================================================
+  // v0.2.4 Ergonomics, Manual Spatial Controls, Drag-into-Group & Safe Markdown
+  // =========================================================================
+
+  // 1. Double-clicking empty canvas creates a true blank note with placeholder
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'load',
+          text: JSON.stringify({
+            schemaVersion: 2,
+            canvasId: 'cv_v024',
+            cards: [],
+            groups: [],
+            edges: [],
+            history: [],
+          }),
+        },
+      })
+    );
+  });
+  await page.waitForTimeout(80);
+  await page.evaluate(() => window.__SC__.setView({ S: 1.6, PX: 100, PY: 100 }));
+  await page.waitForTimeout(60);
+
+  // Double-click empty backdrop near top-left of viewport (away from welcome modal buttons)
+  await page.mouse.dblclick(140, 140);
+  await page.waitForTimeout(120);
+  const dblClickState = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    const ta = document.querySelector('.card textarea');
+    return {
+      count: d.cards.length,
+      partText: d.cards[0]?.parts?.[0]?.text,
+      placeholder: ta?.getAttribute('placeholder') || '',
+      cardX: d.cards[0]?.x,
+      cardY: d.cards[0]?.y,
+    };
+  });
+  ok(
+    'double-clicking empty canvas creates a blank note with empty prose and placeholder',
+    dblClickState.count === 1 &&
+      dblClickState.partText === '' &&
+      dblClickState.placeholder === 'Write your idea…',
+    JSON.stringify(dblClickState)
+  );
+
+  // 2. Smart Paste: checklist -> ImportSheet (List Items); short text -> instant note; URL -> importUrl
+  await page.evaluate(() => {
+    // Blur any focused textarea so canvas paste listener fires
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const dt = new DataTransfer();
+    dt.setData('text/plain', '- [ ] First pasted task\n- [ ] Second pasted task');
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(100);
+  const pasteListState = await page.evaluate(() => {
+    const sheet = document.querySelector('.import-sheet');
+    const activeTab = document.querySelector('.import-mode-card.active')?.getAttribute('data-imp-mode') || '';
+    return { open: Boolean(sheet), activeTab };
+  });
+  // Close ImportSheet
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
+
+  // Short text paste -> creates card directly without ImportSheet
+  const cardsBeforeShortPaste = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'Short standalone thought pasted onto canvas.');
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(120);
+  const pasteShortState = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    return {
+      count: d.cards.length,
+      sheetOpen: Boolean(document.querySelector('.import-sheet')),
+      hasText: d.cards.some(c => c.parts.some(p => p.text.includes('Short standalone thought'))),
+    };
+  });
+
+  // Single URL paste -> sends importUrl to host
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    window.__out.length = 0;
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'https://example.com/smart-paste-article');
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(80);
+  const pasteUrlMsg = await page.evaluate(() =>
+    window.__out.find(m => m.type === 'importUrl')
+  );
+  ok(
+    'smart Ctrl/Cmd+V routes bullet lists to ImportSheet, short text to instant cards, and URLs to importUrl',
+    pasteListState.open &&
+      pasteListState.activeTab === 'list' &&
+      !pasteShortState.sheetOpen &&
+      pasteShortState.count === cardsBeforeShortPaste + 1 &&
+      pasteShortState.hasText &&
+      pasteUrlMsg?.url === 'https://example.com/smart-paste-article',
+    JSON.stringify({ pasteListState, pasteShortState, pasteUrlMsg })
+  );
+
+  // 3. Manual Color Swatches (Card More menu + SelectionBar), Manual Link, MergeSheet 5-button zero overflow,
+  //    Drag-into-Group, Ctrl+A / Ctrl+D / Ctrl+Z / Ctrl+Shift+Z, and XSS-safe Markdown in ThreadDrawer
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'load',
+          text: JSON.stringify({
+            schemaVersion: 2,
+            canvasId: 'cv_v024_spatial',
+            cards: [
+              {
+                id: 'c_sp_1',
+                kind: 'note',
+                x: 80,
+                y: 120,
+                width: 300,
+                groupId: 'g_sp_1',
+                title: 'Grouped Core',
+                summary: 'Inside the existing group.',
+                summaryPinned: false,
+                status: 'ready',
+                parts: [{ id: 'p_sp_1', text: 'Inside the existing group.' }],
+                source: null,
+                svg: null,
+              },
+              {
+                id: 'c_sp_2',
+                kind: 'note',
+                x: 420,
+                y: 120,
+                width: 300,
+                groupId: 'g_sp_1',
+                title: 'Grouped Second',
+                summary: 'Also inside the existing group.',
+                summaryPinned: false,
+                status: 'ready',
+                parts: [{ id: 'p_sp_2', text: 'Also inside the existing group.' }],
+                source: null,
+                svg: null,
+              },
+              {
+                id: 'c_sp_free',
+                kind: 'note',
+                x: 860,
+                y: 120,
+                width: 300,
+                groupId: null,
+                title: 'Free Card',
+                summary: 'Ungrouped note ready to color, link, or drag into group.',
+                summaryPinned: false,
+                status: 'ready',
+                parts: [{ id: 'p_sp_free', text: 'Ungrouped note ready to color, link, or drag into group.' }],
+                source: null,
+                svg: null,
+              },
+            ],
+            groups: [{ id: 'g_sp_1', label: 'Core Cluster', cardIds: ['c_sp_1', 'c_sp_2'] }],
+            edges: [],
+            history: [],
+          }),
+        },
+      })
+    );
+  });
+  await page.waitForTimeout(80);
+  await page.evaluate(() => window.__SC__.setView({ S: 0.85, PX: 40, PY: 80 }));
+  await page.waitForTimeout(80);
+
+  // 3a. Card More menu manual color swatch (zero LLM call)
+  await page.evaluate(() => {
+    window.__out.length = 0;
+  });
+  await page.click('.card[data-id="c_sp_free"] button[data-a="more"]');
+  await page.waitForTimeout(60);
+  await page.click('.card[data-id="c_sp_free"] button[data-card-swatch="amber"]');
+  await page.waitForTimeout(80);
+  const cardColorState = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    const card = d.cards.find(c => c.id === 'c_sp_free');
+    const el = document.querySelector('.card[data-id="c_sp_free"]');
+    const llmCalls = window.__out.filter(m => m.type === 'llm').length;
+    return {
+      modelAccent: card?.attributes?.accent,
+      domAccent: el?.getAttribute('data-accent'),
+      llmCalls,
+    };
+  });
+  ok(
+    'card More menu color swatch sets manual accent with zero LLM calls',
+    cardColorState.modelAccent === 'amber' &&
+      cardColorState.domAccent === 'amber' &&
+      cardColorState.llmCalls === 0,
+    JSON.stringify(cardColorState)
+  );
+
+  // 3b. SelectionBar manual Color popover (unclipped) + Manual Link button (zero LLM call)
+  await page.keyboard.down('Shift');
+  await page.click('.card[data-id="c_sp_2"] .hd');
+  await page.click('.card[data-id="c_sp_free"] .hd');
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(60);
+
+  await page.evaluate(() => {
+    window.__out.length = 0;
+  });
+  await page.click('[data-sel="color"]');
+  await page.waitForTimeout(60);
+  const colorPopCheck = await page.evaluate(() => {
+    const pop = document.querySelector('[data-sel-color-pop="1"]');
+    if (!pop) return { visible: false };
+    const r = pop.getBoundingClientRect();
+    return {
+      visible: r.width > 120 && r.height >= 24,
+      withinViewport: r.top >= 0 && r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+    };
+  });
+  await page.click('[data-sel-color-pop="1"] [data-swatch="teal"]');
+  await page.waitForTimeout(60);
+  await page.click('[data-sel="link"]');
+  await page.waitForTimeout(80);
+  const selManualState = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    const c2 = d.cards.find(c => c.id === 'c_sp_2');
+    const cf = d.cards.find(c => c.id === 'c_sp_free');
+    const manualEdge = d.edges.find(e => e.kind === 'manual');
+    const llmCalls = window.__out.filter(m => m.type === 'llm').length;
+    return {
+      c2Accent: c2?.attributes?.accent,
+      cfAccent: cf?.attributes?.accent,
+      manualEdge,
+      llmCalls,
+    };
+  });
+  ok(
+    'SelectionBar manual Color popover is unclipped and Link connects 2 notes with a solid manual edge and zero LLM calls',
+    colorPopCheck.visible &&
+      colorPopCheck.withinViewport &&
+      selManualState.c2Accent === 'teal' &&
+      selManualState.cfAccent === 'teal' &&
+      selManualState.manualEdge?.style === 'solid' &&
+      selManualState.llmCalls === 0,
+    JSON.stringify({ colorPopCheck, selManualState })
+  );
+
+  // 3c. MergeSheet renders all 5 buttons (including Link) with zero horizontal overflow
+  await page.click('[data-sel="merge"]');
+  await page.waitForTimeout(60);
+  const merge5Check = await page.evaluate(() => {
+    const sheet = document.getElementById('intent');
+    if (!sheet) return { open: false };
+    const sr = sheet.getBoundingClientRect();
+    const btns = [...sheet.querySelectorAll('.ib button')];
+    const maxOverflow = Math.max(...btns.map(b => b.getBoundingClientRect().right - sr.right));
+    return {
+      open: true,
+      btnCount: btns.length,
+      hasLinkBtn: Boolean(sheet.querySelector('[data-i="link"]')),
+      maxOverflow,
+    };
+  });
+  await page.click('#itx');
+  await page.waitForTimeout(60);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(60);
+  ok(
+    'MergeSheet displays all 5 options including Link with zero horizontal overflow',
+    merge5Check.open && merge5Check.btnCount === 5 && merge5Check.hasLinkBtn && merge5Check.maxOverflow <= 1,
+    JSON.stringify(merge5Check)
+  );
+
+  // 3d. Drag ungrouped card into existing expanded group box -> highlights drop target & joins group
+  const dragTargets = await page.evaluate(() => {
+    const freeHd = document.querySelector('.card[data-id="c_sp_free"] .hd').getBoundingClientRect();
+    const gb = document.querySelector('#lk .gb').getBoundingClientRect();
+    return {
+      fromX: freeHd.x + freeHd.width / 2,
+      fromY: freeHd.y + freeHd.height / 2,
+      // Drop inside the lower-center of the group frame (not directly overlapping card center to avoid merge)
+      toX: gb.x + gb.width * 0.5,
+      toY: gb.y + gb.height - 14,
+    };
+  });
+  await page.mouse.move(dragTargets.fromX, dragTargets.fromY);
+  await page.mouse.down();
+  await page.mouse.move(dragTargets.toX, dragTargets.toY, { steps: 10 });
+  await page.waitForTimeout(50);
+  const dropHighlightActive = await page.evaluate(() =>
+    Boolean(document.querySelector('#lk .gb.gb-drop-target'))
+  );
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  const afterGroupDrop = await page.evaluate(() => {
+    const d = window.__SC__.getDoc();
+    return {
+      freeGroupId: d.cards.find(c => c.id === 'c_sp_free')?.groupId,
+      mergeSheetOpen: Boolean(document.getElementById('intent')),
+    };
+  });
+  ok(
+    'dragging an ungrouped card into an expanded group box highlights drop target and joins the group',
+    dropHighlightActive && afterGroupDrop.freeGroupId === 'g_sp_1' && !afterGroupDrop.mergeSheetOpen,
+    JSON.stringify({ dropHighlightActive, afterGroupDrop })
+  );
+
+  // 3e. Ctrl+A selects all, Ctrl+D duplicates selection, Ctrl+Z / Ctrl+Shift+Z send host undo/redo
+  await page.keyboard.press('Control+a');
+  await page.waitForTimeout(60);
+  const selectAllCount = await page.evaluate(() => document.querySelectorAll('.card.selected').length);
+
+  await page.keyboard.press('Control+d');
+  await page.waitForTimeout(80);
+  const afterDup = await page.evaluate(() => ({
+    totalCards: window.__SC__.getDoc().cards.length,
+    selectedCount: document.querySelectorAll('.card.selected').length,
+  }));
+
+  await page.evaluate(() => {
+    window.__out.length = 0;
+  });
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+Shift+Z');
+  await page.waitForTimeout(60);
+  const undoRedoTypes = await page.evaluate(() =>
+    window.__out.filter(m => m.type === 'undo' || m.type === 'redo').map(m => m.type)
+  );
+  ok(
+    'Ctrl+A selects all notes, Ctrl+D duplicates selection, and Ctrl+Z / Ctrl+Shift+Z trigger host undo/redo',
+    selectAllCount === 3 &&
+      afterDup.totalCards === 6 &&
+      afterDup.selectedCount === 3 &&
+      undoRedoTypes.includes('undo') &&
+      undoRedoTypes.includes('redo'),
+    JSON.stringify({ selectAllCount, afterDup, undoRedoTypes })
+  );
+
+  // 3f. XSS-safe Markdown rendering in ThreadDrawer
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  await page.click('#ask-btn');
+  await page.waitForTimeout(80);
+  await page.fill('[data-thread-input="1"]', 'Please respond with TEST_MARKDOWN_XSS');
+  await page.click('[data-thread-send="1"]');
+  await page.waitForTimeout(160);
+  const mdCheck = await page.evaluate(() => {
+    const bubble = document.querySelector('.thread-turn.assistant .md-view');
+    return {
+      hasView: Boolean(bubble),
+      hasStrong: Boolean(bubble?.querySelector('strong')),
+      hasCode: Boolean(bubble?.querySelector('code')),
+      hasList: (bubble?.querySelectorAll('ul.md-list li').length || 0) === 2,
+      hasScriptTag: Boolean(bubble?.querySelector('script')),
+      xssFired: Boolean(window.__xssFired),
+    };
+  });
+  ok(
+    'Ask & Debate renders rich Markdown (bold, code, lists) safely without executing injected script tags',
+    mdCheck.hasView &&
+      mdCheck.hasStrong &&
+      mdCheck.hasCode &&
+      mdCheck.hasList &&
+      !mdCheck.hasScriptTag &&
+      !mdCheck.xssFired,
+    JSON.stringify(mdCheck)
   );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));

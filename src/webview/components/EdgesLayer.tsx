@@ -32,6 +32,7 @@ export interface EdgesLayerProps {
   viewportBounds?: WorldBounds | null;
   hideLinks?: boolean;
   hoveredCardId: string | null;
+  dropGroupId?: string | null;
   selectedIds: Set<string>;
   hiddenCardIds: Set<string>;
   measuredHeights: Map<string, number>;
@@ -51,6 +52,7 @@ export function EdgesLayer({
   viewportBounds,
   hideLinks = false,
   hoveredCardId,
+  dropGroupId = null,
   selectedIds,
   hiddenCardIds,
   measuredHeights,
@@ -90,7 +92,14 @@ export function EdgesLayer({
           const hBox = bbox.y1 - bbox.y0 + 44;
           return (
             <g key={g.id}>
-              <rect class="gb" x={x0} y={y0} width={w} height={hBox} rx={18} />
+              <rect
+                class={dropGroupId === g.id ? 'gb gb-drop-target' : 'gb'}
+                x={x0}
+                y={y0}
+                width={w}
+                height={hBox}
+                rx={18}
+              />
             </g>
           );
         })}

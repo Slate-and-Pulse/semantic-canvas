@@ -1,11 +1,21 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ParsedUnfoldItem, splitSentences } from '../../shared/parsers';
-import { Card, LensPreset, UnfoldMode } from '../../shared/schema';
+import { Card, LensPreset, SemanticAccent, UnfoldMode } from '../../shared/schema';
 import { Icon } from '../icons';
 import { DEFAULT_CARD_WIDTH } from '../layout';
+import { MarkdownView } from '../markdown';
 import { LensPicker } from './LensPicker';
 import { PreviewDrawer } from './PreviewDrawer';
+
+const CARD_SWATCHES: { id: SemanticAccent; label: string }[] = [
+  { id: 'blue', label: 'Blue' },
+  { id: 'teal', label: 'Teal' },
+  { id: 'amber', label: 'Amber' },
+  { id: 'rose', label: 'Rose' },
+  { id: 'purple', label: 'Purple' },
+  { id: 'neutral', label: 'Neutral' },
+];
 
 export interface PendingPreview {
   mode: UnfoldMode;
@@ -75,6 +85,7 @@ export interface CardViewProps {
   onDetachLens: (cardId: string, lensIdx: number) => void;
   onToggleBranchCollapse: (cardId: string) => void;
   onGenerateImage: (cardId: string) => void;
+  onSetAccent: (cardId: string, accent: SemanticAccent | null) => void;
   onBack: (cardId: string) => void;
   onOriginals: (cardId: string) => void;
   onFlattenToCleanNote: (cardId: string, activeLensIndex: number) => void;
@@ -639,6 +650,40 @@ export function CardView(props: CardViewProps) {
                     </span>
                   </button>
                 )}
+                <div class="submenu-swatches" data-card-swatches="1">
+                  <span class="submenu-swatch-label">Color</span>
+                  <div class="swatch-row">
+                    {CARD_SWATCHES.map(sw => (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        class={`swatch-dot swatch-${sw.id}${card.attributes?.accent === sw.id ? ' on' : ''}`}
+                        data-card-swatch={sw.id}
+                        title={`Set color: ${sw.label}`}
+                        aria-label={`Set color ${sw.label}`}
+                        onClick={() => {
+                          props.onSetAccent(card.id, sw.id);
+                          props.onToggleMenu(card.id, 'more');
+                        }}
+                      />
+                    ))}
+                    {card.attributes?.accent && (
+                      <button
+                        type="button"
+                        class="swatch-dot swatch-clear"
+                        data-card-swatch="clear"
+                        title="Clear color"
+                        aria-label="Clear color"
+                        onClick={() => {
+                          props.onSetAccent(card.id, null);
+                          props.onToggleMenu(card.id, 'more');
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -939,7 +984,7 @@ export function CardView(props: CardViewProps) {
 
           {activeLens && (
             <div class="lens-body selectable">
-              {level === 2 && <p class="lens-prose">{activeLens.body}</p>}
+              {level === 2 && <MarkdownView text={activeLens.body} className="lens-prose" />}
               {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
                 <ul class="lens-points">
                   {activeLens.keyPoints.map((pt, i) => (
@@ -967,9 +1012,9 @@ export function CardView(props: CardViewProps) {
                 <textarea
                   data-i={idx}
                   data-card-id={card.id}
+                  placeholder="Write your idea…"
                   class={activePartIds.has(part.id) ? 'hl' : undefined}
                   rows={2}
-                  placeholder="Write here"
                   readOnly={props.isArrangeMode}
                   value={part.text}
                   onFocus={() => setEditingPartIdx(idx)}
