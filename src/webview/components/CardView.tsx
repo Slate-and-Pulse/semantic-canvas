@@ -93,16 +93,6 @@ export interface CardViewProps {
   onPartTextBlur: (cardId: string) => void;
 }
 
-const MAX_INLINE_TEXTAREA_H = 240;
-
-function autoGrow(el: HTMLTextAreaElement | null) {
-  if (!el) return;
-  el.style.height = 'auto';
-  const nextH = Math.min(MAX_INLINE_TEXTAREA_H, el.scrollHeight);
-  el.style.height = `${nextH}px`;
-  el.style.overflowY = el.scrollHeight > MAX_INLINE_TEXTAREA_H ? 'auto' : 'hidden';
-}
-
 export function CardView(props: CardViewProps) {
   const { card, level, scale } = props;
   const elRef = useRef<HTMLDivElement | null>(null);
@@ -116,9 +106,6 @@ export function CardView(props: CardViewProps) {
   useEffect(() => {
     const el = elRef.current;
     if (!el || props.isHidden) return;
-    if (level === 2 || props.isEditingSummary) {
-      el.querySelectorAll('textarea').forEach(ta => autoGrow(ta as HTMLTextAreaElement));
-    }
     props.onMeasureHeight(card.id, el.offsetHeight);
   }, [
     abstractScaleBucket,
@@ -156,7 +143,6 @@ export function CardView(props: CardViewProps) {
   useEffect(() => {
     if (props.isEditingSummary && summaryTaRef.current) {
       const ta = summaryTaRef.current;
-      autoGrow(ta);
       ta.focus();
       ta.selectionStart = ta.value.length;
     }
@@ -294,6 +280,7 @@ export function CardView(props: CardViewProps) {
                 style={{ fontSize: `${Math.min(16 / scale, 40).toFixed(1)}px` }}
                 onKeyDown={e => {
                   if (e.key === 'Enter') {
+                    if (e.isComposing || e.keyCode === 229) return;
                     e.preventDefault();
                     e.currentTarget.blur();
                   } else if (e.key === 'Escape') {
@@ -348,6 +335,7 @@ export function CardView(props: CardViewProps) {
                   placeholder="Card title"
                   onKeyDown={e => {
                     if (e.key === 'Enter') {
+                      if (e.isComposing || e.keyCode === 229) return;
                       e.preventDefault();
                       e.currentTarget.blur();
                     } else if (e.key === 'Escape') {
@@ -941,7 +929,6 @@ export function CardView(props: CardViewProps) {
                   data-s="1"
                   rows={3}
                   defaultValue={card.summary}
-                  onInput={e => autoGrow(e.currentTarget)}
                   onKeyDown={e => {
                     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                       e.preventDefault();
@@ -1019,7 +1006,6 @@ export function CardView(props: CardViewProps) {
                   value={part.text}
                   onFocus={() => setEditingPartIdx(idx)}
                   onInput={e => {
-                    autoGrow(e.currentTarget);
                     props.onPartTextChange(card.id, idx, e.currentTarget.value);
                   }}
                   onKeyDown={e => {

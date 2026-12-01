@@ -76,7 +76,11 @@ export function ViewTabsBar({
                   onInput={e => setDraft(e.currentTarget.value)}
                   onBlur={commitRename}
                   onKeyDown={e => {
-                    if (e.key === 'Enter') commitRename();
+                    if (e.key === 'Enter') {
+                      if (e.isComposing || e.keyCode === 229) return;
+                      e.preventDefault();
+                      commitRename();
+                    }
                     if (e.key === 'Escape') setEditingId(null);
                   }}
                 />

@@ -147,7 +147,11 @@ export function ArrangeBar({
                   placeholder="Custom criterion…"
                   onInput={e => setCustomCriterion(e.currentTarget.value)}
                   onKeyDown={e => {
-                    if (e.key === 'Enter') submitCustom();
+                    if (e.key === 'Enter') {
+                      if (e.isComposing || e.keyCode === 229) return;
+                      e.preventDefault();
+                      submitCustom();
+                    }
                   }}
                 />
                 <button

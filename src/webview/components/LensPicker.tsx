@@ -72,7 +72,11 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
           placeholder="Custom lens prompt (e.g. 'Summarize for a CFO')…"
           onInput={e => setCustomPrompt(e.currentTarget.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter') submitCustom();
+            if (e.key === 'Enter') {
+              if (e.isComposing || e.keyCode === 229) return;
+              e.preventDefault();
+              submitCustom();
+            }
             if (e.key === 'Escape') onClose();
           }}
         />

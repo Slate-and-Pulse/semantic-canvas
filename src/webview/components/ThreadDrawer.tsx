@@ -279,6 +279,7 @@ export function ThreadDrawer({
           onInput={e => setDraft(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.isComposing || e.keyCode === 229) return;
               e.preventDefault();
               submit();
             }

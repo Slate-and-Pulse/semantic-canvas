@@ -1746,6 +1746,14 @@ textarea:first-of-type {
   border-top: 0;
 }
 
+.card textarea {
+  field-sizing: content;
+  height: auto;
+  min-block-size: 2.6lh;
+  max-block-size: 240px;
+  overflow-y: auto;
+}
+
 textarea:focus,
 textarea.hl {
   background: var(--accbg);

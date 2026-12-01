@@ -5223,6 +5223,7 @@ export function App() {
                         onPointerDown={e => e.stopPropagation()}
                         onKeyDown={e => {
                           if (e.key === 'Enter') {
+                            if (e.isComposing || e.keyCode === 229) return;
                             e.preventDefault();
                             e.currentTarget.blur();
                           } else if (e.key === 'Escape') {
