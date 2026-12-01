@@ -12,6 +12,20 @@ class LanguageModelError extends Error {
   }
 }
 
+class LanguageModelTextPart {
+  value: string;
+  constructor(value: string) {
+    this.value = value;
+  }
+}
+
+class LanguageModelToolResult {
+  content: unknown[];
+  constructor(content: unknown[]) {
+    this.content = content;
+  }
+}
+
 class Range {
   start: { line: number; character: number };
   end: { line: number; character: number };
@@ -39,13 +53,24 @@ class CancellationTokenSource {
 const Uri = {
   parse: (s: string) => {
     const m = /^([a-z][a-z0-9+.-]*):(?:\/\/)?(.*)$/i.exec(s) || [];
-    return { scheme: m[1] || 'file', path: '/' + (m[2] || ''), toString: () => s };
+    const p = '/' + (m[2] || '');
+    return { scheme: m[1] || 'file', path: p, fsPath: p, toString: () => s };
   },
-  joinPath: (b: { scheme: string; path: string }, ...parts: string[]) => ({
-    scheme: b.scheme,
-    path: [b.path, ...parts].join('/'),
-    toString: () => b.scheme + '://' + [b.path, ...parts].join('/'),
+  file: (p: string) => ({
+    scheme: 'file',
+    path: p,
+    fsPath: p,
+    toString: () => 'file://' + p,
   }),
+  joinPath: (b: { scheme: string; path: string }, ...parts: string[]) => {
+    const joined = [b.path.replace(/\/$/, ''), ...parts].join('/');
+    return {
+      scheme: b.scheme,
+      path: joined,
+      fsPath: joined,
+      toString: () => b.scheme + '://' + joined,
+    };
+  },
 };
 
 interface FakeModel {
@@ -81,6 +106,10 @@ const state = {
   warnings: [] as string[],
   activeTextEditor: undefined as unknown,
   changeHandlers: [] as ((e: { document: unknown }) => void)[],
+  tools: {} as Record<string, { invoke: (opts: { input: unknown }, token?: unknown) => Promise<{ content: { value: string }[] }> }>,
+  virtualFs: new Map<string, Uint8Array>(),
+  textDocuments: [] as unknown[],
+  clipboardWrites: [] as string[],
 };
 
 function makeModel(
@@ -107,6 +136,8 @@ function makeModel(
 
 const vscodeMock = {
   LanguageModelError,
+  LanguageModelTextPart,
+  LanguageModelToolResult,
   Range,
   WorkspaceEdit,
   CancellationTokenSource,
@@ -121,9 +152,22 @@ const vscodeMock = {
         m => (!sel.vendor || m.vendor === sel.vendor) && (!sel.family || m.family === sel.family)
       );
     },
+    registerTool: (
+      name: string,
+      tool: { invoke: (opts: { input: unknown }, token?: unknown) => Promise<{ content: { value: string }[] }> }
+    ) => {
+      state.tools[name] = tool;
+      return { dispose() {} };
+    },
   },
   workspace: {
     workspaceFolders: [{ uri: Uri.parse('file://ws') }],
+    get textDocuments() {
+      return state.textDocuments;
+    },
+    asRelativePath: (u: { path?: string; fsPath?: string }) =>
+      (u.path || u.fsPath || '').replace(/^\/ws\//, ''),
+    findFiles: async () => [],
     getConfiguration: () => ({
       get: (k: string, def?: unknown) => (k in state.cfg ? state.cfg[k] : def),
       update: async (k: string, v: unknown) => {
@@ -147,11 +191,18 @@ const vscodeMock = {
       return opts;
     },
     fs: {
-      stat: async () => {
+      stat: async (u: { toString(): string }) => {
+        if (state.virtualFs.has(u.toString())) return { size: state.virtualFs.get(u.toString())!.byteLength };
         throw new Error('nope');
       },
-      writeFile: async () => {},
-      readFile: async () => new TextEncoder().encode('# Heading\n\nSection body text here.'),
+      writeFile: async (u: { toString(): string }, bytes: Uint8Array) => {
+        state.virtualFs.set(u.toString(), bytes);
+      },
+      readFile: async (u: { toString(): string }) => {
+        const hit = state.virtualFs.get(u.toString());
+        if (hit) return hit;
+        return new TextEncoder().encode('# Heading\n\nSection body text here.');
+      },
     },
   },
   window: {
@@ -193,7 +244,12 @@ const vscodeMock = {
     openExternal: async (u: { toString(): string }) => {
       state.external.push(u.toString());
     },
-    clipboard: { readText: async () => 'clipboard text' },
+    clipboard: {
+      readText: async () => 'clipboard text',
+      writeText: async (t: string) => {
+        state.clipboardWrites.push(t);
+      },
+    },
   },
 };
 
@@ -267,7 +323,7 @@ describe('extension host', () => {
   });
   const ed = createFakeEditor(emptyV2);
 
-  it('registers custom editor and all 6 commands', () => {
+  it('registers custom editor, all 7 commands, and all 4 native LM tools', () => {
     assert.equal(state.provider?.id, 'semanticCanvas.editor');
     for (const cmd of [
       'new',
@@ -276,8 +332,17 @@ describe('extension host', () => {
       'importUrl',
       'synthesizeToMarkdown',
       'selectModel',
+      'installAgentSkill',
     ]) {
       assert.ok(state.commands[`semanticCanvas.${cmd}`], cmd);
+    }
+    for (const toolName of [
+      'semcanvas_read',
+      'semcanvas_create',
+      'semcanvas_edit',
+      'semcanvas_export_markdown',
+    ]) {
+      assert.ok(state.tools[toolName], toolName);
     }
   });
 
@@ -567,5 +632,70 @@ describe('extension host', () => {
 
     // Reset models
     state.models = [makeModel('gpt-4o', 'copilot')];
+  });
+
+  it('supports native VS Code LM tools (create, read, live-synced edit, export) and installAgentSkill', async () => {
+    // 1. Create a brand-new .semcanvas board via semcanvas_create
+    state.executedCommands.length = 0;
+    const createRes = await state.tools.semcanvas_create.invoke({
+      input: {
+        path: 'design.semcanvas',
+        goal: 'Plan v0.2.4 agent tooling',
+        addCards: [
+          { ref: 'lm', title: 'VS Code LM Tools', summary: 'Native registerTool integration.', accent: 'teal' },
+          { ref: 'cli', title: 'CLI Harness', summary: 'Zero-dep terminal CLI.', accent: 'blue' },
+        ],
+        addEdges: [{ from: 'lm', to: 'cli', label: 'shares engine' }],
+      },
+    });
+    const created = JSON.parse(createRes.content[0].value);
+    assert.equal(created.addedCardIds.length, 2);
+    assert.equal(created.addedEdgeIds.length, 1);
+    assert.ok(state.executedCommands.includes('vscode.openWith'));
+
+    // 2. Read compact digest via semcanvas_read
+    const readRes = await state.tools.semcanvas_read.invoke({
+      input: { path: 'design.semcanvas' },
+    });
+    const digest = JSON.parse(readRes.content[0].value);
+    assert.equal(digest.goal, 'Plan v0.2.4 agent tooling');
+    assert.equal(digest.cards.length, 2);
+    assert.equal(digest.edges[0].label, 'shares engine');
+
+    // 3. Edit the live open active canvas via WorkspaceEdit (instant webview push)
+    state.textDocuments = [ed.doc];
+    ed.doc.text = emptyV2;
+    ed.posted.length = 0;
+    const editRes = await state.tools.semcanvas_edit.invoke({
+      input: {
+        setGoal: 'Live synced from agent',
+        addCards: [{ ref: 'n1', title: 'Live Card', summary: 'Pushed directly into open canvas.' }],
+      },
+    });
+    const edited = JSON.parse(editRes.content[0].value);
+    assert.equal(edited.liveSynced, true);
+    assert.equal(edited.addedCardIds.length, 1);
+    assert.ok(ed.posted.some(m => m.type === 'load' && String(m.text).includes('Live Card')));
+
+    // 4. Export Markdown via semcanvas_export_markdown
+    const expRes = await state.tools.semcanvas_export_markdown.invoke({
+      input: { path: 'design.semcanvas' },
+    });
+    assert.ok(expRes.content[0].value.includes('VS Code LM Tools'));
+    assert.ok(expRes.content[0].value.includes('shares engine'));
+
+    // 5. Install Agent Skill command writes personalized SKILL.md into workspace .github/skills/
+    const bundledSkillUri = Uri.joinPath(ctx.extensionUri, 'skills', 'semantic-canvas', 'SKILL.md');
+    state.virtualFs.set(
+      bundledSkillUri.toString(),
+      new TextEncoder().encode('# Semantic Canvas Skill\nRun: node "<SEMCANVAS_CLI_PATH>" inspect\n')
+    );
+    await state.commands['semanticCanvas.installAgentSkill']();
+    const installedUri = Uri.joinPath(Uri.parse('file://ws'), '.github', 'skills', 'semantic-canvas', 'SKILL.md');
+    const installedBytes = state.virtualFs.get(installedUri.toString());
+    assert.ok(installedBytes, 'installAgentSkill should write .github/skills/semantic-canvas/SKILL.md');
+    const installedText = new TextDecoder().decode(installedBytes!);
+    assert.ok(installedText.includes('/ext/dist/cli.js'), 'should inject concrete CLI path');
+    state.textDocuments = [];
   });
 });

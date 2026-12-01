@@ -1,4 +1,9 @@
 import * as vscode from 'vscode';
+import {
+  createSemanticCanvasTools,
+  installAgentSkillCommand,
+  registerSemanticCanvasTools,
+} from './agentTools';
 import { CanvasEditorManager, VIEW_TYPE, buildWebviewHtml } from './editor';
 import { openMarkdownDocument } from './export';
 import {
@@ -43,7 +48,11 @@ export function activate(ctx: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand('semanticCanvas.selectModel', () =>
       selectModelCommand(() => manager.broadcastConfig())
-    )
+    ),
+    vscode.commands.registerCommand('semanticCanvas.installAgentSkill', () =>
+      installAgentSkillCommand(ctx.extensionUri)
+    ),
+    ...registerSemanticCanvasTools(manager, log)
   );
 }
 
@@ -59,4 +68,6 @@ export const _test = {
   getHostConfigState,
   openMarkdownDocument,
   LlmQueue,
+  createSemanticCanvasTools,
+  installAgentSkillCommand,
 };

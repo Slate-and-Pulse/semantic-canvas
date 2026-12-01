@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
+import {
+  applyAgentOperations,
+  buildMarkdownFromCanvas,
+  summarizeCanvasForAgent,
+  validateCanvas,
+} from '../src/shared/agentOps';
 import { buildContextDigest } from '../src/shared/contextBudget';
 import { runDemoPrompt } from '../src/shared/demoProvider';
 import { computeCardContentHash } from '../src/shared/hash';
@@ -968,6 +978,151 @@ describe('v0.2.4 Manual Links & Ergonomics', () => {
     if (parsed.ok) {
       assert.equal(parsed.doc.cards[0].parts[0].text, '');
       assert.equal(parsed.doc.cards[0].summary, '');
+    }
+  });
+});
+
+describe('v0.2.4 Agent-Native Operations & CLI Harness', () => {
+  it('applies atomic batch operations with ref aliases, groups, manual links, 2D quadrant view, and zero overlaps', () => {
+    const res = applyAgentOperations(createEmptyCanvas('cv_agent'), {
+      setGoal: 'Evaluate API auth architecture',
+      addCards: [
+        {
+          ref: 'jwt',
+          title: 'Stateless JWTs',
+          summary: 'Zero DB lookup per request.',
+          text: 'Short-lived access tokens with rotating refresh tokens.',
+          accent: 'teal',
+          role: 'Option',
+        },
+        {
+          ref: 'redis',
+          title: 'Redis Sessions',
+          summary: 'Instant server-side revocation.',
+          text: 'Opaque session IDs stored in Redis.',
+          accent: 'blue',
+          role: 'Option',
+        },
+        {
+          ref: 'risk',
+          title: 'Token Theft Risk',
+          summary: 'Leaked JWTs stay valid until TTL expires.',
+          accent: 'rose',
+          role: 'Risk',
+        },
+      ],
+      addGroups: [
+        { label: 'Auth Options', cardIds: ['jwt', 'redis'] },
+        { label: 'Security Risks', cardIds: ['risk'] },
+      ],
+      addEdges: [{ from: 'risk', to: 'jwt', label: 'threatens' }],
+      addQuadrantView: {
+        name: 'Effort × Impact',
+        xLow: 'Low Effort',
+        xHigh: 'High Effort',
+        yLow: 'Low Impact',
+        yHigh: 'High Impact',
+        scores: [
+          { cardId: 'jwt', x: 0.3, y: 0.85 },
+          { cardId: 'redis', x: 0.6, y: 0.78 },
+          { cardId: 'risk', x: 0.25, y: 0.9 },
+        ],
+      },
+      layout: 'groups',
+    });
+
+    assert.equal(res.addedCardIds.length, 3);
+    assert.equal(res.addedGroupIds.length, 2);
+    assert.equal(res.addedEdgeIds.length, 1);
+    assert.equal(res.warnings.length, 0);
+    assert.equal(res.doc.goal, 'Evaluate API auth architecture');
+    assert.equal(res.doc.views?.length, 2);
+    assert.equal(res.doc.views?.[1].name, 'Effort × Impact');
+
+    // Zero validation errors or spatial overlaps
+    const issues = validateCanvas(res.doc);
+    assert.equal(issues.length, 0, `expected zero issues, got: ${JSON.stringify(issues)}`);
+
+    // Compact digest strips prose by default, includes it when cardIds specified
+    const overview = summarizeCanvasForAgent(res.doc);
+    assert.equal(overview.cards.length, 3);
+    assert.equal(overview.cards[0].text, undefined);
+    const detail = summarizeCanvasForAgent(res.doc, { cardIds: [res.refMap.jwt] });
+    assert.equal(detail.cards.length, 1);
+    assert.ok(detail.cards[0].text?.includes('rotating refresh tokens'));
+
+    // Update + delete strips dangling edge cleanly
+    const res2 = applyAgentOperations(res.doc, {
+      updateCards: [{ id: res.refMap.jwt, appendText: 'Also add JWKS rotation.', accent: 'purple' }],
+      deleteCardIds: [res.refMap.risk],
+    });
+    assert.equal(res2.doc.cards.length, 2);
+    assert.equal(res2.doc.edges.length, 0);
+    const jwtCard = res2.doc.cards.find(c => c.id === res.refMap.jwt)!;
+    assert.equal(jwtCard.attributes?.accent, 'purple');
+    assert.ok(jwtCard.parts[0].text.includes('JWKS rotation'));
+
+    // Markdown export includes goal & headings
+    const md = buildMarkdownFromCanvas(res.doc);
+    assert.ok(md.includes('**Goal:** Evaluate API auth architecture'));
+    assert.ok(md.includes('## Auth Options'));
+    assert.ok(md.includes('## Connections'));
+    assert.ok(md.includes('threatens'));
+  });
+
+  it('runs the zero-dependency dist/cli.js harness end-to-end (create, inspect, import-md, export-md, validate)', () => {
+    const cliPath = path.resolve('dist/cli.js');
+    assert.ok(fs.existsSync(cliPath), 'dist/cli.js must exist after build');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'semcanvas-cli-test-'));
+    try {
+      const canvasFile = path.join(tmpDir, 'arch.semcanvas');
+      const opsJson = JSON.stringify({
+        addCards: [
+          { ref: 'a', title: 'Gateway', summary: 'Handles auth and rate limits.', accent: 'blue' },
+          { ref: 'b', title: 'Worker Pool', summary: 'Executes async background jobs.', accent: 'teal' },
+        ],
+        addEdges: [{ from: 'a', to: 'b', label: 'enqueues' }],
+      });
+
+      const createOut = JSON.parse(
+        execFileSync(process.execPath, [cliPath, 'create', canvasFile, '--goal', 'System map', '--ops-json', opsJson], {
+          encoding: 'utf8',
+        })
+      );
+      assert.equal(createOut.addedCardIds.length, 2);
+      assert.equal(createOut.addedEdgeIds.length, 1);
+
+      const inspectOut = JSON.parse(
+        execFileSync(process.execPath, [cliPath, 'inspect', canvasFile, '--json'], { encoding: 'utf8' })
+      );
+      assert.equal(inspectOut.goal, 'System map');
+      assert.equal(inspectOut.stats.totalCards, 2);
+      assert.equal(inspectOut.edges[0].label, 'enqueues');
+
+      // Import a Markdown checklist
+      const mdPath = path.join(tmpDir, 'tasks.md');
+      fs.writeFileSync(mdPath, '# Sprint\n\n## API\n- [ ] Add rate limit\n- [x] Ship healthcheck\n', 'utf8');
+      const impOut = JSON.parse(
+        execFileSync(process.execPath, [cliPath, 'import-md', canvasFile, mdPath, '--mode', 'list'], {
+          encoding: 'utf8',
+        })
+      );
+      assert.equal(impOut.addedCardIds.length, 2);
+      assert.equal(impOut.addedGroupIds.length, 1);
+
+      // Export Markdown
+      const mdOut = execFileSync(process.execPath, [cliPath, 'export-md', canvasFile], { encoding: 'utf8' });
+      assert.ok(mdOut.includes('Gateway'));
+      assert.ok(mdOut.includes('Add rate limit'));
+
+      // Validate
+      const valOut = JSON.parse(
+        execFileSync(process.execPath, [cliPath, 'validate', canvasFile, '--json'], { encoding: 'utf8' })
+      );
+      assert.equal(valOut.valid, true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

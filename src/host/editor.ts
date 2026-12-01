@@ -283,6 +283,11 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
     await fn(msg => void entry!.webview.postMessage(msg));
   }
 
+  getActiveDocumentUri(): vscode.Uri | null {
+    const entry = this.lastActive || this.registry.values().next().value || null;
+    return entry ? entry.document.uri : null;
+  }
+
   async newCanvasCommand(): Promise<void> {
     const ws = vscode.workspace.workspaceFolders?.[0];
     let uri: vscode.Uri | undefined;

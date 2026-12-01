@@ -2,6 +2,35 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.4] - 2026-12-01
+
+Everyday spatial canvas ergonomics, manual links & color accents, drag-into-group, XSS-safe Markdown rendering, power shortcuts, modern auto-model ranking, and a modularized webview architecture.
+
+### Added
+- **Effortless Canvas Capture & Creation**:
+  - **Double-click empty canvas** to drop a new note directly at the clicked world coordinates and start typing immediately.
+  - **Clean blank notes**: New notes start truly empty with a real `placeholder="Write your idea…"` (instead of literal dummy text) and skip AI abstraction until you type.
+  - **Direct `Ctrl/Cmd+V` smart paste** on the canvas: pasted URLs fetch and open the Import Sheet, Markdown lists and long documents open the Import Sheet with `List Items` auto-detected, and short snippets drop directly onto the board as a new note.
+  - **Drag-and-drop `.md` / `.txt` files** onto the canvas to open them directly in the Import Sheet.
+- **Manual Spatial Control (Zero-LLM)**:
+  - **Manual Link between 2 notes**: Connect any pair of notes via `SelectionBar` or `MergeSheet` with an editable-label curved Bézier edge — no LLM call required.
+  - **Manual 6-color Accent Picker**: Color-code individual notes (`More` menu) or multi-selections (`SelectionBar`) with one click (`Blue`, `Teal`, `Amber`, `Rose`, `Purple`, or clear).
+  - **Drag-into-Group**: Drag an ungrouped note over any existing group box to highlight it and drop the note straight into that group.
+- **Power Keyboard Shortcuts**:
+  - Added `Ctrl/Cmd+A` (select all visible notes), `Ctrl/Cmd+D` (duplicate selected notes neatly offset), and explicit host-bridged `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` (`Ctrl+Y`) undo/redo outside text inputs.
+- **XSS-Safe Lightweight Markdown Rendering**:
+  - Added a zero-dependency, CSP-safe Markdown renderer (`src/webview/markdown.tsx`) for read-only Summary views, Reader lens tabs, and Ask & Debate bubbles (headings, bold/italic, inline code, fenced code blocks, bullets, and safe links), switching cleanly to raw text on edit.
+- **Agent-Native VS Code Tooling, CLI Harness & Bundled Skill**:
+  - Contributed 4 native VS Code Language Model Tools (`semcanvas_read`, `semcanvas_create`, `semcanvas_edit`, `semcanvas_export_markdown`) via `vscode.lm.registerTool` and `contributes.languageModelTools`, enabling Copilot Agent Mode and VS Code Chat agents to inspect token-efficient digests, build overlap-free boards (cards, groups, links, 2D Quadrant views) in one batch call with local `ref` aliases, and live-sync edits directly into open canvases.
+  - Added a zero-dependency CLI harness (`src/cli/semcanvas.ts` → `dist/cli.js`, `bin.semcanvas`) with `inspect`, `create`, `edit`, `import-md`, `export-md`, and `validate --fix` sharing the pure `src/shared/agentOps.ts` engine.
+  - Bundled `skills/semantic-canvas/SKILL.md` and added the `Semantic Canvas: Install Agent Skill & Instructions` command to install it into `.github/skills/` or `.agents/skills/` with one click.
+
+### Changed & Polished
+- **Modern Auto-Model Ranking**: Expanded `scoreModelForTier` in `src/host/lm.ts` to recognize newer flagship and fast model families (`claude-opus-4`, `claude-sonnet-4.5/4.6`, `gpt-5`, `gpt-5-mini/nano`, `claude-haiku-4`, `gemini-2.5` / `gemini-3`).
+- **Modularized Webview Architecture**: Refactored `src/webview/App.tsx` (from 6,556 lines to 3,768 lines) by extracting `<TopToolbar />` (`role="toolbar"` & accessible ARIA menus), `canvasHelpers.ts`, `useKeyboardShortcuts`, `usePointerInteractions`, and `useAiOperations`.
+- **Modern Web Guidance & IME Safety**: Adopted native `field-sizing: content` auto-growing textareas and IME-safe `Enter` guards (`isComposing` / `keyCode === 229`) across webview inputs.
+- **Visual Overlap Polish & Refreshed Docs**: Fixed card/popover visual overlaps, refreshed the README and empty-canvas welcome intro copy, and re-recorded the 3 workflow demo GIFs.
+
 ## [0.2.3] - 2026-11-30
 
 Cleaner, calmer canvas UX, richer in-place descriptions, Markdown bullet/checklist list import, draggable unfolded trays, multi-card selection dragging with live `Shift` modifier feedback, and animated workflow GIFs.
