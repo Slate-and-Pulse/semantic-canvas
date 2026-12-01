@@ -1,5 +1,6 @@
 import { Fragment } from 'preact';
 import { HostConfigState, QueueJobInfo } from '../../shared/protocol';
+import { THEME_PRESETS, ThemeId, normalizeThemeId } from '../../shared/themes';
 import { CanvasMode, EDIT_TIPS } from '../canvasHelpers';
 import { Icon } from '../icons';
 import { JobQueuePill } from './JobQueuePill';
@@ -19,8 +20,7 @@ export interface TopToolbarProps {
   hintHidden: boolean;
   tipIndex: number;
   orgMenuOpen: boolean;
-  expMenuOpen: boolean;
-  cfgOpen: boolean;
+  moreMenuOpen: boolean;
   goalOpen: boolean;
   paletteOpen: boolean;
   helpOpen: boolean;
@@ -41,10 +41,9 @@ export interface TopToolbarProps {
   onOpenToolbarThread: () => void;
   onOpenSynthesize: () => void;
   onSaveCanvas: () => void;
-  onToggleExpMenu: () => void;
+  onToggleMoreMenu: () => void;
   onTogglePalette: () => void;
   onToggleHelp: () => void;
-  onToggleCfg: () => void;
   onCopyMarkdown: () => void;
   onExportJson: () => void;
   onRequestClearCanvas: () => void;
@@ -53,6 +52,8 @@ export interface TopToolbarProps {
   onOpenCustomAxis: () => void;
   onOpenQuadrant: () => void;
   onPickModel: () => void;
+  onConfigureProvider: () => void;
+  onSelectTheme: (theme: ThemeId) => void;
 }
 
 export function TopToolbar({
@@ -68,8 +69,7 @@ export function TopToolbar({
   hintHidden,
   tipIndex,
   orgMenuOpen,
-  expMenuOpen,
-  cfgOpen,
+  moreMenuOpen,
   goalOpen,
   paletteOpen,
   helpOpen,
@@ -90,10 +90,9 @@ export function TopToolbar({
   onOpenToolbarThread,
   onOpenSynthesize,
   onSaveCanvas,
-  onToggleExpMenu,
+  onToggleMoreMenu,
   onTogglePalette,
   onToggleHelp,
-  onToggleCfg,
   onCopyMarkdown,
   onExportJson,
   onRequestClearCanvas,
@@ -102,8 +101,11 @@ export function TopToolbar({
   onOpenCustomAxis,
   onOpenQuadrant,
   onPickModel,
+  onConfigureProvider,
+  onSelectTheme,
 }: TopToolbarProps) {
   const trimmedGoal = goalText.trim();
+  const activeTheme = normalizeThemeId(hostConfig.theme);
 
   return (
     <Fragment>
@@ -279,17 +281,6 @@ export function TopToolbar({
           {hasUnsaved && <span class="unsaved-dot" title="Unsaved changes" />}
         </button>
         <button
-          id="exp-btn"
-          type="button"
-          aria-label="Export, share, or clear canvas"
-          aria-haspopup="menu"
-          aria-expanded={expMenuOpen}
-          title="Export, share, or clear canvas"
-          onClick={onToggleExpMenu}
-        >
-          <Icon name="share" />
-        </button>
-        <button
           id="palette-btn"
           type="button"
           aria-label="Canvas Action Palette"
@@ -312,56 +303,142 @@ export function TopToolbar({
           <Icon name="help" />
         </button>
         <button
-          id="gear"
+          id="more-menu-btn"
           type="button"
-          aria-label="Model settings"
-          aria-expanded={cfgOpen}
-          title="Model settings"
-          onClick={onToggleCfg}
+          aria-label="Canvas menu — export, AI engine, themes & canvas actions"
+          aria-haspopup="menu"
+          aria-expanded={moreMenuOpen}
+          title="Export, AI engine, themes & canvas actions"
+          class={moreMenuOpen ? 'active-top-btn' : undefined}
+          onClick={onToggleMoreMenu}
         >
-          <Icon name="gear" />
-          {!hostConfig.modelAvailable && '!'}
+          <Icon name="more" />
+          {!hostConfig.modelAvailable && (
+            <span class="menu-warn-dot" title="No language model selected" aria-hidden="true">
+              !
+            </span>
+          )}
         </button>
       </div>
 
-      {expMenuOpen && (
-        <div id="expm" role="menu" aria-label="Export and canvas actions" onPointerDown={e => e.stopPropagation()}>
-          <button
-            type="button"
-            role="menuitem"
-            data-exp="synthesize"
-            disabled={isEmptyCanvas}
-            onClick={onOpenSynthesize}
-          >
-            <Icon name="sparkle" /> Synthesize to Markdown…
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-exp="copy-md"
-            disabled={isEmptyCanvas}
-            onClick={onCopyMarkdown}
-          >
-            <Icon name="copy" /> Copy as Markdown
-          </button>
-          <button type="button" role="menuitem" data-exp="json" onClick={onExportJson}>
-            <Icon name="doc" /> Export .semcanvas copy…
-          </button>
-          {mode === 'edit' && !isEmptyCanvas && (
-            <Fragment>
-              <div class="expm-sep" role="separator" />
+      {moreMenuOpen && (
+        <div
+          id="canvas-menu"
+          role="menu"
+          aria-label="Canvas menu"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <div class="cm-section-hd cm-section-hd-first">Export</div>
+          <div class="cm-list">
+            <button
+              type="button"
+              role="menuitem"
+              class="cm-item"
+              data-exp="synthesize"
+              disabled={isEmptyCanvas}
+              onClick={onOpenSynthesize}
+            >
+              <Icon name="sparkle" /> Synthesize to Markdown…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="cm-item"
+              data-exp="copy-md"
+              disabled={isEmptyCanvas}
+              onClick={onCopyMarkdown}
+            >
+              <Icon name="copy" /> Copy as Markdown
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="cm-item"
+              data-exp="json"
+              onClick={onExportJson}
+            >
+              <Icon name="doc" /> Export .semcanvas copy…
+            </button>
+          </div>
+
+          <div class="cm-section-hd">AI Engine</div>
+          <p id="pn" class="cm-status">
+            {hostConfig.modelAvailable
+              ? hostConfig.isDemo
+                ? 'Running in built-in Demo / Offline Mock mode.'
+                : `Reasoning runs on ${hostConfig.modelLabel}.`
+              : 'No language model found. Sign in to GitHub Copilot, configure an API key / Ollama, or switch to Demo mode.'}
+          </p>
+          <div class="cm-actions">
+            <button id="pick" type="button" class="cm-btn-primary" onClick={onPickModel}>
+              Select model…
+            </button>
+            <button
+              id="configure-provider-btn"
+              class="cm-btn-secondary"
+              type="button"
+              onClick={onConfigureProvider}
+              title="Configure OpenRouter, Gemini, OpenAI, Anthropic, or local Ollama"
+            >
+              API keys / Ollama…
+            </button>
+          </div>
+
+          <div class="cm-section-hd">Theme</div>
+          <div class="cm-theme-grid" role="radiogroup" aria-label="Canvas theme">
+            {THEME_PRESETS.map(preset => {
+              const isSelected = activeTheme === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  data-theme-pick={preset.id}
+                  class={`cm-theme-chip${isSelected ? ' active' : ''}`}
+                  title={preset.description}
+                  onClick={() => onSelectTheme(preset.id)}
+                >
+                  <span
+                    class="cm-theme-swatch"
+                    aria-hidden="true"
+                    style={{
+                      background: `linear-gradient(135deg, ${preset.swatch.bg} 50%, ${preset.swatch.acc} 50%)`,
+                    }}
+                  />
+                  <span class="cm-theme-label">
+                    {preset.shortLabel}
+                    {isSelected ? ' ✓' : ''}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div class="cm-section-hd">Canvas</div>
+          <div class="cm-list">
+            <button
+              id="about-btn"
+              type="button"
+              role="menuitem"
+              class="cm-item"
+              onClick={onOpenAbout}
+            >
+              <Icon name="help" /> About Semantic Canvas…
+            </button>
+            {mode === 'edit' && !isEmptyCanvas && (
               <button
                 type="button"
                 role="menuitem"
                 id="clear-btn"
-                class="expm-danger"
+                class="cm-item cm-danger"
                 data-exp="clear"
                 onClick={onRequestClearCanvas}
               >
                 <Icon name="trash" /> Clear entire canvas…
               </button>
-            </Fragment>
-          )}
+            )}
+          </div>
         </div>
       )}
 
@@ -446,31 +523,6 @@ export function TopToolbar({
           >
             <Icon name="quadrant" /> 2D Quadrant…
           </button>
-        </div>
-      )}
-
-      {cfgOpen && (
-        <div id="cfg">
-          <p id="pn">
-            {hostConfig.modelAvailable
-              ? hostConfig.isDemo
-                ? 'Running in built-in Demo / Offline Mock mode.'
-                : `Reasoning runs on ${hostConfig.modelLabel}.`
-              : 'No language model found. Sign in to GitHub Copilot or switch to Demo mode.'}
-          </p>
-          <div class="cfg-actions">
-            <button id="pick" type="button" onClick={onPickModel}>
-              Select language model…
-            </button>
-            <button
-              id="about-btn"
-              class="btn-secondary"
-              type="button"
-              onClick={onOpenAbout}
-            >
-              About…
-            </button>
-          </div>
         </div>
       )}
     </Fragment>

@@ -1,6 +1,19 @@
 import { CardSource, LensPreset } from './schema';
+import { ThemeId } from './themes';
 
 export type ModelTier = 'smart' | 'fast';
+
+export type HostKind = 'vscode' | 'web' | 'viewer';
+
+export type LlmProviderId =
+  | 'auto'
+  | 'vscode-lm'
+  | 'openrouter'
+  | 'gemini'
+  | 'openai'
+  | 'anthropic'
+  | 'openai-compatible'
+  | 'demo';
 
 export interface QueueJobInfo {
   id: number;
@@ -16,6 +29,9 @@ export interface HostConfigState {
   isDemo: boolean;
   maxConcurrentRequests: number;
   lensPresets: LensPreset[];
+  theme?: ThemeId;
+  providerId?: LlmProviderId;
+  hostKind?: HostKind;
 }
 
 export type WebviewToHostMessage =
@@ -30,6 +46,8 @@ export type WebviewToHostMessage =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'pickModel' }
+  | { type: 'configureProvider' }
+  | { type: 'setTheme'; theme: ThemeId }
   | { type: 'open'; src: CardSource | string }
   | { type: 'openMarkdown'; content: string; title?: string }
   | { type: 'saveMarkdown'; content: string; suggestedName?: string }

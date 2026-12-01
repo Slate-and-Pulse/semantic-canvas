@@ -4,7 +4,7 @@ import { HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
 import { createEmptyCanvas, serializeCanvas } from '../shared/schema';
 import { openMarkdownDocument, saveMarkdownDocument } from './export';
 import { WithCanvasFn, importPicker, importUrlCommand, openSource } from './import';
-import { LlmQueue, getHostConfigState, selectModelCommand } from './lm';
+import { LlmQueue, configureProviderCommand, getHostConfigState, selectModelCommand, setThemeId } from './lm';
 
 export const VIEW_TYPE = 'semanticCanvas.editor';
 
@@ -34,6 +34,7 @@ export function buildWebviewHtml(webview: vscode.Webview, extensionUri: vscode.U
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="${distUri('canvas.css')}">
@@ -185,6 +186,13 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
             break;
           case 'pickModel':
             await selectModelCommand(() => this.broadcastConfig());
+            break;
+          case 'configureProvider':
+            await configureProviderCommand(() => this.broadcastConfig());
+            break;
+          case 'setTheme':
+            await setThemeId(msg.theme);
+            await this.broadcastConfig();
             break;
           case 'open':
             await openSource(msg.src);

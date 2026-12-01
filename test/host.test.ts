@@ -698,4 +698,75 @@ describe('extension host', () => {
     assert.ok(installedText.includes('/ext/dist/cli.js'), 'should inject concrete CLI path');
     state.textDocuments = [];
   });
+
+  it('supports SecretStorage BYOK auto-fallback, local Ollama endpoint, and theme persistence (v0.2.5)', async () => {
+    const secretMap = new Map<string, string>();
+    const fakeSecrets = {
+      get: async (k: string) => secretMap.get(k),
+      store: async (k: string, v: string) => {
+        secretMap.set(k, v);
+      },
+      delete: async (k: string) => {
+        secretMap.delete(k);
+      },
+      onDidChange: () => ({ dispose() {} }),
+    };
+    ext._test.initSecretStorage(fakeSecrets as never);
+
+    // 1. Webview HTML includes Modern Web Guidance color-scheme meta tag
+    const html = ext._test.buildWebviewHtml(
+      { asWebviewUri: (u: { path: string }) => 'wv:' + u.path, cspSource: 'wv:' } as never,
+      Uri.file('/ext') as never
+    );
+    assert.ok(html.includes('<meta name="color-scheme" content="light dark">'));
+
+    // 2. Theme persistence via setTheme message & getHostConfigState
+    ed.posted.length = 0;
+    await ed.send({ type: 'setTheme', theme: 'warm-editorial' });
+    assert.equal(state.cfg.theme, 'warm-editorial');
+    assert.equal(ext._test.getThemeId(), 'warm-editorial');
+    const cfgPush = ed.posted.find(m => m.type === 'config') as { config: { theme: string } } | undefined;
+    assert.equal(cfgPush?.config.theme, 'warm-editorial');
+    await ext._test.setThemeId('auto');
+
+    // 3. Auto-fallback to saved OpenRouter BYOK key when vscode.lm has zero models (e.g. Cursor / VSCodium)
+    const prevModels = state.models;
+    state.models = [];
+    state.cfg.provider = 'auto';
+    state.cfg.modelFamily = '';
+    await fakeSecrets.store('semanticCanvas.apiKey.openrouter', 'sk-or-test-key');
+
+    const resolved = await ext._test.pickModel('smart');
+    assert.equal(resolved?.kind, 'external');
+    if (resolved?.kind === 'external') {
+      assert.equal(resolved.provider, 'openrouter');
+      assert.equal(resolved.model, 'anthropic/claude-sonnet-4');
+    }
+
+    const fakeFetch = async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'BYOK hello' } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const out = await ext._test.completePrompt('test', 'smart', { isCancellationRequested: false } as never, fakeFetch);
+    assert.equal(out, 'BYOK hello');
+
+    // 4. Explicit local Ollama (openai-compatible) requires zero API key
+    state.cfg.provider = 'openai-compatible';
+    state.cfg.apiBaseUrl = 'http://localhost:11434/v1';
+    state.cfg.modelFamily = 'llama3.2';
+    const ollamaResolved = await ext._test.pickModel('fast');
+    assert.equal(ollamaResolved?.kind, 'external');
+    if (ollamaResolved?.kind === 'external') {
+      assert.equal(ollamaResolved.provider, 'openai-compatible');
+      assert.equal(ollamaResolved.model, 'llama3.2');
+      assert.equal(ollamaResolved.baseUrl, 'http://localhost:11434/v1');
+    }
+
+    // Restore clean host test state
+    state.cfg.provider = 'auto';
+    state.cfg.modelFamily = '';
+    state.models = prevModels;
+    ext._test.initSecretStorage(null);
+  });
 });

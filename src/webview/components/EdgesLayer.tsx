@@ -29,6 +29,7 @@ export interface EdgesLayerProps {
   quadrant: QuadrantVisual | null;
   scale: number;
   collapsed?: boolean;
+  showGroupBoxes?: boolean;
   viewportBounds?: WorldBounds | null;
   hideLinks?: boolean;
   hoveredCardId: string | null;
@@ -49,6 +50,7 @@ export function EdgesLayer({
   quadrant,
   scale,
   collapsed: collapsedProp,
+  showGroupBoxes = true,
   viewportBounds,
   hideLinks = false,
   hoveredCardId,
@@ -81,6 +83,7 @@ export function EdgesLayer({
   return (
     <svg id="lk" width="1" height="1">
       {!collapsed &&
+        showGroupBoxes &&
         groups.map(g => {
           const visibleMembers = g.cardIds.filter(id => !hiddenCardIds.has(id));
           if (visibleMembers.length === 0) return null;

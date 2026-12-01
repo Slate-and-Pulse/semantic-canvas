@@ -676,3 +676,98 @@ export function resolveVisualOverlaps(
   }
   return out;
 }
+
+/**
+ * Non-destructively tightens oversized vertical gaps between stacked cards when zoomed out
+ * to the Abstract tier (where cards shrink to compact title pills). Preserves horizontal
+ * column alignment, leaves intentionally distant clusters separate, and never mutates
+ * persisted card coordinates.
+ */
+export function compactAbstractVerticalGaps(
+  cards: Card[],
+  hiddenIds: Set<string>,
+  measuredHeights?: Map<string, number>,
+  skipIds?: Set<string>,
+  targetGap = 28,
+  maxCompactableGap = 440
+): Card[] {
+  if (cards.length < 2) return cards;
+
+  const items: Array<{
+    origIdx: number;
+    card: Card;
+    x: number;
+    origY: number;
+    y: number;
+    w: number;
+    h: number;
+  }> = [];
+
+  for (let i = 0; i < cards.length; i += 1) {
+    const c = cards[i];
+    if (hiddenIds.has(c.id) || skipIds?.has(c.id)) continue;
+    const r = getCardRect(c, measuredHeights);
+    items.push({
+      origIdx: i,
+      card: c,
+      x: r.x,
+      origY: r.y,
+      y: r.y,
+      w: r.w,
+      h: r.h,
+    });
+  }
+  if (items.length < 2) return cards;
+
+  items.sort((a, b) => a.origY - b.origY || a.x - b.x || a.card.id.localeCompare(b.card.id));
+
+  let changed = false;
+  for (let i = 1; i < items.length; i += 1) {
+    const cur = items[i];
+    let blockingBottom = -Infinity;
+    let nearestOrigGap = Infinity;
+    let sharesContainer = false;
+
+    for (let j = 0; j < i; j += 1) {
+      const prev = items[j];
+      const horizOverlap = prev.x < cur.x + cur.w + 16 && prev.x + prev.w + 16 > cur.x;
+      if (!horizOverlap) continue;
+      const origGap = cur.origY - (prev.origY + prev.h);
+      if (origGap < 0) continue;
+      const placedBottom = prev.y + prev.h;
+      if (placedBottom > blockingBottom) {
+        blockingBottom = placedBottom;
+      }
+      if (origGap < nearestOrigGap) {
+        nearestOrigGap = origGap;
+        sharesContainer = Boolean(
+          (cur.card.groupId && cur.card.groupId === prev.card.groupId) ||
+            (cur.card.unfoldMeta?.parentCardId &&
+              cur.card.unfoldMeta.parentCardId === prev.card.unfoldMeta?.parentCardId)
+        );
+      }
+    }
+
+    if (
+      blockingBottom > -Infinity &&
+      nearestOrigGap > targetGap &&
+      (sharesContainer || nearestOrigGap <= maxCompactableGap)
+    ) {
+      const nextY = Math.round(blockingBottom + targetGap);
+      if (nextY < cur.y) {
+        cur.y = nextY;
+        changed = true;
+      }
+    }
+  }
+
+  if (!changed) return cards;
+
+  const out = [...cards];
+  for (const item of items) {
+    if (item.y !== item.card.y) {
+      out[item.origIdx] = { ...item.card, y: item.y };
+    }
+  }
+  return out;
+}

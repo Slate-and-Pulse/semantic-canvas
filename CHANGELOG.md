@@ -2,6 +2,30 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.5] - 2026-12-01
+
+Multi-provider BYOK & local Ollama AI support, customizable canvas themes, Open VSX publishing for Cursor / Windsurf / Antigravity / VSCodium, and a host-agnostic webview adapter preparing for the Standalone Web App.
+
+### Added
+- **BYOK & Local Ollama AI Providers (`src/shared/llmProviders.ts`)**:
+  - Added direct, zero-dependency support for **OpenRouter**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, and **local Ollama / LM Studio / OpenAI-compatible** HTTP endpoints alongside native VS Code `vscode.lm` (GitHub Copilot) and offline Demo mode.
+  - Added the **`Semantic Canvas: Configure AI Provider / API Key / Ollama`** command (`semanticCanvas.configureProvider`) and **API keys / Ollama…** button inside the unified Canvas Menu (`⋯`), storing optional API keys strictly in VS Code `SecretStorage` (OS keychain) — never in `settings.json` or `.semcanvas`.
+  - In `auto` provider mode, Semantic Canvas automatically falls back to any saved BYOK provider when `vscode.lm` has no active models (unlocking full AI workflows on Cursor, Windsurf, Antigravity, VSCodium, and non-Copilot VS Code installs).
+- **Canvas Theme System (`src/shared/themes.ts`)**:
+  - Added 6 curated theme presets (`Auto / Match Host`, `Midnight Slate`, `Paper Light`, `Warm Editorial`, `Nord`, and `High Contrast`) switchable instantly inside the Canvas Menu (`⋯`) or via `semanticCanvas.theme`.
+  - Syncs `:root[data-theme]`, `<meta name="color-scheme">`, `light-dark()` fallbacks, deeper light-mode semantic card accents for legibility, and Forced Colors Mode outlines.
+- **Host-Agnostic Webview Adapter (`src/webview/bridge.ts`)**:
+  - Extracted a pluggable `HostAdapter` interface (`createVsCodeHostAdapter`, `setHostAdapter`, `getHostKind`) decoupling the Preact canvas app from VS Code so Phase 2 (Standalone Web App / PWA) and Phase 3 (Interactive Single-File HTML Export) reuse the exact same UI bundle.
+- **Open VSX Registry Publishing**:
+  - Extended `.github/workflows/release.yml` and `PUBLISHING.md` with automated Open VSX publishing (`ovsx publish`, enabled via `OVSX_PAT` secret) alongside the VS Code Marketplace.
+
+### Changed & Polished
+- **3 Visually Distinct Interactive Starter Demos (`src/webview/demos.ts`)**: Replaced the initial 2 demos with 3 rich, layout-distinct workspaces — **Sprint Backlog & 2D Priority Grid** (8 wide stacked task cards in 2 backlog columns + *Effort × Impact* 2D Quadrant), **Distributed System Design & Deep Analysis** (multi-paragraph RFC prose, unfolded Stress-Test tray, Saga bridge, 6 engineering Lenses + *Tactical ↔ Structural* 1D Axis), and **Product Launch & Marketing Funnel** (3-tier GTM funnel across 3 groups, 5 marketing/FAQ Lenses + *Reach × Confidence* 2D Quadrant).
+- **Decluttered Top Toolbar (`⋯` Unified Canvas Menu)**: Merged the separate Export (`↥`) and Settings (`⚙`) buttons into a single three-dots Canvas Menu (`⋯`) with clearly separated **Export**, **AI Engine**, **Theme**, and **Canvas** (About & Clear) sections.
+- **Zoom-Adaptive Abstract Spacing (`compactAbstractVerticalGaps`)**: Zooming out to the Abstract tier now non-destructively compacts oversized vertical gaps between stacked cards into a tight, scannable outline (without mutating persisted `.semcanvas` coordinates or disturbing 2D Quadrants / 1D Axes), while zooming into Detail continues to expand cleanly with zero overlaps.
+- **Clean 2D Quadrant & 1D Axis Views**: Suppressed overlapping group bounding boxes, floating `Distill → Card` bars, and zoomed-out group-collapse blobs while viewing 2D Quadrants or 1D Axes (cards keep their group badges and color accents cleanly), and lowered `.group-bar` stacking below cards so group headers can never obscure another card's actions even if groups cross in freeform mode.
+- **About Modal & README Positioning**: Refreshed the About modal copy to describe Semantic Canvas as a spatial thinking canvas built to sharpen understanding and AI collaboration, and updated `README.md` to highlight AI-generated optical semantic zoom and human + AI agent Git-versioned co-editing.
+
 ## [0.2.4] - 2026-12-01
 
 Everyday spatial canvas ergonomics, manual links & color accents, drag-into-group, XSS-safe Markdown rendering, power shortcuts, modern auto-model ranking, and a modularized webview architecture.

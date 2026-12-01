@@ -1,9 +1,53 @@
 import * as vscode from 'vscode';
 import { runDemoPrompt } from '../shared/demoProvider';
-import { HostConfigState, ModelTier, QueueJobInfo } from '../shared/protocol';
+import {
+  AUTO_FALLBACK_EXTERNAL_ORDER,
+  EXTERNAL_PROVIDER_CATALOG,
+  ExternalLlmProviderId,
+  FetchLike,
+  completeExternalPrompt,
+  getExternalProviderMeta,
+  isExternalProvider,
+  normalizeProviderId,
+  resolveExternalModelName,
+} from '../shared/llmProviders';
+import { HostConfigState, LlmProviderId, ModelTier, QueueJobInfo } from '../shared/protocol';
 import { LensPreset, normalizeLensPresets } from '../shared/schema';
+import { ThemeId, normalizeThemeId } from '../shared/themes';
 
 export const DEMO_MODEL_FAMILY = 'demo';
+
+let secretStorage: vscode.SecretStorage | null = null;
+
+export function initSecretStorage(secrets: vscode.SecretStorage | null): void {
+  secretStorage = secrets;
+}
+
+function secretKeyName(provider: ExternalLlmProviderId): string {
+  return `semanticCanvas.apiKey.${provider}`;
+}
+
+export async function getStoredApiKey(provider: ExternalLlmProviderId): Promise<string> {
+  if (!secretStorage) return '';
+  try {
+    return ((await secretStorage.get(secretKeyName(provider))) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export async function setStoredApiKey(
+  provider: ExternalLlmProviderId,
+  value: string
+): Promise<void> {
+  if (!secretStorage) return;
+  const clean = value.trim();
+  if (!clean) {
+    await secretStorage.delete(secretKeyName(provider));
+  } else {
+    await secretStorage.store(secretKeyName(provider), clean);
+  }
+}
 
 export function getExtensionConfig(): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration('semanticCanvas');
@@ -20,9 +64,38 @@ export function getLensPresets(): LensPreset[] {
   return normalizeLensPresets(raw, 1);
 }
 
+export function getThemeId(): ThemeId {
+  return normalizeThemeId(getExtensionConfig().get<string>('theme', 'auto'));
+}
+
+export async function setThemeId(theme: ThemeId): Promise<void> {
+  await getExtensionConfig().update(
+    'theme',
+    normalizeThemeId(theme),
+    vscode.ConfigurationTarget.Global
+  );
+}
+
+export function getConfiguredProviderId(): LlmProviderId {
+  return normalizeProviderId(getExtensionConfig().get<string>('provider', 'auto'));
+}
+
+export function getApiBaseUrl(): string {
+  return (getExtensionConfig().get<string>('apiBaseUrl', '') || '').trim();
+}
+
 export type ResolvedModel =
-  | { kind: 'demo'; label: string }
-  | { kind: 'lm'; model: vscode.LanguageModelChat; label: string };
+  | { kind: 'demo'; label: string; providerId: 'demo' }
+  | { kind: 'lm'; model: vscode.LanguageModelChat; label: string; providerId: 'vscode-lm' }
+  | {
+      kind: 'external';
+      provider: ExternalLlmProviderId;
+      providerId: ExternalLlmProviderId;
+      model: string;
+      apiKey: string;
+      baseUrl?: string;
+      label: string;
+    };
 
 function scoreModelForTier(m: vscode.LanguageModelChat, tier: ModelTier): number {
   const key = `${m.family || ''} ${m.id || ''} ${m.name || ''}`.toLowerCase();
@@ -64,49 +137,85 @@ export function rankModelsForTier(
   return [...models].sort((a, b) => scoreModelForTier(b, tier) - scoreModelForTier(a, tier));
 }
 
+async function resolveExternalProvider(
+  provider: ExternalLlmProviderId,
+  tier: ModelTier,
+  primary: string,
+  fast: string
+): Promise<ResolvedModel | null> {
+  const meta = getExternalProviderMeta(provider);
+  const apiKey = await getStoredApiKey(provider);
+  if (meta.requiresApiKey && !apiKey) {
+    return null;
+  }
+  const model = resolveExternalModelName(provider, tier, primary, fast);
+  const baseUrl = provider === 'openai-compatible' ? getApiBaseUrl() || meta.defaultBaseUrl : undefined;
+  return {
+    kind: 'external',
+    provider,
+    providerId: provider,
+    model,
+    apiKey,
+    baseUrl,
+    label: `${model} (${meta.shortLabel})`,
+  };
+}
+
 /**
  * Picks a language model:
- * 1. Built-in Demo provider if configured as 'demo'
- * 2. Configured family preferring Copilot, then any vendor matching that family
- * 3. Smart tier-ranked fallback preferring Copilot, then any available vscode.lm vendor
+ * 1. Built-in Demo provider if configured via modelFamily='demo' or provider='demo'
+ * 2. Explicitly configured external BYOK / Ollama provider (if selected)
+ * 3. VS Code Language Model API (preferring Copilot, then any vendor)
+ * 4. In 'auto' mode, if no vscode.lm model is available (e.g. Cursor / VSCodium / no Copilot),
+ *    automatically fall back to any BYOK provider with a saved API key in SecretStorage.
  */
 export async function pickModel(tier: ModelTier): Promise<ResolvedModel | null> {
   const cfg = getExtensionConfig();
+  const provider = getConfiguredProviderId();
   const primary = (cfg.get<string>('modelFamily') || '').trim();
   const fast = (cfg.get<string>('fastModelFamily') || '').trim();
   const family = tier === 'fast' && fast ? fast : primary;
 
-  if (family.toLowerCase() === DEMO_MODEL_FAMILY) {
-    return { kind: 'demo', label: 'Demo (built-in offline)' };
+  if (family.toLowerCase() === DEMO_MODEL_FAMILY || provider === 'demo') {
+    return { kind: 'demo', label: 'Demo (built-in offline)', providerId: 'demo' };
   }
 
-  if (!vscode.lm || typeof vscode.lm.selectChatModels !== 'function') {
-    return null;
+  if (isExternalProvider(provider)) {
+    return resolveExternalProvider(provider, tier, primary, fast);
   }
 
-  if (family) {
-    const copilotMatch = await vscode.lm.selectChatModels({ vendor: 'copilot', family });
-    if (copilotMatch.length > 0) {
-      const best = rankModelsForTier(copilotMatch, tier)[0];
-      return { kind: 'lm', model: best, label: formatModelLabel(best) };
+  if (vscode.lm && typeof vscode.lm.selectChatModels === 'function') {
+    if (family) {
+      const copilotMatch = await vscode.lm.selectChatModels({ vendor: 'copilot', family });
+      if (copilotMatch.length > 0) {
+        const best = rankModelsForTier(copilotMatch, tier)[0];
+        return { kind: 'lm', model: best, label: formatModelLabel(best), providerId: 'vscode-lm' };
+      }
+      const anyVendorMatch = await vscode.lm.selectChatModels({ family });
+      if (anyVendorMatch.length > 0) {
+        const best = rankModelsForTier(anyVendorMatch, tier)[0];
+        return { kind: 'lm', model: best, label: formatModelLabel(best), providerId: 'vscode-lm' };
+      }
     }
-    const anyVendorMatch = await vscode.lm.selectChatModels({ family });
-    if (anyVendorMatch.length > 0) {
-      const best = rankModelsForTier(anyVendorMatch, tier)[0];
-      return { kind: 'lm', model: best, label: formatModelLabel(best) };
+
+    const copilotAny = await vscode.lm.selectChatModels({ vendor: 'copilot' });
+    if (copilotAny.length > 0) {
+      const best = rankModelsForTier(copilotAny, tier)[0];
+      return { kind: 'lm', model: best, label: formatModelLabel(best), providerId: 'vscode-lm' };
+    }
+
+    const anyModels = await vscode.lm.selectChatModels({});
+    if (anyModels.length > 0) {
+      const best = rankModelsForTier(anyModels, tier)[0];
+      return { kind: 'lm', model: best, label: formatModelLabel(best), providerId: 'vscode-lm' };
     }
   }
 
-  const copilotAny = await vscode.lm.selectChatModels({ vendor: 'copilot' });
-  if (copilotAny.length > 0) {
-    const best = rankModelsForTier(copilotAny, tier)[0];
-    return { kind: 'lm', model: best, label: formatModelLabel(best) };
-  }
-
-  const anyModels = await vscode.lm.selectChatModels({});
-  if (anyModels.length > 0) {
-    const best = rankModelsForTier(anyModels, tier)[0];
-    return { kind: 'lm', model: best, label: formatModelLabel(best) };
+  if (provider === 'auto') {
+    for (const candidate of AUTO_FALLBACK_EXTERNAL_ORDER) {
+      const resolved = await resolveExternalProvider(candidate, tier, primary, fast);
+      if (resolved) return resolved;
+    }
   }
 
   return null;
@@ -133,14 +242,17 @@ export function extractErrorCode(err: unknown): string {
 export async function completePrompt(
   prompt: string,
   tier: ModelTier,
-  token: vscode.CancellationToken
+  token: vscode.CancellationToken,
+  fetchImpl?: FetchLike
 ): Promise<string> {
   const resolved = await pickModel(tier);
   if (!resolved) {
-    const err = new Error(
-      'No language model is available. Sign in to GitHub Copilot or switch to the built-in Demo mode.'
-    ) as Error & { code: string };
-    err.code = 'no_model';
+    const provider = getConfiguredProviderId();
+    const detail = isExternalProvider(provider)
+      ? `${getExternalProviderMeta(provider).label} is selected but no API key is configured. Run "Semantic Canvas: Configure AI Provider / API Key".`
+      : 'No language model is available. Sign in to GitHub Copilot, configure an API key / Ollama, or switch to the built-in Demo mode.';
+    const err = new Error(detail) as Error & { code: string };
+    err.code = isExternalProvider(provider) ? 'missing_key' : 'no_model';
     throw err;
   }
 
@@ -151,6 +263,34 @@ export async function completePrompt(
       throw err;
     }
     return runDemoPrompt(prompt);
+  }
+
+  if (resolved.kind === 'external') {
+    const controller = new AbortController();
+    if (token.isCancellationRequested) {
+      controller.abort();
+    }
+    const sub =
+      typeof token.onCancellationRequested === 'function'
+        ? token.onCancellationRequested(() => controller.abort())
+        : undefined;
+    try {
+      return await completeExternalPrompt(
+        {
+          provider: resolved.provider,
+          apiKey: resolved.apiKey,
+          model: resolved.model,
+          baseUrl: resolved.baseUrl,
+          isBrowser: false,
+        },
+        prompt,
+        tier,
+        controller.signal,
+        fetchImpl
+      );
+    } finally {
+      sub?.dispose?.();
+    }
   }
 
   const messages = [vscode.LanguageModelChatMessage.User(prompt)];
@@ -178,12 +318,14 @@ export async function getHostConfigState(): Promise<HostConfigState> {
   let modelLabel = '';
   let modelAvailable = false;
   let isDemo = false;
+  let providerId: LlmProviderId = getConfiguredProviderId();
   try {
     const resolved = await pickModel('smart');
     if (resolved) {
       modelLabel = resolved.label;
       modelAvailable = true;
       isDemo = resolved.kind === 'demo';
+      providerId = resolved.providerId;
     }
   } catch {
     modelAvailable = false;
@@ -195,7 +337,131 @@ export async function getHostConfigState(): Promise<HostConfigState> {
     isDemo,
     maxConcurrentRequests: getMaxConcurrentRequests(),
     lensPresets: getLensPresets(),
+    theme: getThemeId(),
+    providerId,
+    hostKind: 'vscode',
   };
+}
+
+export async function configureProviderCommand(onUpdated: () => Promise<void>): Promise<void> {
+  const currentProvider = getConfiguredProviderId();
+  type ProviderPickItem = vscode.QuickPickItem & {
+    action: 'provider' | 'vscode-lm' | 'clear';
+    provider?: ExternalLlmProviderId;
+  };
+
+  const keyStates = await Promise.all(
+    EXTERNAL_PROVIDER_CATALOG.map(async meta => ({
+      meta,
+      hasKey: Boolean(await getStoredApiKey(meta.id)),
+    }))
+  );
+
+  const items: ProviderPickItem[] = [
+    ...keyStates.map(({ meta, hasKey }) => ({
+      label: `${meta.id === 'openai-compatible' ? '$(server)' : '$(key)'} ${meta.label}`,
+      description:
+        meta.id === 'openai-compatible'
+          ? `${getApiBaseUrl() || meta.defaultBaseUrl}${currentProvider === meta.id ? ' · active' : ''}`
+          : `${hasKey ? 'Key saved' : 'No key set'}${currentProvider === meta.id ? ' · active' : ''}`,
+      detail: meta.description,
+      action: 'provider' as const,
+      provider: meta.id,
+    })),
+    {
+      label: '$(sparkle) Use VS Code / GitHub Copilot (Automatic)',
+      description: currentProvider === 'auto' ? 'active' : 'switch back to automatic vscode.lm',
+      detail: 'Uses GitHub Copilot when signed in, falling back to any saved BYOK provider.',
+      action: 'vscode-lm',
+    },
+    {
+      label: '$(trash) Clear all saved API keys',
+      description: 'Remove stored BYOK keys from VS Code SecretStorage',
+      action: 'clear',
+    },
+  ];
+
+  const picked = await vscode.window.showQuickPick(items, {
+    placeHolder: 'Configure BYOK AI provider, local Ollama endpoint, or API keys (stored in SecretStorage)',
+  });
+  if (!picked) return;
+
+  const cfg = getExtensionConfig();
+
+  if (picked.action === 'vscode-lm') {
+    await cfg.update('provider', 'auto', vscode.ConfigurationTarget.Global);
+    await cfg.update('modelFamily', '', vscode.ConfigurationTarget.Global);
+    await onUpdated();
+    vscode.window.showInformationMessage('Semantic Canvas switched to Automatic (VS Code / Copilot) mode.');
+    return;
+  }
+
+  if (picked.action === 'clear') {
+    for (const meta of EXTERNAL_PROVIDER_CATALOG) {
+      await setStoredApiKey(meta.id, '');
+    }
+    if (isExternalProvider(currentProvider)) {
+      await cfg.update('provider', 'auto', vscode.ConfigurationTarget.Global);
+    }
+    await onUpdated();
+    vscode.window.showInformationMessage('Cleared all Semantic Canvas API keys from SecretStorage.');
+    return;
+  }
+
+  const provider = picked.provider!;
+  const meta = getExternalProviderMeta(provider);
+  const existingKey = await getStoredApiKey(provider);
+
+  if (provider === 'openai-compatible') {
+    const baseUrl = await vscode.window.showInputBox({
+      title: `${meta.label} — Base URL`,
+      prompt: 'Enter the OpenAI-compatible API base URL (e.g. http://localhost:11434/v1 for Ollama)',
+      value: getApiBaseUrl() || meta.defaultBaseUrl,
+      ignoreFocusOut: true,
+      validateInput: v => (/^https?:\/\/.+/i.test(v.trim()) ? undefined : 'Enter a valid http:// or https:// URL'),
+    });
+    if (baseUrl === undefined) return;
+    await cfg.update('apiBaseUrl', baseUrl.trim(), vscode.ConfigurationTarget.Global);
+  }
+
+  const keyInput = await vscode.window.showInputBox({
+    title: `${meta.label} — API Key`,
+    prompt: meta.requiresApiKey
+      ? `Paste your ${meta.label} API key (get one at ${meta.keyHelpUrl}). Stored securely in VS Code SecretStorage.${existingKey ? ' Leave blank to keep the existing key.' : ''}`
+      : 'Optional API key (leave blank for local Ollama / LM Studio).',
+    placeHolder: meta.keyPlaceholder,
+    password: true,
+    ignoreFocusOut: true,
+  });
+  if (keyInput === undefined) return;
+
+  if (keyInput.trim()) {
+    await setStoredApiKey(provider, keyInput.trim());
+  } else if (meta.requiresApiKey && !existingKey) {
+    vscode.window.showWarningMessage(`No API key entered for ${meta.label}. Configuration unchanged.`);
+    return;
+  }
+
+  const currentModel = (cfg.get<string>('modelFamily') || '').trim();
+  const suggestedModel =
+    currentProvider === provider && currentModel && currentModel !== DEMO_MODEL_FAMILY
+      ? currentModel
+      : meta.defaultSmartModel;
+
+  const modelInput = await vscode.window.showInputBox({
+    title: `${meta.label} — Primary Model`,
+    prompt: `Model ID for reasoning (leave default "${meta.defaultSmartModel}" or enter any ${meta.label} model ID).`,
+    value: suggestedModel,
+    ignoreFocusOut: true,
+  });
+  if (modelInput === undefined) return;
+
+  await cfg.update('provider', provider, vscode.ConfigurationTarget.Global);
+  await cfg.update('modelFamily', modelInput.trim(), vscode.ConfigurationTarget.Global);
+  await onUpdated();
+  vscode.window.showInformationMessage(
+    `Semantic Canvas configured to use ${meta.label} (${modelInput.trim() || meta.defaultSmartModel}).`
+  );
 }
 
 export async function selectModelCommand(onUpdated: () => Promise<void>): Promise<void> {
@@ -213,36 +479,83 @@ export async function selectModelCommand(onUpdated: () => Promise<void>): Promis
     return aCopilot - bCopilot || (a.name || a.family).localeCompare(b.name || b.family);
   });
 
-  type ModelPickItem = vscode.QuickPickItem & { family: string };
+  const savedExternal: Array<{ id: ExternalLlmProviderId; label: string; detail: string }> = [];
+  for (const meta of EXTERNAL_PROVIDER_CATALOG) {
+    const hasKey = Boolean(await getStoredApiKey(meta.id));
+    if (hasKey || meta.id === 'openai-compatible') {
+      savedExternal.push({
+        id: meta.id,
+        label: `$(cloud) ${meta.label}`,
+        detail: hasKey
+          ? `Use saved API key · default ${meta.defaultSmartModel}`
+          : `Local endpoint (${getApiBaseUrl() || meta.defaultBaseUrl})`,
+      });
+    }
+  }
+
+  type ModelPickItem = vscode.QuickPickItem & {
+    kindAction: 'auto' | 'lm' | 'external' | 'configure' | 'demo';
+    family?: string;
+    provider?: ExternalLlmProviderId;
+  };
+
   const items: ModelPickItem[] = [
     {
       label: '$(sparkle) Automatic',
-      description: 'prefer GitHub Copilot, fallback to any available model',
+      description: 'prefer GitHub Copilot, fallback to any available model or saved BYOK key',
+      kindAction: 'auto',
       family: '',
     },
     ...allModels.map(m => ({
       label: m.name || m.family,
       description: `${m.vendor || 'lm'} · ${m.family}`,
       detail: m.maxInputTokens ? `${m.maxInputTokens} input tokens` : undefined,
+      kindAction: 'lm' as const,
       family: m.family,
     })),
+    ...savedExternal.map(ext => ({
+      label: ext.label,
+      description: 'BYOK / Local',
+      detail: ext.detail,
+      kindAction: 'external' as const,
+      provider: ext.id,
+    })),
+    {
+      label: '$(key) Configure AI Provider / API Key / Ollama…',
+      description: 'OpenRouter, Gemini, OpenAI, Anthropic, or local Ollama',
+      kindAction: 'configure',
+    },
     {
       label: '$(beaker) Demo / Offline Mock',
-      description: 'built-in deterministic reasoning (no Copilot required)',
+      description: 'built-in deterministic reasoning (no Copilot or API key required)',
+      kindAction: 'demo',
       family: DEMO_MODEL_FAMILY,
     },
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    placeHolder: 'Select language model for Semantic Canvas reasoning',
+    placeHolder: 'Select language model or BYOK provider for Semantic Canvas reasoning',
   });
   if (!picked) return;
 
-  await getExtensionConfig().update(
-    'modelFamily',
-    picked.family,
-    vscode.ConfigurationTarget.Global
-  );
+  if (picked.kindAction === 'configure') {
+    await configureProviderCommand(onUpdated);
+    return;
+  }
+
+  const cfg = getExtensionConfig();
+  if (picked.kindAction === 'demo') {
+    await cfg.update('provider', 'demo', vscode.ConfigurationTarget.Global);
+    await cfg.update('modelFamily', DEMO_MODEL_FAMILY, vscode.ConfigurationTarget.Global);
+  } else if (picked.kindAction === 'external' && picked.provider) {
+    await cfg.update('provider', picked.provider, vscode.ConfigurationTarget.Global);
+    if ((cfg.get<string>('modelFamily') || '').trim().toLowerCase() === DEMO_MODEL_FAMILY) {
+      await cfg.update('modelFamily', '', vscode.ConfigurationTarget.Global);
+    }
+  } else {
+    await cfg.update('provider', 'auto', vscode.ConfigurationTarget.Global);
+    await cfg.update('modelFamily', picked.family || '', vscode.ConfigurationTarget.Global);
+  }
   await onUpdated();
 }
 

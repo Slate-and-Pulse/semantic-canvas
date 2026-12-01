@@ -1,17 +1,130 @@
-/* Theme: every color inherits from the active VS Code theme. */
+/* Theme: defaults to the active VS Code theme (with OS light-dark() fallback outside VS Code),
+ * or applies an explicit Semantic Canvas theme preset via :root[data-theme="..."]. */
 :root {
-  --bg: var(--vscode-editor-background, #1e1e1e);
-  --ink: var(--vscode-editor-foreground, #cccccc);
-  --mute: var(--vscode-descriptionForeground, #999999);
-  --acc: var(--vscode-textLink-foreground, #4fc1ff);
-  --card: var(--vscode-editorWidget-background, var(--bg));
+  color-scheme: light dark;
+  --bg: var(--vscode-editor-background, light-dark(#f4f6f9, #1e1e1e));
+  --ink: var(--vscode-editor-foreground, light-dark(#1b2230, #cccccc));
+  --mute: var(--vscode-descriptionForeground, light-dark(#566173, #999999));
+  --acc: var(--vscode-textLink-foreground, light-dark(#0b63ce, #4fc1ff));
+  --card: var(--vscode-editorWidget-background, light-dark(#ffffff, var(--bg)));
   --line: var(--vscode-panel-border, color-mix(in srgb, var(--ink) 22%, transparent));
   --dot: color-mix(in srgb, var(--ink) 18%, transparent);
   --accbg: color-mix(in srgb, var(--acc) 15%, var(--bg));
   --merged: color-mix(in srgb, var(--acc) 7%, var(--bg));
   --tray: color-mix(in srgb, var(--acc) 5%, transparent);
-  --warn: var(--vscode-editorWarning-foreground, #d29922);
+  --warn: var(--vscode-editorWarning-foreground, light-dark(#a46200, #d29922));
   --ui: var(--vscode-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --scrollbar-thumb: color-mix(in srgb, var(--ink) 30%, transparent);
+  --scrollbar-track: transparent;
+  accent-color: var(--acc);
+}
+
+/* Override VS Code's injected dark/light scrollbar styling whenever an explicit canvas theme is active */
+:root[data-theme] {
+  --vscode-scrollbarSlider-background: color-mix(in srgb, var(--ink) 24%, transparent);
+  --vscode-scrollbarSlider-hoverBackground: color-mix(in srgb, var(--ink) 38%, transparent);
+  --vscode-scrollbarSlider-activeBackground: color-mix(in srgb, var(--ink) 50%, transparent);
+  --vscode-scrollbar-shadow: color-mix(in srgb, var(--ink) 12%, transparent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+:root[data-theme] * {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+:root[data-theme="midnight-slate"] {
+  color-scheme: dark;
+  --bg: #11151d;
+  --ink: #e6edf7;
+  --mute: #93a1b5;
+  --acc: #58a6ff;
+  --card: #181e2a;
+  --line: #2d3748;
+  --dot: rgba(148, 163, 184, 0.22);
+  --warn: #e3a73b;
+}
+
+:root[data-theme="paper-light"] {
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --ink: #1b2230;
+  --mute: #525f75;
+  --acc: #0b63ce;
+  --card: #ffffff;
+  --line: #cbd5e1;
+  --dot: rgba(30, 41, 59, 0.16);
+  --warn: #a46200;
+}
+
+:root[data-theme="warm-editorial"] {
+  color-scheme: light;
+  --bg: #f4ede1;
+  --ink: #2b231b;
+  --mute: #6b5d4f;
+  --acc: #b04a1e;
+  --card: #fcf8f0;
+  --line: #d6c8b4;
+  --dot: rgba(74, 57, 41, 0.17);
+  --warn: #9a5700;
+}
+
+:root[data-theme="nord"] {
+  color-scheme: dark;
+  --bg: #2e3440;
+  --ink: #eceff4;
+  --mute: #aeb7c7;
+  --acc: #88c0d0;
+  --card: #3b4252;
+  --line: #4c566a;
+  --dot: rgba(216, 222, 233, 0.18);
+  --warn: #ebcb8b;
+}
+
+:root[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --ink: #ffffff;
+  --mute: #d0d7e2;
+  --acc: #ffd60a;
+  --card: #0d0d0d;
+  --line: #8c96a6;
+  --dot: rgba(255, 255, 255, 0.24);
+  --warn: #ffb703;
+}
+
+/* Deeper semantic accents on light themes for >= 4.5:1 chip legibility */
+:root[data-theme="paper-light"] .card[data-accent="blue"],
+:root[data-theme="warm-editorial"] .card[data-accent="blue"] {
+  --card-acc: #1864ab;
+}
+:root[data-theme="paper-light"] .card[data-accent="teal"],
+:root[data-theme="warm-editorial"] .card[data-accent="teal"] {
+  --card-acc: #0b7261;
+}
+:root[data-theme="paper-light"] .card[data-accent="amber"],
+:root[data-theme="warm-editorial"] .card[data-accent="amber"] {
+  --card-acc: #9c5b00;
+}
+:root[data-theme="paper-light"] .card[data-accent="rose"],
+:root[data-theme="warm-editorial"] .card[data-accent="rose"] {
+  --card-acc: #b02a4e;
+}
+:root[data-theme="paper-light"] .card[data-accent="purple"],
+:root[data-theme="warm-editorial"] .card[data-accent="purple"] {
+  --card-acc: #6741b8;
+}
+
+@media (forced-colors: active) {
+  .card,
+  #bar,
+  #canvas-menu,
+  #orgm {
+    border: 1px solid CanvasText;
+  }
+  .card.selected {
+    outline: 2px solid Highlight;
+  }
 }
 
 * {
@@ -460,7 +573,7 @@ body {
   justify-content: space-between;
   gap: 8px;
   transform-origin: bottom left;
-  z-index: 60;
+  z-index: 2;
   pointer-events: none;
 }
 
@@ -2719,28 +2832,6 @@ textarea.hl {
   padding-top: 8px;
 }
 
-#cfg {
-  position: fixed;
-  top: 52px;
-  right: 10px;
-  width: min(330px, calc(100vw - 20px));
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px;
-  display: grid;
-  gap: 10px;
-  z-index: 1100;
-  font-size: 13px;
-}
-
-#cfg p {
-  margin: 0;
-  color: var(--mute);
-  line-height: 1.4;
-}
-
-#cfg button,
 #empty button {
   background: var(--acc);
   color: var(--bg);
@@ -3007,56 +3098,168 @@ textarea.hl {
   font-weight: 700;
 }
 
-/* Share / Export Menu & Clear Confirm */
-#expm {
-  position: fixed;
-  top: 52px;
-  right: 54px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 6px;
-  display: grid;
-  gap: 2px;
-  z-index: 1100;
-  min-width: 224px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+/* Unified 3-Dots Canvas Menu (Export, AI Engine, Theme & Canvas Actions) */
+.menu-warn-dot {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--warn);
+  line-height: 1;
 }
 
-#expm button {
+#canvas-menu {
+  position: fixed;
+  top: 52px;
+  right: 10px;
+  width: min(326px, calc(100vw - 20px));
+  max-height: calc(100vh - 68px);
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+  z-index: 1100;
+  font-size: 13px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+#canvas-menu .cm-section-hd {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mute);
+  padding: 6px 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+#canvas-menu .cm-section-hd-first {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+#canvas-menu .cm-list {
+  display: grid;
+  gap: 2px;
+}
+
+#canvas-menu button.cm-item {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   border: 0;
-  background: none;
+  background: transparent;
   color: var(--ink);
-  font: 600 13px var(--ui);
-  padding: 9px 11px;
-  border-radius: 8px;
+  font: 600 12.5px var(--ui);
+  padding: 7px 9px;
+  border-radius: 7px;
   text-align: left;
   cursor: pointer;
 }
 
-#expm button:hover {
+#canvas-menu button.cm-item:hover {
   background: var(--accbg);
 }
 
-#expm button:disabled {
+#canvas-menu button.cm-item:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-#expm button.danger:hover,
-#expm button.expm-danger:hover {
+#canvas-menu button.cm-item.cm-danger:hover {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
-#expm .menu-sep,
-#expm .expm-sep {
-  height: 1px;
-  background: var(--line);
-  margin: 4px 6px;
+#canvas-menu .cm-status {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#canvas-menu .cm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+#canvas-menu button.cm-btn-primary {
+  background: var(--acc);
+  color: var(--bg);
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 11px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+#canvas-menu button.cm-btn-secondary {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font: 600 12px var(--ui);
+  cursor: pointer;
+}
+
+#canvas-menu button.cm-btn-secondary:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+#canvas-menu .cm-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 0 2px;
+}
+
+#canvas-menu button.cm-theme-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: 600 11.5px var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+#canvas-menu button.cm-theme-chip:hover {
+  border-color: var(--acc);
+}
+
+#canvas-menu button.cm-theme-chip.active {
+  border-color: var(--acc);
+  background: var(--accbg);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+
+#canvas-menu .cm-theme-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  display: inline-block;
+  forced-color-adjust: none;
+}
+
+#canvas-menu .cm-theme-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .unsaved-dot {
@@ -3185,24 +3388,6 @@ textarea.hl {
   width: 78px;
   height: 78px;
   margin-bottom: 6px;
-}
-
-#cfg .cfg-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-#cfg button.btn-secondary {
-  background: var(--bg);
-  color: var(--ink);
-  border: 1px solid var(--line);
-}
-
-#cfg button.btn-secondary:hover {
-  border-color: var(--acc);
-  color: var(--acc);
 }
 
 /* About Semantic Canvas Modal */
@@ -3518,8 +3703,8 @@ textarea.hl {
 
 /* Interactive Starter Demo Picker Sheet */
 .demo-sheet {
-  width: min(680px, 100%);
-  max-height: min(88vh, 680px);
+  width: min(940px, 100%);
+  max-height: min(88vh, 720px);
   background: var(--card);
   border: 1.5px solid var(--acc);
   border-radius: 14px;
@@ -3542,7 +3727,7 @@ textarea.hl {
 
 .demo-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
   gap: 12px;
 }
 

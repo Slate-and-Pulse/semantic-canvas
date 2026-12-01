@@ -66,8 +66,7 @@ export interface UseKeyboardShortcutsOptions {
   setSelLensOpen: Dispatch<StateUpdater<boolean>>;
   setArrangeExitPromptOpen: Dispatch<StateUpdater<boolean>>;
   setOrgMenuOpen: Dispatch<StateUpdater<boolean>>;
-  setExpMenuOpen: Dispatch<StateUpdater<boolean>>;
-  setCfgOpen: Dispatch<StateUpdater<boolean>>;
+  setMoreMenuOpen: Dispatch<StateUpdater<boolean>>;
   setCardMenus: Dispatch<StateUpdater<Record<string, false | 'unfold' | 'parts' | 'lens' | 'more'>>>;
   setSelectedIds: Dispatch<StateUpdater<Set<string>>>;
   setMinimapOpen: Dispatch<StateUpdater<boolean>>;
@@ -138,8 +137,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     setSelLensOpen,
     setArrangeExitPromptOpen,
     setOrgMenuOpen,
-    setExpMenuOpen,
-    setCfgOpen,
+    setMoreMenuOpen,
     setCardMenus,
     setSelectedIds,
     setMinimapOpen,
@@ -324,8 +322,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
           return;
         }
         setOrgMenuOpen(false);
-        setExpMenuOpen(false);
-        setCfgOpen(false);
+        setMoreMenuOpen(false);
         setCardMenus({});
         setSelectedIds(new Set());
         return;
@@ -493,15 +490,14 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     setActiveLensIdx,
     setArrangeExitPromptOpen,
     setCardMenus,
-    setCfgOpen,
     setClearConfirmOpen,
     setCustomAxisOpen,
     setDemoSheetOpen,
-    setExpMenuOpen,
     setExportSheetOpen,
     setGoalOpen,
     setHelpOpen,
     setMinimapOpen,
+    setMoreMenuOpen,
     setOrgMenuOpen,
     setPaletteOpen,
     setPendingImport,

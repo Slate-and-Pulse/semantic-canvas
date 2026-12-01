@@ -1,5 +1,11 @@
 import { repairJsonPrompt } from '../shared/prompts';
-import { HostToWebviewMessage, ModelTier, QueueJobInfo, WebviewToHostMessage } from '../shared/protocol';
+import {
+  HostKind,
+  HostToWebviewMessage,
+  ModelTier,
+  QueueJobInfo,
+  WebviewToHostMessage,
+} from '../shared/protocol';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHostMessage): void;
@@ -10,17 +16,58 @@ interface VsCodeApi {
 declare global {
   interface Window {
     acquireVsCodeApi?: () => VsCodeApi;
+    __SEMCANVAS_HOST_ADAPTER__?: HostAdapter;
   }
 }
 
-const api: VsCodeApi =
-  typeof window !== 'undefined' && typeof window.acquireVsCodeApi === 'function'
-    ? window.acquireVsCodeApi()
-    : {
-        postMessage: () => {},
-        getState: () => null,
-        setState: () => {},
+/**
+ * Host-agnostic RPC transport between the Preact canvas app and its host shell
+ * (VS Code webview, Standalone Web App / PWA, or Read-Only Interactive HTML Viewer).
+ */
+export interface HostAdapter {
+  readonly kind: HostKind;
+  postMessage(message: WebviewToHostMessage): void;
+  onMessage(listener: (message: HostToWebviewMessage) => void): () => void;
+  getState(): unknown;
+  setState(state: unknown): void;
+}
+
+export function createVsCodeHostAdapter(): HostAdapter {
+  const api: VsCodeApi =
+    typeof window !== 'undefined' && typeof window.acquireVsCodeApi === 'function'
+      ? window.acquireVsCodeApi()
+      : {
+          postMessage: () => {},
+          getState: () => null,
+          setState: () => {},
+        };
+
+  return {
+    kind: 'vscode',
+    postMessage(msg) {
+      api.postMessage(msg);
+    },
+    onMessage(listener) {
+      if (typeof window === 'undefined') return () => {};
+      const handler = (event: MessageEvent) => {
+        const msg = event.data as HostToWebviewMessage | undefined;
+        if (!msg || typeof msg !== 'object' || !('type' in msg)) return;
+        listener(msg);
       };
+      window.addEventListener('message', handler);
+      return () => window.removeEventListener('message', handler);
+    },
+    getState() {
+      return api.getState();
+    },
+    setState(state) {
+      api.setState(state);
+    },
+  };
+}
+
+let activeAdapter: HostAdapter | null = null;
+let unsubscribeAdapter: (() => void) | null = null;
 
 let requestCounter = 0;
 const pendingLlm = new Map<
@@ -45,42 +92,72 @@ function notifyQueueListeners() {
   }
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('message', (event: MessageEvent) => {
-    const msg = event.data as HostToWebviewMessage | undefined;
-    if (!msg || typeof msg !== 'object' || !('type' in msg)) return;
+function handleIncomingHostMessage(msg: HostToWebviewMessage): void {
+  if (!msg || typeof msg !== 'object' || !('type' in msg)) return;
 
-    if (msg.type === 'queueState') {
-      lastHostQueueSnapshot = { running: msg.running || [], queued: msg.queued || [] };
-      notifyQueueListeners();
-      return;
-    }
+  if (msg.type === 'queueState') {
+    lastHostQueueSnapshot = { running: msg.running || [], queued: msg.queued || [] };
+    notifyQueueListeners();
+    return;
+  }
 
-    if (msg.type === 'llm') {
-      const entry = pendingLlm.get(msg.id);
-      if (entry) {
-        pendingLlm.delete(msg.id);
-        if (!lastHostQueueSnapshot) notifyQueueListeners();
-        if (msg.error) {
-          entry.reject({ code: msg.code || 'error', message: msg.error });
-        } else {
-          entry.resolve(msg.text || '');
-        }
+  if (msg.type === 'llm') {
+    const entry = pendingLlm.get(msg.id);
+    if (entry) {
+      pendingLlm.delete(msg.id);
+      if (!lastHostQueueSnapshot) notifyQueueListeners();
+      if (msg.error) {
+        entry.reject({ code: msg.code || 'error', message: msg.error });
+      } else {
+        entry.resolve(msg.text || '');
       }
-      return;
     }
+    return;
+  }
 
-    for (const listener of listeners) {
-      listener(msg);
-    }
-  });
+  for (const listener of listeners) {
+    listener(msg);
+  }
+}
+
+function ensureAdapter(): HostAdapter {
+  if (!activeAdapter) {
+    const preconfigured =
+      typeof window !== 'undefined' ? window.__SEMCANVAS_HOST_ADAPTER__ : undefined;
+    setHostAdapter(preconfigured ?? createVsCodeHostAdapter());
+  }
+  return activeAdapter!;
+}
+
+/**
+ * Installs a custom HostAdapter (used by the Standalone Web App, Interactive HTML Viewer,
+ * and test harnesses). Safe to call before mounting <App />.
+ */
+export function setHostAdapter(adapter: HostAdapter): void {
+  if (unsubscribeAdapter) {
+    unsubscribeAdapter();
+    unsubscribeAdapter = null;
+  }
+  activeAdapter = adapter;
+  unsubscribeAdapter = adapter.onMessage(handleIncomingHostMessage);
+}
+
+export function getHostKind(): HostKind {
+  return ensureAdapter().kind;
+}
+
+// Initialize default adapter immediately in browser/webview environments so early host messages
+// (e.g. Playwright harness or VS Code initial config) are never missed.
+if (typeof window !== 'undefined') {
+  ensureAdapter();
 }
 
 export function postToHost(msg: WebviewToHostMessage): void {
-  api.postMessage(msg);
+  ensureAdapter().postMessage(msg);
 }
 
 export function onHostMessage(listener: (msg: HostToWebviewMessage) => void): () => void {
+  ensureAdapter();
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -182,7 +259,7 @@ export interface SavedViewState {
 }
 
 export function loadSavedViewState(): SavedViewState | null {
-  const st = api.getState() as { view?: SavedViewState } | null;
+  const st = ensureAdapter().getState() as { view?: SavedViewState } | null;
   if (
     st?.view &&
     Number.isFinite(st.view.S) &&
@@ -195,5 +272,5 @@ export function loadSavedViewState(): SavedViewState | null {
 }
 
 export function saveViewState(view: SavedViewState): void {
-  api.setState({ view });
+  ensureAdapter().setState({ view });
 }

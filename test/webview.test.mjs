@@ -393,27 +393,27 @@ const defaultConfig = {
   await page.waitForTimeout(80);
   ok('Save button sends save message and clears unsaved indicator', (await outs(page, 'save')).length === 1);
 
-  await page.click('#exp-btn');
+  await page.click('#more-menu-btn');
   await page.click('[data-exp="copy-md"]');
   ok('Copy as Markdown posts copyText with markdown content', (await outs(page, 'copyText')).some(m => m.text.includes('# Semantic Canvas Notes')));
 
-  await page.click('#exp-btn');
+  await page.click('#more-menu-btn');
   await page.click('[data-exp="synthesize"]');
   await page.click('[data-exp-confirm="1"]');
   await page.waitForTimeout(120);
   ok('Synthesize to Markdown opens unsaved markdown tab via openMarkdown', (await outs(page, 'openMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
 
-  await page.click('#exp-btn');
+  await page.click('#more-menu-btn');
   await page.click('[data-exp="synthesize"]');
   await page.click('[data-exp-save-file="1"]');
   await page.waitForTimeout(120);
   ok('Synthesize Save to .md File sends saveMarkdown message', (await outs(page, 'saveMarkdown')).some(m => m.content.includes('# Synthesized Spec')));
 
-  await page.click('#exp-btn');
+  await page.click('#more-menu-btn');
   await page.click('#clear-btn');
   await page.click('[data-clear-confirm="1"]');
   await page.waitForTimeout(80);
-  ok('Clear canvas inside Export menu empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
+  ok('Clear canvas inside Canvas Menu empties all cards after confirmation', await page.evaluate(() => window.__SC__.getDoc().cards.length === 0));
 
   // Add two notes + check source chip
   const src1 = { type: 'file', uri: 'file:///ws/spec.md', range: { startLine: 1, endLine: 2 }, title: 'spec.md:2-3' };
@@ -808,7 +808,8 @@ const defaultConfig = {
       const port = document.querySelector('#lk circle.edge-port, #lk circle.edge-port-active');
       if (!fromEl || !fromCard || !port) return false;
       const cy = Number(port.getAttribute('cy'));
-      return cy >= fromCard.y - 2 && cy <= fromCard.y + fromEl.offsetHeight + 2;
+      const renderedTop = fromEl.offsetTop;
+      return cy >= renderedTop - 2 && cy <= renderedTop + fromEl.offsetHeight + 2;
     })
   );
 
@@ -1207,28 +1208,77 @@ const defaultConfig = {
     })
   );
 
-  // Open Demo picker from Help popover and load the Tasks & Planning demo
+  // Open Demo picker from Help popover and verify all 3 starter demos (tasks, architecture, campaign)
   await page.click('[data-help-demo="1"]');
   await page.waitForTimeout(50);
   ok(
-    'Demo sheet lists both Conceptual Problem and Task Backlog scenarios',
+    'Demo sheet lists all 3 starter scenarios (Tasks & 2D Grid, System Architecture, Product Campaign)',
     await page.evaluate(() => {
       const s = document.getElementById('demo-sheet');
-      return Boolean(s?.querySelector('[data-load-demo="concept"]')) && Boolean(s?.querySelector('[data-load-demo="tasks"]'));
+      return (
+        Boolean(s?.querySelector('[data-load-demo="tasks"]')) &&
+        Boolean(s?.querySelector('[data-load-demo="architecture"]')) &&
+        Boolean(s?.querySelector('[data-load-demo="campaign"]'))
+      );
     })
   );
   await page.click('[data-load-demo="tasks"]');
   await page.waitForTimeout(100);
   ok(
-    'loading Tasks demo populates 6 grouped, color-accented task cards',
+    'loading Tasks demo populates 8 wide stacked task cards with dependency edges, lenses, and Effort x Impact Saved View',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
-      return d.cards.length === 6 && d.groups.length === 2 && d.cards.every(c => Boolean(c.attributes?.accent));
+      return (
+        d.cards.length === 8 &&
+        d.groups.length === 2 &&
+        d.edges.length >= 3 &&
+        d.cards.every(c => Boolean(c.attributes?.accent) && (c.width || 0) >= 500) &&
+        Boolean(d.views?.some(v => v.kind === 'quadrant' && v.name.includes('Effort')))
+      );
+    })
+  );
+
+  // Switching to the Effort x Impact 2D Quadrant hides tangled group boxes / Distill pills & keeps all 8 cards visible when zoomed out
+  await page.click('[data-view-select="view-demo-effort-impact"]');
+  await page.waitForTimeout(80);
+  await page.evaluate(() => window.__SC__.setView({ S: 0.42, PX: 40, PY: 60 }));
+  await page.waitForTimeout(80);
+  ok(
+    '2D Quadrant view hides tangled group boxes and floating Distill pills while keeping all 8 cards visible when zoomed out',
+    await page.evaluate(() => ({
+      hasQuadrant: Boolean(document.querySelector('[data-quadrant-visual="1"]')),
+      groupBoxes: document.querySelectorAll('#lk rect.gb').length,
+      distillBtns: document.querySelectorAll('.group-distill-btn').length,
+      visibleCards: document.querySelectorAll('.card').length,
+    })).then(r => r.hasQuadrant && r.groupBoxes === 0 && r.distillBtns === 0 && r.visibleCards === 8)
+  );
+  await page.click('[data-view-select="view-default"]');
+  await page.waitForTimeout(80);
+
+  // Also verify Product Launch & Marketing Funnel demo (3 groups, 7 cards, 5 lenses, Reach x Confidence)
+  await page.click('#help-btn');
+  await page.waitForTimeout(40);
+  await page.click('[data-help-demo="1"]');
+  await page.waitForTimeout(40);
+  await page.click('[data-load-demo="campaign"]');
+  await page.waitForTimeout(100);
+  ok(
+    'loading Product Launch Funnel demo populates 7 cards across 3 groups, proof bridge, 5 lenses, and Reach x Confidence view',
+    await page.evaluate(() => {
+      const d = window.__SC__.getDoc();
+      const totalLenses = d.cards.reduce((sum, c) => sum + (c.lenses?.length || 0), 0);
+      return (
+        d.cards.length === 7 &&
+        d.groups.length === 3 &&
+        d.cards.some(c => c.kind === 'bridge') &&
+        totalLenses >= 5 &&
+        Boolean(d.views?.some(v => v.kind === 'quadrant' && v.name.includes('Reach')))
+      );
     })
   );
 
   // Clear canvas to verify upgraded empty-state hero & Show demo button on empty canvas
-  await page.click('#exp-btn');
+  await page.click('#more-menu-btn');
   await page.waitForTimeout(40);
   await page.click('#clear-btn');
   await page.waitForTimeout(50);
@@ -1250,21 +1300,37 @@ const defaultConfig = {
   );
   await page.click('#e3');
   await page.waitForTimeout(50);
-  await page.click('[data-load-demo="concept"]');
+  await page.click('[data-load-demo="architecture"]');
   await page.waitForTimeout(100);
   ok(
-    'loading Conceptual Problem demo from empty canvas populates grouped cards, bridge, lenses, and goal',
+    'loading System Design demo populates 7 cards, unfolded Stress-Test tray, Saga bridge, 6 lenses, goal, and 1D Tactical <-> Structural axis',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
+      const totalLenses = d.cards.reduce((sum, c) => sum + (c.lenses?.length || 0), 0);
       return (
-        d.cards.length === 5 &&
+        d.cards.length === 7 &&
         d.groups.length === 2 &&
         Boolean(d.goal) &&
         d.cards.some(c => c.kind === 'bridge') &&
-        d.cards.some(c => (c.lenses?.length || 0) >= 2)
+        d.cards.filter(c => c.kind === 'unfold').length === 2 &&
+        totalLenses >= 6 &&
+        Boolean(d.views?.some(v => v.kind === 'axis' && v.name.includes('Tactical')))
       );
     })
   );
+
+  // Verify About modal reflects updated spatial thinking canvas copy (no "optical instrument")
+  await page.click('#brand-btn');
+  await page.waitForTimeout(50);
+  ok(
+    'About modal describes a spatial thinking canvas for understanding and AI collaboration (without optical instrument wording)',
+    await page.evaluate(() => {
+      const txt = (document.getElementById('about-sheet')?.textContent || '').toLowerCase();
+      return txt.includes('spatial thinking canvas') && !txt.includes('optical instrument');
+    })
+  );
+  await page.click('[data-about-ok="1"]');
+  await page.waitForTimeout(40);
 
   // Canvas Goal popover: saving a new goal does NOT auto-call LLM; explicit Re-abstract passes <canvas_context>
   const llmCountBeforeGoal = await page.evaluate(() => window.__out.filter(m => m.type === 'llm').length);
@@ -1380,6 +1446,7 @@ const defaultConfig = {
     const d = window.__SC__.getDoc();
     return Object.fromEntries(d.cards.map(c => [c.id, { x: c.x, y: c.y }]));
   });
+  const viewsBeforeQuad = await page.evaluate(() => Math.max(1, window.__SC__.getDoc().views?.length || 0));
   await page.click('[data-mode="arrange"]');
   await page.waitForTimeout(50);
   await page.click('[data-arr="quadrant"]');
@@ -1404,15 +1471,15 @@ const defaultConfig = {
   await page.waitForTimeout(100);
   ok(
     'Save as New View & Edit returns to Edit Mode with persisted 2D quadrant frame and View Tabs',
-    await page.evaluate(() => {
+    await page.evaluate((expectedViews) => {
       const d = window.__SC__.getDoc();
       return (
         window.__SC__.getMode() === 'edit' &&
         Boolean(document.querySelector('[data-quadrant-visual="1"]')) &&
         Boolean(document.getElementById('view-tabs')) &&
-        (d.views?.length || 0) === 2
+        (d.views?.length || 0) === expectedViews
       );
-    })
+    }, viewsBeforeQuad + 1)
   );
 
   // Reloading persisted .semcanvas keeps the 2D quadrant view & crosshair intact
@@ -1423,9 +1490,10 @@ const defaultConfig = {
   await page.waitForTimeout(80);
   ok(
     'reloading .semcanvas preserves persisted 2D quadrant overlay and view tabs',
-    await page.evaluate(() =>
+    await page.evaluate((expectedViews) =>
       Boolean(document.querySelector('[data-quadrant-visual="1"]')) &&
-      (window.__SC__.getDoc().views?.length || 0) === 2
+      (window.__SC__.getDoc().views?.length || 0) === expectedViews,
+      viewsBeforeQuad + 1
     )
   );
 
@@ -1584,6 +1652,27 @@ const defaultConfig = {
       const gb = document.querySelector('#lk rect.gb')?.getBoundingClientRect();
       const btn = document.querySelector('.group-distill-btn')?.getBoundingClientRect();
       return Boolean(gb && btn) && btn.right <= gb.right + 4 && btn.left >= gb.left - 4;
+    })
+  );
+
+  // Verify zooming into Abstract tier on Tasks demo compacts oversized vertical gaps cleanly without mutating persisted doc
+  await page.evaluate(() => window.__SC__.setView({ S: 0.62, PX: 40, PY: 80 }));
+  await page.waitForTimeout(140);
+  ok(
+    'zooming out to Abstract tier on Tasks demo compacts vertical gaps cleanly without mutating persisted coordinates',
+    await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.card:not(.hidden)')]
+        .map(el => ({
+          id: el.getAttribute('data-id'),
+          rect: el.getBoundingClientRect(),
+        }))
+        .filter(c => c.rect.left < 400)
+        .sort((a, b) => a.rect.top - b.rect.top);
+      if (cards.length < 2) return false;
+      const gapPx = cards[1].rect.top - cards[0].rect.bottom;
+      const persisted = window.__SC__.getDoc().cards;
+      const firstTwoPersistedGap = Math.abs(persisted[1].y - persisted[0].y);
+      return gapPx >= 10 && gapPx <= 45 && firstTwoPersistedGap >= 200;
     })
   );
 
@@ -2434,6 +2523,49 @@ const defaultConfig = {
       !mdCheck.hasScriptTag &&
       !mdCheck.xssFired,
     JSON.stringify(mdCheck)
+  );
+
+  // 3g. v0.2.5 Unified 3-dots Canvas Menu (merged Export + Settings, Theme Picker, BYOK/Ollama)
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  const toolbarMergedCheck = await page.evaluate(() => ({
+    hasMoreBtn: Boolean(document.getElementById('more-menu-btn')),
+    hasOldExpBtn: Boolean(document.getElementById('exp-btn')),
+    hasOldGearBtn: Boolean(document.getElementById('gear')),
+  }));
+  await page.click('#more-menu-btn');
+  await page.waitForTimeout(60);
+  await page.evaluate(() => {
+    window.__out.length = 0;
+  });
+  await page.click('[data-theme-pick="paper-light"]');
+  await page.waitForTimeout(60);
+  const paperCheck = await page.evaluate(() => ({
+    rootTheme: document.documentElement.dataset.theme,
+    colorSchemeMeta: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content'),
+    sentTheme: window.__out.find(m => m.type === 'setTheme')?.theme,
+  }));
+  await page.click('[data-theme-pick="auto"]');
+  await page.waitForTimeout(60);
+  await page.click('#configure-provider-btn');
+  await page.waitForTimeout(60);
+  const autoAndProviderCheck = await page.evaluate(() => ({
+    rootThemeAfterAuto: document.documentElement.dataset.theme ?? null,
+    colorSchemeAfterAuto: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content'),
+    sentConfigureProvider: window.__out.some(m => m.type === 'configureProvider'),
+  }));
+  ok(
+    'Unified 3-dots Canvas Menu merges Export & Settings, switches themes cleanly, and triggers BYOK/Ollama config',
+    toolbarMergedCheck.hasMoreBtn &&
+      !toolbarMergedCheck.hasOldExpBtn &&
+      !toolbarMergedCheck.hasOldGearBtn &&
+      paperCheck.rootTheme === 'paper-light' &&
+      paperCheck.colorSchemeMeta === 'light' &&
+      paperCheck.sentTheme === 'paper-light' &&
+      autoAndProviderCheck.rootThemeAfterAuto === null &&
+      autoAndProviderCheck.colorSchemeAfterAuto === 'light dark' &&
+      autoAndProviderCheck.sentConfigureProvider === true,
+    JSON.stringify({ toolbarMergedCheck, paperCheck, autoAndProviderCheck })
   );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));

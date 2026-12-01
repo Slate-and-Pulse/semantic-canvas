@@ -11,7 +11,7 @@ export interface AboutModalProps {
 
 declare const __APP_VERSION__: string | undefined;
 
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.4';
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.5';
 
 export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
   return (
@@ -32,8 +32,9 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
               <span class="about-ver">v{APP_VERSION}</span>
             </div>
             <p>
-              An optical instrument for prose and Markdown — zoom adjusts abstraction, lenses
-              reframe in place, and every step preserves non-destructive lineage.
+              A spatial thinking canvas built to sharpen understanding and AI collaboration — zoom
+              across AI-generated abstraction levels, pressure-test ideas in place with grounded
+              lenses, and co-edit Git-versioned boards with AI agents.
             </p>
           </div>
           <button
@@ -55,7 +56,7 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
                 ? hostConfig.isDemo
                   ? 'Built-in Demo / Offline Mock provider'
                   : hostConfig.modelLabel
-                : 'No model selected — open Settings (⚙) to pick Copilot or Demo mode.'}
+                : 'No model selected — open the Canvas Menu (⋯) to pick Copilot, configure an API key / Ollama, or use Demo mode.'}
             </p>
           </section>
 

@@ -16,13 +16,18 @@ import {
 import {
   LlmQueue,
   completePrompt,
+  configureProviderCommand,
   extractErrorCode,
   getHostConfigState,
+  getThemeId,
+  initSecretStorage,
   pickModel,
   selectModelCommand,
+  setThemeId,
 } from './lm';
 
 export function activate(ctx: vscode.ExtensionContext): void {
+  initSecretStorage(ctx.secrets ?? null);
   const output = vscode.window.createOutputChannel('Semantic Canvas');
   const log = (line: string) => output.appendLine(line);
   const manager = new CanvasEditorManager(ctx.extensionUri, log);
@@ -49,6 +54,9 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('semanticCanvas.selectModel', () =>
       selectModelCommand(() => manager.broadcastConfig())
     ),
+    vscode.commands.registerCommand('semanticCanvas.configureProvider', () =>
+      configureProviderCommand(() => manager.broadcastConfig())
+    ),
     vscode.commands.registerCommand('semanticCanvas.installAgentSkill', () =>
       installAgentSkillCommand(ctx.extensionUri)
     ),
@@ -60,13 +68,17 @@ export function deactivate(): void {}
 
 export const _test = {
   completePrompt,
+  configureProviderCommand,
   fetchPage,
   pickModel,
   buildWebviewHtml,
   openSource,
   extractErrorCode,
   getHostConfigState,
+  getThemeId,
+  initSecretStorage,
   openMarkdownDocument,
+  setThemeId,
   LlmQueue,
   createSemanticCanvasTools,
   installAgentSkillCommand,
