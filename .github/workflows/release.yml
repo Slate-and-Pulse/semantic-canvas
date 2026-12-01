@@ -184,6 +184,18 @@ jobs:
           fi
           npx @vscode/vsce publish --packagePath "$VSIX_FILE" -p "$VSCE_PAT"
 
+      - name: Publish VSIX to Open VSX Registry (Cursor, Windsurf, Antigravity, VSCodium)
+        if: ${{ inputs.dry_run != true }}
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VSIX_FILE: ${{ needs.verify-and-package.outputs.vsix_file }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::OVSX_PAT secret not set in marketplace-release environment; skipping Open VSX publish."
+            exit 0
+          fi
+          npx -y ovsx publish "$VSIX_FILE" -p "$OVSX_PAT"
+
       - name: Create or update GitHub Release
         if: ${{ inputs.dry_run != true }}
         env:

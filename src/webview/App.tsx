@@ -14,6 +14,7 @@ import {
 } from '../shared/parsers';
 import { distillDocumentPrompt } from '../shared/prompts';
 import { HostConfigState, HostToWebviewMessage, QueueJobInfo } from '../shared/protocol';
+import { ThemeId, getThemePreset, normalizeThemeId } from '../shared/themes';
 import {
   CanvasDocument,
   CanvasView,
@@ -92,6 +93,7 @@ import {
   DEFAULT_CARD_WIDTH,
   QuadrantVisual,
   clamp,
+  compactAbstractVerticalGaps,
   computeBezierEdge,
   computeFitViewport,
   computeGroupBBox,
@@ -202,9 +204,30 @@ export function App() {
     isDemo: false,
     maxConcurrentRequests: 2,
     lensPresets: DEFAULT_LENS_PRESETS,
+    theme: 'auto',
   });
   const hostConfigRef = useRef(hostConfig);
   hostConfigRef.current = hostConfig;
+
+  // Apply selected theme preset to :root and sync <meta name="color-scheme">
+  useEffect(() => {
+    const activeTheme = normalizeThemeId(hostConfig.theme);
+    const root = document.documentElement;
+    if (activeTheme === 'auto') {
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = activeTheme;
+    }
+    const preset = getThemePreset(activeTheme);
+    const schemeContent = preset.scheme === 'auto' ? 'light dark' : preset.scheme;
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'color-scheme';
+      document.head.appendChild(meta);
+    }
+    meta.content = schemeContent;
+  }, [hostConfig.theme]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const selectedIdsRef = useRef<Set<string>>(selectedIds);
@@ -246,7 +269,7 @@ export function App() {
   const [pullSel, setPullSel] = useState<PullSelection | null>(null);
 
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
-  const [expMenuOpen, setExpMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -265,7 +288,6 @@ export function App() {
   const [spotlightMode, setSpotlightMode] = useState<'local' | 'semantic'>('local');
   const [semanticMatches, setSemanticMatches] = useState<Map<string, string>>(() => new Map());
   const [hasUnsaved, setHasUnsaved] = useState(false);
-  const [cfgOpen, setCfgOpen] = useState(false);
   const [hintHidden, setHintHidden] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOn, setToastOn] = useState(false);
@@ -345,7 +367,7 @@ export function App() {
 
   const handleClearCanvas = useCallback(() => {
     setClearConfirmOpen(false);
-    setExpMenuOpen(false);
+    setMoreMenuOpen(false);
     setSelectedIds(new Set());
     setPendingMerge(null);
     setPendingPreviews({});
@@ -364,7 +386,7 @@ export function App() {
   }, [toast, updateDoc]);
 
   const handleCopyMarkdown = useCallback(() => {
-    setExpMenuOpen(false);
+    setMoreMenuOpen(false);
     if (docRef.current.cards.length === 0) {
       toast('Canvas is empty.');
       return;
@@ -375,7 +397,7 @@ export function App() {
   }, [toast]);
 
   const handleExportJson = useCallback(() => {
-    setExpMenuOpen(false);
+    setMoreMenuOpen(false);
     postToHost({ type: 'exportJson', text: serializeCanvas(docRef.current) });
   }, []);
 
@@ -714,6 +736,8 @@ export function App() {
   const handleLoadDemo = useCallback(
     (scenarioId: DemoScenarioId) => {
       const demoDoc = buildDemoCanvas(scenarioId, docRef.current.canvasId);
+      const activeDemoView =
+        demoDoc.views?.find(v => v.id === demoDoc.activeViewId) || demoDoc.views?.[0] || null;
       setDemoSheetOpen(false);
       setHelpOpen(false);
       setSelectedIds(new Set());
@@ -721,19 +745,20 @@ export function App() {
       setPendingPreviews({});
       setRecentSpawnIds([]);
       setSuggestions([]);
-      setAxis(null);
-      setQuadrant(null);
+      setAxis(activeDemoView?.axis ?? null);
+      setQuadrant(activeDemoView?.quadrant ?? null);
       setActiveAccentCriterion(null);
       setMode('edit');
       arrangeBaselineRef.current = null;
       setArrangeDirty(false);
       updateDoc(() => demoDoc);
       window.setTimeout(() => fitAll(demoDoc.cards), 40);
-      toast(
-        scenarioId === 'tasks'
-          ? 'Loaded Task Backlog demo. Try Arrange → 2D Quadrant (Effort × Impact)!'
-          : 'Loaded Conceptual Problem demo. Try flipping Lenses or dragging cards together!'
-      );
+      const toastByScenario: Record<DemoScenarioId, string> = {
+        tasks: 'Loaded 8-task Sprint Backlog demo. Click “Effort × Impact” in the view bar to project tasks onto the 2D grid!',
+        architecture: 'Loaded System Design demo. Flip 4 Lenses on Outbox, drag the Stress-Test tray, or switch to “Tactical ↔ Structural”!',
+        campaign: 'Loaded Product Launch Funnel demo. Flip messaging & security Lenses or switch to “Reach × Confidence”!',
+      };
+      toast(toastByScenario[scenarioId]);
     },
     [fitAll, toast, updateDoc]
   );
@@ -1528,6 +1553,7 @@ export function App() {
         const normalizedCfg: HostConfigState = {
           ...msg.config,
           lensPresets: normalizeLensPresets(msg.config.lensPresets, 7),
+          theme: normalizeThemeId(msg.config.theme ?? hostConfigRef.current.theme),
         };
         setHostConfig(normalizedCfg);
         hostConfigRef.current = normalizedCfg;
@@ -1832,8 +1858,7 @@ export function App() {
     setSelLensOpen,
     setArrangeExitPromptOpen,
     setOrgMenuOpen,
-    setExpMenuOpen,
-    setCfgOpen,
+    setMoreMenuOpen,
     setCardMenus,
     setSelectedIds,
     setMinimapOpen,
@@ -2058,8 +2083,7 @@ export function App() {
   /* ---------------- Pointer Interactions (Pan, Zoom, Drag, Marquee, Pinch) ---------------- */
   const closeToolbarMenus = useCallback((includeSelLens = false) => {
     setOrgMenuOpen(false);
-    setExpMenuOpen(false);
-    setCfgOpen(false);
+    setMoreMenuOpen(false);
     setHelpOpen(false);
     setGoalOpen(false);
     if (includeSelLens) setSelLensOpen(false);
@@ -2171,15 +2195,21 @@ export function App() {
     searchIndexRef.current.rebuild(doc.cards, doc.groups);
   }, [doc.cards, doc.groups]);
 
+  // In 2D Quadrant and 1D Axis views, card positions encode axes rather than group clusters.
+  // Suppressing group bounding boxes, floating Distill pills, and group-collapse blobs prevents
+  // tangled overlapping rectangles and keeps every card clickable across the quadrant/axis.
+  const showGroupContainers = !quadrant && !axis;
+  const effectiveCollapsed = collapsed && showGroupContainers;
+
   const hiddenCardIds = useMemo(() => {
     const s = new Set<string>(collapsedBranchHiddenIds);
-    if (collapsed) {
+    if (effectiveCollapsed) {
       for (const g of doc.groups) {
         for (const id of g.cardIds) s.add(id);
       }
     }
     return s;
-  }, [collapsed, collapsedBranchHiddenIds, doc.groups]);
+  }, [collapsedBranchHiddenIds, doc.groups, effectiveCollapsed]);
 
   // Viewport culling with 250px overscan; always retain actively interacted cards
   const visibleCardIds = useMemo(() => {
@@ -2531,18 +2561,39 @@ export function App() {
       skip.add(pendingMerge.sourceId);
       skip.add(pendingMerge.targetId);
     }
-    // Keep 60+ card canvases super fast by running live de-overlap on visible cards only
+    // Keep 60+ card canvases super fast by running live adaptive spacing on visible cards only
     if (doc.cards.length > 60) {
       return doc.cards;
     }
+    const baseCards =
+      level === 0 && !quadrant && !axis && !draggingId && !dropTargetId && !pendingMerge
+        ? compactAbstractVerticalGaps(
+            doc.cards,
+            hiddenCardIds,
+            measuredHeightsRef.current,
+            skip,
+            28
+          )
+        : doc.cards;
     return resolveVisualOverlaps(
-      doc.cards,
+      baseCards,
       hiddenCardIds,
       measuredHeightsRef.current,
       skip,
       24
     );
-  }, [doc.cards, draggingId, dropTargetId, hiddenCardIds, measureTick, pendingMerge, selectedIds]);
+  }, [
+    axis,
+    doc.cards,
+    draggingId,
+    dropTargetId,
+    hiddenCardIds,
+    level,
+    measureTick,
+    pendingMerge,
+    quadrant,
+    selectedIds,
+  ]);
 
   const unfoldedTrays = useMemo(() => {
     const byId = new Map(displayCards.map(c => [c.id, c]));
@@ -2674,7 +2725,8 @@ export function App() {
             axis={overlayVisible ? axis : null}
             quadrant={overlayVisible ? quadrant : null}
             scale={view.S}
-            collapsed={collapsed}
+            collapsed={effectiveCollapsed}
+            showGroupBoxes={showGroupContainers}
             viewportBounds={viewportBounds}
             hideLinks={hideLinks}
             hoveredCardId={hoveredCardId}
@@ -2687,7 +2739,8 @@ export function App() {
           />
 
           {/* Draggable & renameable header handle + Distill Group pill on expanded group boxes */}
-          {!collapsed &&
+          {!effectiveCollapsed &&
+            showGroupContainers &&
             doc.groups.map(g => {
               const visibleMembers = g.cardIds.filter(id => !hiddenCardIds.has(id));
               if (visibleMembers.length === 0) return null;
@@ -2774,7 +2827,7 @@ export function App() {
             })}
 
           {/* Draggable header handle on Unfolded / Stress-Test sibling trays */}
-          {!collapsed &&
+          {!effectiveCollapsed &&
             unfoldedTrays.map(tray => {
               const pillScale = clamp(1 / view.S, 0.85, 1.8);
               const trayWidth = tray.x1 - tray.x0 + 28;
@@ -2824,7 +2877,7 @@ export function App() {
               );
             })}
 
-          {collapsed &&
+          {effectiveCollapsed &&
             doc.groups.map(g => {
               const bbox = computeGroupBBox(g, displayCards, measuredHeightsRef.current);
               if (!bbox) return null;
@@ -2871,9 +2924,10 @@ export function App() {
                 editingTitleId === card.id ||
                 editingSummaryId === card.id
             );
+            const baseZ = Math.max(zIndices[card.id] || 10, 10);
             const cardZ = hasActiveDrawer
-              ? Math.max(zIndices[card.id] || 1, zCounterRef.current + 100)
-              : zIndices[card.id] || 1;
+              ? Math.max(baseZ, zCounterRef.current + 100)
+              : baseZ;
             return (
               <CardView
                 key={card.id}
@@ -3150,23 +3204,20 @@ export function App() {
         hintHidden={hintHidden}
         tipIndex={tipIndex}
         orgMenuOpen={orgMenuOpen}
-        expMenuOpen={expMenuOpen}
-        cfgOpen={cfgOpen}
+        moreMenuOpen={moreMenuOpen}
         goalOpen={goalOpen}
         paletteOpen={paletteOpen}
         helpOpen={helpOpen}
         onOpenAbout={() => {
           setAboutOpen(true);
-          setCfgOpen(false);
+          setMoreMenuOpen(false);
           setOrgMenuOpen(false);
-          setExpMenuOpen(false);
         }}
         onRequestExitArrange={requestExitArrangeMode}
         onEnterArrange={enterArrangeMode}
         onToggleOrgMenu={() => {
           setOrgMenuOpen(o => !o);
-          setCfgOpen(false);
-          setExpMenuOpen(false);
+          setMoreMenuOpen(false);
           setHelpOpen(false);
         }}
         onFitAll={() => fitAll()}
@@ -3181,40 +3232,32 @@ export function App() {
         onToggleGoal={() => {
           setGoalOpen(o => !o);
           setOrgMenuOpen(false);
-          setExpMenuOpen(false);
-          setCfgOpen(false);
+          setMoreMenuOpen(false);
           setHelpOpen(false);
         }}
         onOpenToolbarThread={handleOpenToolbarThread}
         onOpenSynthesize={() => {
-          setExpMenuOpen(false);
+          setMoreMenuOpen(false);
           setOrgMenuOpen(false);
           setExportSheetOpen(true);
         }}
         onSaveCanvas={handleSaveCanvas}
-        onToggleExpMenu={() => {
-          setExpMenuOpen(o => !o);
+        onToggleMoreMenu={() => {
+          setMoreMenuOpen(o => !o);
           setOrgMenuOpen(false);
-          setCfgOpen(false);
           setHelpOpen(false);
+          setGoalOpen(false);
         }}
         onTogglePalette={() => setPaletteOpen(o => !o)}
         onToggleHelp={() => {
           setHelpOpen(o => !o);
           setOrgMenuOpen(false);
-          setExpMenuOpen(false);
-          setCfgOpen(false);
-        }}
-        onToggleCfg={() => {
-          setCfgOpen(o => !o);
-          setOrgMenuOpen(false);
-          setExpMenuOpen(false);
-          setHelpOpen(false);
+          setMoreMenuOpen(false);
         }}
         onCopyMarkdown={handleCopyMarkdown}
         onExportJson={handleExportJson}
         onRequestClearCanvas={() => {
-          setExpMenuOpen(false);
+          setMoreMenuOpen(false);
           setClearConfirmOpen(true);
         }}
         onRunOrganize={op => void handleOrganize(op)}
@@ -3228,6 +3271,16 @@ export function App() {
           setQuadrantSheetOpen(true);
         }}
         onPickModel={() => postToHost({ type: 'pickModel' })}
+        onConfigureProvider={() => postToHost({ type: 'configureProvider' })}
+        onSelectTheme={(theme: ThemeId) => {
+          const normalized = normalizeThemeId(theme);
+          setHostConfig(prev => {
+            const next = { ...prev, theme: normalized };
+            hostConfigRef.current = next;
+            return next;
+          });
+          postToHost({ type: 'setTheme', theme: normalized });
+        }}
       />
 
       {mode === 'edit' && (effectiveViews.length > 1 || Boolean(axis) || Boolean(quadrant)) && (

@@ -34,6 +34,12 @@ Three workflows live under `.github/workflows/`:
      2. Add three **Environment variables** inside `marketplace-release`: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`.
      3. When those three variables are present, `release.yml` automatically uses `azure/login@v2` + `vsce publish --azure-credential` (via GitHub OIDC `id-token: write`) instead of `VSCE_PAT`.
 
+5. **Configure Open VSX Registry Publishing *(recommended — unlocks Cursor, Windsurf, Antigravity, VSCodium, Positron, Kiro)*:**
+   - Sign in at https://open-vsx.org with GitHub, accept the Publisher Agreement, and claim the `micstn` namespace (`npx ovsx create-namespace micstn -p <TOKEN>` once).
+   - Generate an Access Token under **Settings → Access Tokens** on Open VSX.
+   - Add it as an **Environment secret** named `OVSX_PAT` inside `marketplace-release`.
+   - When `OVSX_PAT` is present, `release.yml` publishes the exact same verified `.vsix` to Open VSX right after VS Code Marketplace. (If omitted, Open VSX is skipped with a notice without failing the release.)
+
 ### Standard Release Flow (PR → Merge → Auto-Release)
 
 1. Develop on a feature/version branch (e.g. `release/v0.2.3`), bump `package.json` / `package-lock.json` and update `CHANGELOG.md` (or run **Actions → Bump Version & Open Release PR**).
@@ -55,6 +61,11 @@ Three workflows live under `.github/workflows/`:
    mise exec -- npx @vscode/vsce login micstn
    mise exec -- npx @vscode/vsce publish
    ```
+3. *(Optional)* Publish the same `.vsix` to Open VSX:
+   ```bash
+   mise exec -- npx -y ovsx publish semantic-canvas-<version>.vsix -p "$OVSX_PAT"
+   ```
 
-Your extension page appears at:  
-`https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas`
+Your extension pages appear at:
+- VS Code Marketplace: `https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas`
+- Open VSX Registry: `https://open-vsx.org/extension/micstn/semantic-canvas`

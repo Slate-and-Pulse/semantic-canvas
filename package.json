@@ -1,8 +1,8 @@
 {
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
-  "description": "A git-friendly spatial canvas in VS Code. Zoom between concepts and full prose, challenge ideas in place, map Markdown on 2D quadrants, and synthesize clean docs.",
-  "version": "0.2.4",
+  "description": "AI-powered spatial thinking canvas for VS Code, Cursor & Open VSX. Zoom automatically generates the right abstraction level, challenge ideas with lenses, and co-edit Git-versioned boards with AI agents.",
+  "version": "0.2.5",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",
@@ -10,7 +10,7 @@
     "type": "git",
     "url": "https://github.com/micstn/semantic-canvas.git"
   },
-  "homepage": "https://github.com/micstn/semantic-canvas#readme",
+  "homepage": "https://semcanvas.com",
   "bugs": {
     "url": "https://github.com/micstn/semantic-canvas/issues"
   },
@@ -29,11 +29,14 @@
   ],
   "keywords": [
     "copilot",
+    "cursor",
+    "byok",
+    "ollama",
+    "openrouter",
     "notes",
     "markdown",
     "canvas",
     "semantic",
-    "summarize",
     "mind map",
     "prioritization",
     "language model"
@@ -98,6 +101,11 @@
       {
         "command": "semanticCanvas.selectModel",
         "title": "Select Language Model",
+        "category": "Semantic Canvas"
+      },
+      {
+        "command": "semanticCanvas.configureProvider",
+        "title": "Configure AI Provider / API Key / Ollama",
         "category": "Semantic Canvas"
       },
       {
@@ -422,10 +430,61 @@
     "configuration": {
       "title": "Semantic Canvas",
       "properties": {
+        "semanticCanvas.provider": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "vscode-lm",
+            "openrouter",
+            "gemini",
+            "openai",
+            "anthropic",
+            "openai-compatible",
+            "demo"
+          ],
+          "enumDescriptions": [
+            "Automatic: prefer VS Code / GitHub Copilot, falling back to any saved BYOK API key",
+            "VS Code Language Model API (GitHub Copilot / IDE-provided models)",
+            "OpenRouter (single BYOK key for Claude, GPT, Gemini, DeepSeek, and free models)",
+            "Google Gemini API (Google AI Studio BYOK key)",
+            "OpenAI API (BYOK key)",
+            "Anthropic Claude API (BYOK key)",
+            "Local Ollama, LM Studio, or any OpenAI-compatible HTTP endpoint",
+            "Built-in deterministic offline Demo provider"
+          ],
+          "markdownDescription": "AI provider backend for Semantic Canvas. Run **Semantic Canvas: Configure AI Provider / API Key / Ollama** to save API keys securely in VS Code SecretStorage."
+        },
+        "semanticCanvas.apiBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:11434/v1",
+          "markdownDescription": "Base URL used when `semanticCanvas.provider` is `openai-compatible` (for example `http://localhost:11434/v1` for Ollama or `http://localhost:1234/v1` for LM Studio)."
+        },
+        "semanticCanvas.theme": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "midnight-slate",
+            "paper-light",
+            "warm-editorial",
+            "nord",
+            "high-contrast"
+          ],
+          "enumDescriptions": [
+            "Match active VS Code theme (or OS light/dark preference on the web)",
+            "Deep low-glare slate dark theme",
+            "Clean daylight paper light theme",
+            "Warm editorial sepia writing theme",
+            "Calm Nordic polar-night dark theme",
+            "Maximum-legibility high-contrast dark theme"
+          ],
+          "description": "Visual theme preset for the Semantic Canvas workspace."
+        },
         "semanticCanvas.modelFamily": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Model family used for reasoning (e.g. `gpt-4o`, `claude-sonnet`, or `demo` for the built-in offline demo provider). Leave empty to automatically pick the best available model per tier (preferring GitHub Copilot)."
+          "markdownDescription": "Model family or model ID used for reasoning (e.g. `claude-sonnet`, `gpt-4o`, `anthropic/claude-sonnet-4`, `llama3.2`, or `demo` for the built-in offline demo provider). Leave empty to automatically pick the best model for the active provider."
         },
         "semanticCanvas.fastModelFamily": {
           "type": "string",

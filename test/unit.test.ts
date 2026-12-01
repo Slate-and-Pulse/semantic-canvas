@@ -14,6 +14,13 @@ import { buildContextDigest } from '../src/shared/contextBudget';
 import { runDemoPrompt } from '../src/shared/demoProvider';
 import { computeCardContentHash } from '../src/shared/hash';
 import {
+  EXTERNAL_PROVIDER_CATALOG,
+  completeExternalPrompt,
+  normalizeProviderId,
+  resolveExternalModelName,
+} from '../src/shared/llmProviders';
+import { THEME_PRESETS, getThemePreset, normalizeThemeId } from '../src/shared/themes';
+import {
   applyBack,
   applyOriginals,
   applyPinchApart,
@@ -73,6 +80,7 @@ import { sanitizeSvg } from '../src/shared/svg';
 import { requestStructuredLlm } from '../src/webview/bridge';
 import { parseDocumentIntoSections } from '../src/webview/importParser';
 import {
+  compactAbstractVerticalGaps,
   computeBezierEdge,
   computeQuadrantLayout,
   computeSiblingColumnLayout,
@@ -903,6 +911,22 @@ describe('v0.2.2 Engine Scale, Saved Views, Personas & Reliability', () => {
     assert.ok(separated[1].y >= a.y + 320 + 24, `expected bottom card pushed below top, got y=${separated[1].y}`);
   });
 
+  it('non-destructively compacts oversized vertical gaps at Abstract zoom via compactAbstractVerticalGaps', () => {
+    const a = createCard({ id: 'c_1', x: 40, y: 40, width: 520, groupId: 'g1', parts: [createPart('One')] });
+    const b = createCard({ id: 'c_2', x: 40, y: 360, width: 520, groupId: 'g1', parts: [createPart('Two')] });
+    const c = createCard({ id: 'c_3', x: 40, y: 680, width: 520, groupId: 'g1', parts: [createPart('Three')] });
+    const abstractH = new Map([
+      ['c_1', 64],
+      ['c_2', 64],
+      ['c_3', 64],
+    ]);
+    const compacted = compactAbstractVerticalGaps([a, b, c], new Set(), abstractH, undefined, 28);
+    assert.equal(b.y, 360, 'persisted y must remain untouched');
+    assert.equal(compacted[0].y, 40);
+    assert.equal(compacted[1].y, 40 + 64 + 28);
+    assert.equal(compacted[2].y, 40 + 64 + 28 + 64 + 28);
+  });
+
   it('parses Markdown bullet, numbered, and checklist task lists into individual items with headings', () => {
     const md = [
       '# Q3 Launch Tasks',
@@ -1124,5 +1148,120 @@ describe('v0.2.4 Agent-Native Operations & CLI Harness', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('v0.2.5 Themes & Multi-Provider BYOK/Ollama LLM Layer', () => {
+  it('normalizes theme presets and resolves color schemes cleanly', () => {
+    assert.equal(THEME_PRESETS.length, 6);
+    assert.equal(normalizeThemeId('PAPER-LIGHT'), 'paper-light');
+    assert.equal(normalizeThemeId('warm-editorial'), 'warm-editorial');
+    assert.equal(normalizeThemeId('unknown-theme'), 'auto');
+    assert.equal(getThemePreset('paper-light').scheme, 'light');
+    assert.equal(getThemePreset('nord').scheme, 'dark');
+    assert.equal(getThemePreset('auto').scheme, 'auto');
+  });
+
+  it('normalizes provider IDs and resolves smart/fast default models', () => {
+    assert.equal(EXTERNAL_PROVIDER_CATALOG.length, 5);
+    assert.equal(normalizeProviderId('OpenRouter'), 'openrouter');
+    assert.equal(normalizeProviderId('openai-compatible'), 'openai-compatible');
+    assert.equal(normalizeProviderId('nope'), 'auto');
+    assert.equal(resolveExternalModelName('openrouter', 'smart'), 'anthropic/claude-sonnet-4');
+    assert.equal(resolveExternalModelName('openrouter', 'fast'), 'google/gemini-2.5-flash');
+    assert.equal(resolveExternalModelName('gemini', 'smart', 'gemini-2.5-pro'), 'gemini-2.5-pro');
+    assert.equal(resolveExternalModelName('openai-compatible', 'fast', 'qwen2.5:14b'), 'qwen2.5:14b');
+  });
+
+  it('routes OpenRouter, Gemini, Anthropic (browser CORS), and key-less Ollama requests accurately', async () => {
+    const calls: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+    const makeFetch = (replyBody: unknown, status = 200) => {
+      return async (input: string, init?: RequestInit): Promise<Response> => {
+        calls.push({
+          url: input,
+          headers: (init?.headers as Record<string, string>) || {},
+          body: JSON.parse(String(init?.body || '{}')),
+        });
+        return new Response(JSON.stringify(replyBody), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      };
+    };
+
+    // 1. OpenRouter
+    const orText = await completeExternalPrompt(
+      { provider: 'openrouter', apiKey: 'sk-or-test', model: 'anthropic/claude-sonnet-4' },
+      'Hello OR',
+      'smart',
+      undefined,
+      makeFetch({ choices: [{ message: { content: 'OR reply' } }] })
+    );
+    assert.equal(orText, 'OR reply');
+    assert.equal(calls[0].url, 'https://openrouter.ai/api/v1/chat/completions');
+    assert.equal(calls[0].headers['HTTP-Referer'], 'https://semcanvas.com');
+    assert.equal(calls[0].headers.Authorization, 'Bearer sk-or-test');
+
+    // 2. Gemini (uses x-goog-api-key header, never leaks key in URL)
+    const gemText = await completeExternalPrompt(
+      { provider: 'gemini', apiKey: 'AIza-secret', model: 'gemini-2.5-flash' },
+      'Hello Gemini',
+      'fast',
+      undefined,
+      makeFetch({ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] } }] })
+    );
+    assert.equal(gemText, 'Gemini reply');
+    assert.ok(!calls[1].url.includes('AIza-secret'), 'Gemini key must not appear in URL');
+    assert.equal(calls[1].headers['x-goog-api-key'], 'AIza-secret');
+
+    // 3. Anthropic in browser mode sets CORS opt-in header
+    const antText = await completeExternalPrompt(
+      { provider: 'anthropic', apiKey: 'sk-ant-test', model: 'claude-sonnet-4-5', isBrowser: true },
+      'Hello Claude',
+      'smart',
+      undefined,
+      makeFetch({ content: [{ type: 'text', text: 'Anthropic reply' }] })
+    );
+    assert.equal(antText, 'Anthropic reply');
+    assert.equal(calls[2].headers['x-api-key'], 'sk-ant-test');
+    assert.equal(calls[2].headers['anthropic-dangerous-direct-browser-access'], 'true');
+
+    // 4. Local Ollama (openai-compatible) works with ZERO API key
+    const ollamaText = await completeExternalPrompt(
+      { provider: 'openai-compatible', model: 'llama3.2', baseUrl: 'http://localhost:11434/v1/' },
+      'Hello local',
+      'fast',
+      undefined,
+      makeFetch({ choices: [{ message: { content: 'Ollama reply' } }] })
+    );
+    assert.equal(ollamaText, 'Ollama reply');
+    assert.equal(calls[3].url, 'http://localhost:11434/v1/chat/completions');
+    assert.equal(calls[3].headers.Authorization, undefined);
+
+    // 5. Missing key & HTTP 401/429 error mapping
+    await assert.rejects(
+      completeExternalPrompt({ provider: 'openai', model: 'gpt-5', apiKey: '' }, 'hi', 'smart'),
+      (err: unknown) => (err as { code?: string }).code === 'missing_key'
+    );
+    await assert.rejects(
+      completeExternalPrompt(
+        { provider: 'openai', model: 'gpt-5', apiKey: 'bad' },
+        'hi',
+        'smart',
+        undefined,
+        makeFetch({ error: { message: 'Invalid API key' } }, 401)
+      ),
+      (err: unknown) => (err as { code?: string }).code === 'auth'
+    );
+    await assert.rejects(
+      completeExternalPrompt(
+        { provider: 'openai', model: 'gpt-5', apiKey: 'ok' },
+        'hi',
+        'smart',
+        undefined,
+        makeFetch({ error: { message: 'Too many requests' } }, 429)
+      ),
+      (err: unknown) => (err as { code?: string }).code === 'rate_limit'
+    );
   });
 });

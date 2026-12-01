@@ -109,9 +109,14 @@ window.acquireVsCodeApi = () => ({
             modelAvailable: true,
             isDemo: true,
             maxConcurrentRequests: 3,
+            theme: window.__demoTheme || 'auto',
           },
         }, '*');
       }, 15);
+      return;
+    }
+    if (m.type === 'setTheme') {
+      window.__demoTheme = m.theme || 'auto';
       return;
     }
     if (m.type === 'edit') {
@@ -157,16 +162,16 @@ ${canvasCss}
   margin-left: -10px;
   margin-top: -10px;
   border-radius: 50%;
-  border: 2px solid rgba(125, 196, 255, 0.95);
-  background: rgba(88, 166, 255, 0.22);
-  box-shadow: 0 0 12px rgba(88, 166, 255, 0.45);
+  border: 2px solid var(--acc, rgba(125, 196, 255, 0.95));
+  background: color-mix(in srgb, var(--acc, #58a6ff) 24%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--acc, #58a6ff) 45%, transparent);
   pointer-events: none;
   z-index: 99999;
   transition: transform 0.08s ease;
 }
 #demo-cursor.clicking {
   transform: scale(0.75);
-  background: rgba(88, 166, 255, 0.55);
+  background: color-mix(in srgb, var(--acc, #58a6ff) 55%, transparent);
 }
 </style>
 </head>
@@ -326,9 +331,12 @@ function encodeCrispGif(framesDir, outputPath) {
   console.log(`Encoded ${path.basename(outputPath)} (${(sz / 1024).toFixed(0)} KB)`);
 }
 
-async function openFreshPage(browser) {
+async function openFreshPage(browser, theme = 'auto') {
   const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  await page.addInitScript(t => {
+    window.__demoTheme = t;
+  }, theme);
   await page.setContent(HTML, { waitUntil: 'load' });
   await page.waitForSelector('#bar');
   await page.waitForTimeout(150);
@@ -343,28 +351,35 @@ async function dismissToastIfVisible(page) {
 }
 
 async function recordOpticalZoomAndLenses(browser, tmpRoot) {
-  const { ctx, page } = await openFreshPage(browser);
+  const { ctx, page } = await openFreshPage(browser, 'auto');
   const rec = new FrameRecorder(page, path.join(tmpRoot, 'optical'));
 
-  // Load Conceptual Problem demo cleanly
+  // Load Distributed System Design demo cleanly
   await page.click('#e3');
-  await page.waitForSelector('[data-load-demo="concept"]');
-  await page.click('[data-load-demo="concept"]');
+  await page.waitForSelector('[data-load-demo="architecture"]');
+  await page.click('[data-load-demo="architecture"]');
   await page.waitForSelector('.card');
   await page.waitForTimeout(350);
   await dismissToastIfVisible(page);
   await rec.hideCursor();
 
-  // Start cleanly on Summary view (fitted so all 5 cards are 100% unclipped)
+  // Start cleanly on Summary view framed around the core architecture cards & Stress-Test tray
+  await page.evaluate(() => {
+    window.__SC__.setView({ S: 0.78, PX: 42, PY: 74 });
+  });
+  await page.waitForTimeout(120);
   await rec.hold(10);
 
   // 1. Click Abstract zoom tier
   await rec.clickSelector('[data-zoom-tier="abstract"]', { moveSteps: 6, settleFrames: 3 });
   await rec.hold(12);
 
-  // 2. Click Summary zoom tier, then Fit so all cards & groups frame cleanly
+  // 2. Click Summary zoom tier and frame cleanly at 0.78x so lenses & Stress-Test tray are sharp
   await rec.clickSelector('[data-zoom-tier="summary"]', { moveSteps: 5, settleFrames: 3 });
-  await rec.clickSelector('#fit', { moveSteps: 6, settleFrames: 3 });
+  await page.evaluate(() => {
+    window.__SC__.setView({ S: 0.78, PX: 42, PY: 74 });
+  });
+  await rec.recordMotion(2, 50);
   await rec.hold(8);
 
   // 3. Flip through In-Place Lenses on the first card ("Async Protects Deep Work")
@@ -401,8 +416,12 @@ async function recordOpticalZoomAndLenses(browser, tmpRoot) {
   await rec.recordMotion(2, 50);
   await rec.hold(14);
 
-  // 6. Fit back to Summary for a seamless loop
-  await rec.clickSelector('#fit', { moveSteps: 6, settleFrames: 3 });
+  // 6. Return cleanly to Summary framing for a seamless loop
+  await rec.clickSelector('[data-zoom-tier="summary"]', { moveSteps: 6, settleFrames: 3 });
+  await page.evaluate(() => {
+    window.__SC__.setView({ S: 0.78, PX: 42, PY: 74 });
+  });
+  await rec.recordMotion(2, 50);
   await rec.hideCursor();
   await rec.hold(8);
 
@@ -411,10 +430,10 @@ async function recordOpticalZoomAndLenses(browser, tmpRoot) {
 }
 
 async function recordListImportAndQuadrants(browser, tmpRoot) {
-  const { ctx, page } = await openFreshPage(browser);
+  const { ctx, page } = await openFreshPage(browser, 'warm-editorial');
   const rec = new FrameRecorder(page, path.join(tmpRoot, 'quadrants'));
 
-  // Start briefly on the clean empty welcome screen
+  // Start briefly on the clean empty welcome screen (in Warm Editorial theme!)
   await rec.hideCursor();
   await rec.hold(6);
 
@@ -427,9 +446,9 @@ async function recordListImportAndQuadrants(browser, tmpRoot) {
 - [x] Rotate production OAuth signing keys
 
 ## Launch Polish
-- [ ] Write concise v0.2.4 changelog & demos
+- [ ] Write concise v0.2.5 changelog & demos
 - [ ] Add interactive onboarding checklist
-- [x] Verify dark & light theme contrast ratios
+- [x] Verify Warm Editorial & Dark theme contrast
 `;
 
   await page.evaluate(text => {
