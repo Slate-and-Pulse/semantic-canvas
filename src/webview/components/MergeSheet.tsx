@@ -10,6 +10,7 @@ export interface MergeSheetProps {
   preferredIntent?: MergeIntent;
   onConfirm: (intent: MergeIntent, steer: string) => void;
   onGroup: (groupName: string) => void;
+  onLink?: (label: string) => void;
   onCancel: () => void;
 }
 
@@ -20,6 +21,7 @@ export function MergeSheet({
   preferredIntent,
   onConfirm,
   onGroup,
+  onLink,
   onCancel,
 }: MergeSheetProps) {
   const [steer, setSteer] = useState(initialSteer);
@@ -74,12 +76,23 @@ export function MergeSheet({
           Group
           <small>keep separate in a group</small>
         </button>
+        {onLink && (
+          <button
+            type="button"
+            data-i="link"
+            onClick={() => onLink(steer)}
+          >
+            <Icon name="link" />
+            Link
+            <small>connect with an edge</small>
+          </button>
+        )}
       </div>
       <input
         id="steer"
         value={steer}
         onInput={e => setSteer(e.currentTarget.value)}
-        placeholder="Optional: steer merge, or enter a name for the group…"
+        placeholder="Optional: steer merge, name the group, or label the link…"
         autocomplete="off"
       />
     </div>

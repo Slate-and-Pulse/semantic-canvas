@@ -3,6 +3,7 @@
 .github/**
 src/**
 test/**
+scripts/**
 dist/test/**
 source_materials/**
 node_modules/**
@@ -12,5 +13,8 @@ esbuild.config.mjs
 .gitignore
 DEVELOPMENT.md
 PUBLISHING.md
+AGENTS.md
+docs/**
+**/*.semcanvas
 **/*.vsix
 **/*.map

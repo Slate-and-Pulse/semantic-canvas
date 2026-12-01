@@ -353,7 +353,9 @@ export function computeFitViewport(
   cards: Card[],
   viewportW: number,
   viewportH: number,
-  measuredHeights?: Map<string, number>
+  measuredHeights?: Map<string, number>,
+  extraBounds?: { x0: number; y0: number; x1: number; y1: number } | null,
+  extraTopReserve = 0
 ): { S: number; PX: number; PY: number } | null {
   if (cards.length === 0) return null;
   let x0 = Infinity;
@@ -367,8 +369,14 @@ export function computeFitViewport(
     x1 = Math.max(x1, r.x + r.w);
     y1 = Math.max(y1, r.y + r.h);
   }
-  const topReserve = 78;
-  const bottomReserve = 52;
+  if (extraBounds) {
+    x0 = Math.min(x0, extraBounds.x0);
+    y0 = Math.min(y0, extraBounds.y0);
+    x1 = Math.max(x1, extraBounds.x1);
+    y1 = Math.max(y1, extraBounds.y1);
+  }
+  const topReserve = 78 + extraTopReserve;
+  const bottomReserve = 56;
   const usableH = Math.max(220, viewportH - topReserve - bottomReserve);
   const S = clamp(
     Math.min(

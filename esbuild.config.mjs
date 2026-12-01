@@ -38,6 +38,20 @@ const hostConfig = {
   sourcemap: true,
 };
 
+const cliConfig = {
+  entryPoints: ['src/cli/semcanvas.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  outfile: 'dist/cli.js',
+  banner: { js: '#!/usr/bin/env node' },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+  sourcemap: true,
+};
+
 const webviewConfig = {
   entryPoints: ['src/webview/main.tsx'],
   bundle: true,
@@ -87,7 +101,7 @@ async function run() {
     return;
   }
 
-  const builds = [esbuild.build(hostConfig), esbuild.build(webviewConfig)];
+  const builds = [esbuild.build(hostConfig), esbuild.build(cliConfig), esbuild.build(webviewConfig)];
   for (const tc of testConfigs) {
     if (fs.existsSync(tc.entryPoints[0])) {
       builds.push(esbuild.build(tc));

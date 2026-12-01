@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Card } from '../../shared/schema';
 import { Icon } from '../icons';
+import { MarkdownView } from '../markdown';
 
 export interface ThreadTurn {
   id: string;
@@ -212,7 +213,13 @@ export function ThreadDrawer({
         ) : (
           turns.map((turn, idx) => (
             <div key={turn.id} class={`thread-turn ${turn.role}`}>
-              <div class="thread-bubble selectable">{turn.text}</div>
+              <div class="thread-bubble selectable">
+                {turn.role === 'assistant' ? (
+                  <MarkdownView text={turn.text} />
+                ) : (
+                  turn.text
+                )}
+              </div>
               {turn.role === 'assistant' && (
                 <div class="thread-turn-actions">
                   <button
@@ -272,6 +279,7 @@ export function ThreadDrawer({
           onInput={e => setDraft(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.isComposing || e.keyCode === 229) return;
               e.preventDefault();
               submit();
             }

@@ -69,7 +69,11 @@ export function CustomAxisSheet({ onConfirm, onCancel }: CustomAxisSheetProps) {
             placeholder="Right end (1.0)"
             onInput={e => setHigh(e.currentTarget.value)}
             onKeyDown={e => {
-              if (e.key === 'Enter' && canSubmit) onConfirm(low.trim(), high.trim());
+              if (e.key === 'Enter' && canSubmit) {
+                if (e.isComposing || e.keyCode === 229) return;
+                e.preventDefault();
+                onConfirm(low.trim(), high.trim());
+              }
             }}
           />
         </div>

@@ -44,6 +44,7 @@ export function SpotlightBar({
         onInput={e => onQueryChange(e.currentTarget.value)}
         onKeyDown={e => {
           if (e.key === 'Enter' && query.trim()) {
+            if (e.isComposing || e.keyCode === 229) return;
             e.preventDefault();
             if (e.shiftKey) {
               onRunSemantic();

@@ -130,6 +130,8 @@ export function QuadrantSheet({ onConfirm, onCancel }: QuadrantSheetProps) {
               onInput={e => setYHigh(e.currentTarget.value)}
               onKeyDown={e => {
                 if (e.key === 'Enter' && canSubmit) {
+                  if (e.isComposing || e.keyCode === 229) return;
+                  e.preventDefault();
                   onConfirm(xLow.trim(), xHigh.trim(), yLow.trim(), yHigh.trim());
                 }
               }}
