@@ -3,21 +3,45 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const watch = process.argv.includes('--watch');
+const webOnly = process.argv.includes('--web-only');
 const outDir = path.resolve('dist');
+const webOutDir = path.join(outDir, 'web');
 fs.mkdirSync(outDir, { recursive: true });
+fs.mkdirSync(webOutDir, { recursive: true });
 const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
 
 function copyAssets() {
   const srcCss = path.resolve('src/webview/canvas.css');
   if (fs.existsSync(srcCss)) {
     fs.copyFileSync(srcCss, path.join(outDir, 'canvas.css'));
+    fs.copyFileSync(srcCss, path.join(webOutDir, 'canvas.css'));
   }
   for (const asset of ['sc_logo.png', 'icon.png']) {
     const srcAsset = path.resolve('assets', asset);
     if (fs.existsSync(srcAsset)) {
       fs.copyFileSync(srcAsset, path.join(outDir, asset));
+      fs.copyFileSync(srcAsset, path.join(webOutDir, asset));
     }
   }
+  // Copy compiled viewer bundle into dist/web/ so the web app can export Interactive HTML offline
+  const builtViewer = path.join(outDir, 'viewer.js');
+  if (fs.existsSync(builtViewer)) {
+    fs.copyFileSync(builtViewer, path.join(webOutDir, 'viewer.js'));
+  }
+  // Copy static PWA shell files into dist/web/
+  for (const webFile of ['index.html', 'manifest.webmanifest', 'sw.js']) {
+    const srcWeb = path.resolve('src/web', webFile);
+    if (fs.existsSync(srcWeb)) {
+      let contents = fs.readFileSync(srcWeb, 'utf8');
+      if (webFile === 'sw.js') {
+        contents = contents.replace(/semcanvas-pwa-v[^'"]+/g, `semcanvas-pwa-v${pkg.version}`);
+      }
+      fs.writeFileSync(path.join(webOutDir, webFile), contents, 'utf8');
+    }
+  }
+  // Emit GitHub Pages custom domain CNAME for semcanvas.com + .nojekyll
+  fs.writeFileSync(path.join(webOutDir, 'CNAME'), 'semcanvas.com\n', 'utf8');
+  fs.writeFileSync(path.join(webOutDir, '.nojekyll'), '', 'utf8');
 }
 
 const cssPlugin = {
@@ -68,6 +92,37 @@ const webviewConfig = {
   plugins: [cssPlugin],
 };
 
+const viewerConfig = {
+  entryPoints: ['src/web/viewerMain.tsx'],
+  bundle: true,
+  minify: true,
+  platform: 'browser',
+  format: 'iife',
+  target: 'es2022',
+  outfile: 'dist/viewer.js',
+  jsx: 'automatic',
+  jsxImportSource: 'preact',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+};
+
+const webAppConfig = {
+  entryPoints: ['src/web/webMain.tsx'],
+  bundle: true,
+  minify: true,
+  platform: 'browser',
+  format: 'iife',
+  target: 'es2022',
+  outfile: 'dist/web/web.js',
+  sourcemap: true,
+  jsx: 'automatic',
+  jsxImportSource: 'preact',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
+};
+
 const testConfigs = [
   {
     entryPoints: ['test/unit.test.ts'],
@@ -95,13 +150,27 @@ async function run() {
     const ctxs = await Promise.all([
       esbuild.context(hostConfig),
       esbuild.context(webviewConfig),
+      esbuild.context(viewerConfig),
+      esbuild.context(webAppConfig),
     ]);
     await Promise.all(ctxs.map(c => c.watch()));
-    console.log('Watching host and webview builds...');
+    console.log('Watching host, webview, viewer, and web app builds...');
     return;
   }
 
-  const builds = [esbuild.build(hostConfig), esbuild.build(cliConfig), esbuild.build(webviewConfig)];
+  if (webOnly) {
+    await Promise.all([esbuild.build(viewerConfig), esbuild.build(webAppConfig)]);
+    copyAssets();
+    return;
+  }
+
+  const builds = [
+    esbuild.build(hostConfig),
+    esbuild.build(cliConfig),
+    esbuild.build(webviewConfig),
+    esbuild.build(viewerConfig),
+    esbuild.build(webAppConfig),
+  ];
   for (const tc of testConfigs) {
     if (fs.existsSync(tc.entryPoints[0])) {
       builds.push(esbuild.build(tc));

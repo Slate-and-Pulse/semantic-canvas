@@ -33,6 +33,7 @@ export interface CardViewProps {
   scale: number;
   zIndex: number;
   isArrangeMode: boolean;
+  readOnly?: boolean;
   isSelected: boolean;
   isBusy: boolean;
   isImageBusy: boolean;
@@ -240,12 +241,12 @@ export function CardView(props: CardViewProps) {
           class="lab"
           style={{ fontSize: `${Math.min(18 / scale, 60).toFixed(1)}px` }}
           onDblClick={e => {
-            if (props.isArrangeMode || activeLens) return;
+            if (props.readOnly || props.isArrangeMode || activeLens) return;
             e.stopPropagation();
             props.onStartEditTitle(card.id);
           }}
         >
-          {!props.isArrangeMode && !activeLens && !props.isEditingTitle && (
+          {!props.readOnly && !props.isArrangeMode && !activeLens && !props.isEditingTitle && (
             <button
               type="button"
               class="lab-edit"
@@ -319,12 +320,14 @@ export function CardView(props: CardViewProps) {
           <div
             class="hd"
             title={
-              props.isArrangeMode
-                ? 'Drag to reposition note'
-                : 'Drag to move · Drop onto another note to Merge or Group'
+              props.readOnly
+                ? displayTitle
+                : props.isArrangeMode
+                  ? 'Drag to reposition note'
+                  : 'Drag to move · Drop onto another note to Merge or Group'
             }
           >
-            <Icon name="grip" />
+            {!props.readOnly && <Icon name="grip" />}
             {props.isEditingTitle && !activeLens ? (
               <div class="title-edit-inline" onPointerDown={e => e.stopPropagation()}>
                 <input
@@ -369,12 +372,12 @@ export function CardView(props: CardViewProps) {
               <span
                 class="ttl"
                 title={
-                  !props.isArrangeMode && !activeLens
+                  !props.readOnly && !props.isArrangeMode && !activeLens
                     ? `${displayTitle} (double-click to edit title)`
                     : displayTitle
                 }
                 onDblClick={e => {
-                  if (props.isArrangeMode || activeLens) return;
+                  if (props.readOnly || props.isArrangeMode || activeLens) return;
                   e.stopPropagation();
                   props.onStartEditTitle(card.id);
                 }}
@@ -390,7 +393,7 @@ export function CardView(props: CardViewProps) {
             >
               <Icon name="read" size={14} />
             </button>
-            {!props.isArrangeMode && (
+            {!props.readOnly && !props.isArrangeMode && (
               <>
                 <button
                   type="button"
@@ -420,7 +423,7 @@ export function CardView(props: CardViewProps) {
             )}
           </div>
 
-          {!props.isArrangeMode && (
+          {!props.readOnly && !props.isArrangeMode && (
             <div class="act">
               <button
                 type="button"
@@ -733,7 +736,7 @@ export function CardView(props: CardViewProps) {
                     <Icon name="copy" size={12} />
                   </button>
                 )}
-                {activeLens && !props.isArrangeMode && (
+                {activeLens && !props.readOnly && !props.isArrangeMode && (
                   <button
                     type="button"
                     data-lens-detach="1"
@@ -877,16 +880,18 @@ export function CardView(props: CardViewProps) {
             {props.groupLabel && !props.isArrangeMode && (
               <i class="chip-action">
                 <span>{props.groupLabel}</span>
-                <button
-                  type="button"
-                  class="chip-x"
-                  data-remove-group="1"
-                  title={`Remove from group “${props.groupLabel}”`}
-                  aria-label="Remove from group"
-                  onClick={() => props.onRemoveFromGroup(card.id)}
-                >
-                  ×
-                </button>
+                {!props.readOnly && (
+                  <button
+                    type="button"
+                    class="chip-x"
+                    data-remove-group="1"
+                    title={`Remove from group “${props.groupLabel}”`}
+                    aria-label="Remove from group"
+                    onClick={() => props.onRemoveFromGroup(card.id)}
+                  >
+                    ×
+                  </button>
+                )}
               </i>
             )}
             {themes.map(w => (
@@ -916,7 +921,7 @@ export function CardView(props: CardViewProps) {
           <p
             class="syn selectable"
             onDblClick={e => {
-              if (props.isArrangeMode || activeLens || props.isEditingSummary) return;
+              if (props.readOnly || props.isArrangeMode || activeLens || props.isEditingSummary) return;
               e.stopPropagation();
               props.onStartEditSummary(card.id);
             }}
@@ -994,51 +999,57 @@ export function CardView(props: CardViewProps) {
 
           {!activeLens &&
             level === 2 &&
-            card.parts.map((part, idx) => (
-              <div key={part.id} class="edit-ta-wrap">
-                <textarea
-                  data-i={idx}
-                  data-card-id={card.id}
-                  placeholder="Write your idea…"
-                  class={activePartIds.has(part.id) ? 'hl' : undefined}
-                  rows={2}
-                  readOnly={props.isArrangeMode}
-                  value={part.text}
-                  onFocus={() => setEditingPartIdx(idx)}
-                  onInput={e => {
-                    props.onPartTextChange(card.id, idx, e.currentTarget.value);
-                  }}
-                  onKeyDown={e => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                      e.preventDefault();
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  onBlur={() => {
-                    setEditingPartIdx(cur => (cur === idx ? null : cur));
-                    props.onPartTextBlur(card.id);
-                  }}
-                />
-                {!props.isArrangeMode && editingPartIdx === idx && (
-                  <div class="edit-done-row">
-                    <button
-                      type="button"
-                      class="edit-done-btn"
-                      data-edit-done="part"
-                      title="Finish editing and abstract (Ctrl+Enter)"
-                      onPointerDown={e => {
+            card.parts.map((part, idx) =>
+              props.readOnly ? (
+                <div key={part.id} class="viewer-part-prose selectable">
+                  <MarkdownView text={part.text} />
+                </div>
+              ) : (
+                <div key={part.id} class="edit-ta-wrap">
+                  <textarea
+                    data-i={idx}
+                    data-card-id={card.id}
+                    placeholder="Write your idea…"
+                    class={activePartIds.has(part.id) ? 'hl' : undefined}
+                    rows={2}
+                    readOnly={props.isArrangeMode}
+                    value={part.text}
+                    onFocus={() => setEditingPartIdx(idx)}
+                    onInput={e => {
+                      props.onPartTextChange(card.id, idx, e.currentTarget.value);
+                    }}
+                    onKeyDown={e => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                         e.preventDefault();
-                        if (document.activeElement instanceof HTMLElement) {
-                          document.activeElement.blur();
-                        }
-                      }}
-                    >
-                      <Icon name="check" size={13} /> Done
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    onBlur={() => {
+                      setEditingPartIdx(cur => (cur === idx ? null : cur));
+                      props.onPartTextBlur(card.id);
+                    }}
+                  />
+                  {!props.isArrangeMode && editingPartIdx === idx && (
+                    <div class="edit-done-row">
+                      <button
+                        type="button"
+                        class="edit-done-btn"
+                        data-edit-done="part"
+                        title="Finish editing and abstract (Ctrl+Enter)"
+                        onPointerDown={e => {
+                          e.preventDefault();
+                          if (document.activeElement instanceof HTMLElement) {
+                            document.activeElement.blur();
+                          }
+                        }}
+                      >
+                        <Icon name="check" size={13} /> Done
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            )}
 
           {/* Persisted Collapsible Child Branch toggle */}
           {props.branchChildCount > 0 && (
@@ -1055,7 +1066,7 @@ export function CardView(props: CardViewProps) {
           )}
 
           {/* Subtle right-edge resize handle */}
-          {!props.isArrangeMode && (
+          {!props.readOnly && !props.isArrangeMode && (
             <div
               class="resize-edge"
               data-resize-handle="1"

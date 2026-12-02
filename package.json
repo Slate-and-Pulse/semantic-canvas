@@ -2,7 +2,7 @@
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
   "description": "AI-powered spatial thinking canvas for VS Code, Cursor & Open VSX. Zoom automatically generates the right abstraction level, challenge ideas with lenses, and co-edit Git-versioned boards with AI agents.",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",
@@ -123,7 +123,12 @@
         "icon": "$(project)",
         "userDescription": "Inspect cards, groups, links, and goal in a .semcanvas file.",
         "modelDescription": "Read a Semantic Canvas (.semcanvas) file as a compact, token-efficient digest containing the canvas goal, saved views, groups, cards (id, title, summary, accent, position), and links. Omit `path` to read the currently open Semantic Canvas editor or list available workspace canvases. Pass `cardIds` or `includeFullText: true` to fetch full prose.",
-        "tags": ["semantic-canvas", "canvas", "notes", "read"],
+        "tags": [
+          "semantic-canvas",
+          "canvas",
+          "notes",
+          "read"
+        ],
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -141,7 +146,9 @@
             },
             "cardIds": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "Optional list of card IDs to inspect in full detail (automatically includes full prose text)."
             },
             "includeFullText": {
@@ -159,10 +166,17 @@
         "icon": "$(new-file)",
         "userDescription": "Create a new .semcanvas workspace with auto-laid-out cards, groups, links, or a 2D Quadrant view.",
         "modelDescription": "Create a new Schema v2 Semantic Canvas (.semcanvas) file and open it in VS Code. Supports setting a Canvas Goal, adding cards (with optional `ref` aliases so groups, links, and quadrant scores in the same call can reference them), creating groups, adding labeled manual links, importing Markdown lists/docs, and creating a 2D Quadrant Saved View — all with guaranteed zero spatial overlaps.",
-        "tags": ["semantic-canvas", "canvas", "create", "diagram"],
+        "tags": [
+          "semantic-canvas",
+          "canvas",
+          "create",
+          "diagram"
+        ],
         "inputSchema": {
           "type": "object",
-          "required": ["path"],
+          "required": [
+            "path"
+          ],
           "properties": {
             "path": {
               "type": "string",
@@ -178,15 +192,40 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "ref": { "type": "string" },
-                  "title": { "type": "string" },
-                  "summary": { "type": "string" },
-                  "text": { "type": "string" },
-                  "accent": { "type": "string", "enum": ["blue", "teal", "amber", "rose", "purple"] },
-                  "role": { "type": "string" },
-                  "x": { "type": "number" },
-                  "y": { "type": "number" },
-                  "width": { "type": "number" }
+                  "ref": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "accent": {
+                    "type": "string",
+                    "enum": [
+                      "blue",
+                      "teal",
+                      "amber",
+                      "rose",
+                      "purple"
+                    ]
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number"
+                  }
                 }
               }
             },
@@ -194,11 +233,23 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["label", "cardIds"],
+                "required": [
+                  "label",
+                  "cardIds"
+                ],
                 "properties": {
-                  "label": { "type": "string" },
-                  "overview": { "type": "string" },
-                  "cardIds": { "type": "array", "items": { "type": "string" } }
+                  "label": {
+                    "type": "string"
+                  },
+                  "overview": {
+                    "type": "string"
+                  },
+                  "cardIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             },
@@ -206,43 +257,103 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["from", "to"],
+                "required": [
+                  "from",
+                  "to"
+                ],
                 "properties": {
-                  "from": { "type": "string" },
-                  "to": { "type": "string" },
-                  "label": { "type": "string" },
-                  "kind": { "type": "string", "enum": ["manual", "bridge", "unfold", "lens", "stress_test"] }
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "bridge",
+                      "unfold",
+                      "lens",
+                      "stress_test"
+                    ]
+                  }
                 }
               }
             },
             "importMarkdown": {
               "type": "object",
-              "required": ["markdown"],
+              "required": [
+                "markdown"
+              ],
               "properties": {
-                "markdown": { "type": "string" },
-                "name": { "type": "string" },
-                "mode": { "type": "string", "enum": ["auto", "list", "sections"] }
+                "markdown": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "list",
+                    "sections"
+                  ]
+                }
               }
             },
             "addQuadrantView": {
               "type": "object",
-              "required": ["name", "xLow", "xHigh", "yLow", "yHigh", "scores"],
+              "required": [
+                "name",
+                "xLow",
+                "xHigh",
+                "yLow",
+                "yHigh",
+                "scores"
+              ],
               "properties": {
-                "name": { "type": "string" },
-                "xLow": { "type": "string" },
-                "xHigh": { "type": "string" },
-                "yLow": { "type": "string" },
-                "yHigh": { "type": "string" },
-                "activate": { "type": "boolean" },
+                "name": {
+                  "type": "string"
+                },
+                "xLow": {
+                  "type": "string"
+                },
+                "xHigh": {
+                  "type": "string"
+                },
+                "yLow": {
+                  "type": "string"
+                },
+                "yHigh": {
+                  "type": "string"
+                },
+                "activate": {
+                  "type": "boolean"
+                },
                 "scores": {
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["cardId", "x", "y"],
+                    "required": [
+                      "cardId",
+                      "x",
+                      "y"
+                    ],
                     "properties": {
-                      "cardId": { "type": "string" },
-                      "x": { "type": "number" },
-                      "y": { "type": "number" }
+                      "cardId": {
+                        "type": "string"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
                     }
                   }
                 }
@@ -250,7 +361,11 @@
             },
             "layout": {
               "type": "string",
-              "enum": ["none", "tidy", "groups"],
+              "enum": [
+                "none",
+                "tidy",
+                "groups"
+              ],
               "description": "Layout pass to apply. Defaults to 'groups' when groups are created on an empty canvas."
             },
             "openInEditor": {
@@ -268,7 +383,11 @@
         "icon": "$(edit)",
         "userDescription": "Apply deterministic batch edits (add/update/delete cards, groups, links, accents, tidy, or quadrant views) to a .semcanvas file.",
         "modelDescription": "Apply atomic, overlap-free batch mutations to the active or specified .semcanvas file. Live-syncs immediately into any open Semantic Canvas editor with VS Code undo/redo support. Supports `setGoal`, `addCards` (with local `ref` aliases), `updateCards`, `deleteCardIds`, `addGroups`, `assignToGroup`, `addEdges`, `removeEdgeIds`, `importMarkdown`, `addQuadrantView`, and `layout` ('tidy' or 'groups').",
-        "tags": ["semantic-canvas", "canvas", "edit"],
+        "tags": [
+          "semantic-canvas",
+          "canvas",
+          "edit"
+        ],
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -276,21 +395,51 @@
               "type": "string",
               "description": "Optional workspace-relative path to a .semcanvas file. Omit to edit the active canvas."
             },
-            "setGoal": { "type": ["string", "null"] },
+            "setGoal": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "addCards": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "ref": { "type": "string" },
-                  "title": { "type": "string" },
-                  "summary": { "type": "string" },
-                  "text": { "type": "string" },
-                  "accent": { "type": "string", "enum": ["blue", "teal", "amber", "rose", "purple"] },
-                  "role": { "type": "string" },
-                  "x": { "type": "number" },
-                  "y": { "type": "number" },
-                  "width": { "type": "number" }
+                  "ref": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "accent": {
+                    "type": "string",
+                    "enum": [
+                      "blue",
+                      "teal",
+                      "amber",
+                      "rose",
+                      "purple"
+                    ]
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number"
+                  }
                 }
               }
             },
@@ -298,31 +447,84 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["id"],
+                "required": [
+                  "id"
+                ],
                 "properties": {
-                  "id": { "type": "string" },
-                  "title": { "type": "string" },
-                  "summary": { "type": "string" },
-                  "text": { "type": "string" },
-                  "appendText": { "type": "string" },
-                  "accent": { "type": ["string", "null"], "enum": ["blue", "teal", "amber", "rose", "purple", null] },
-                  "role": { "type": ["string", "null"] },
-                  "x": { "type": "number" },
-                  "y": { "type": "number" },
-                  "width": { "type": "number" }
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "appendText": {
+                    "type": "string"
+                  },
+                  "accent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "blue",
+                      "teal",
+                      "amber",
+                      "rose",
+                      "purple",
+                      null
+                    ]
+                  },
+                  "role": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number"
+                  }
                 }
               }
             },
-            "deleteCardIds": { "type": "array", "items": { "type": "string" } },
+            "deleteCardIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "addGroups": {
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["label", "cardIds"],
+                "required": [
+                  "label",
+                  "cardIds"
+                ],
                 "properties": {
-                  "label": { "type": "string" },
-                  "overview": { "type": "string" },
-                  "cardIds": { "type": "array", "items": { "type": "string" } }
+                  "label": {
+                    "type": "string"
+                  },
+                  "overview": {
+                    "type": "string"
+                  },
+                  "cardIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             },
@@ -330,10 +532,20 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["groupId", "cardIds"],
+                "required": [
+                  "groupId",
+                  "cardIds"
+                ],
                 "properties": {
-                  "groupId": { "type": "string" },
-                  "cardIds": { "type": "array", "items": { "type": "string" } }
+                  "groupId": {
+                    "type": "string"
+                  },
+                  "cardIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             },
@@ -341,50 +553,122 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["from", "to"],
+                "required": [
+                  "from",
+                  "to"
+                ],
                 "properties": {
-                  "from": { "type": "string" },
-                  "to": { "type": "string" },
-                  "label": { "type": "string" },
-                  "kind": { "type": "string", "enum": ["manual", "bridge", "unfold", "lens", "stress_test"] }
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "bridge",
+                      "unfold",
+                      "lens",
+                      "stress_test"
+                    ]
+                  }
                 }
               }
             },
-            "removeEdgeIds": { "type": "array", "items": { "type": "string" } },
+            "removeEdgeIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "importMarkdown": {
               "type": "object",
-              "required": ["markdown"],
+              "required": [
+                "markdown"
+              ],
               "properties": {
-                "markdown": { "type": "string" },
-                "name": { "type": "string" },
-                "mode": { "type": "string", "enum": ["auto", "list", "sections"] }
+                "markdown": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "list",
+                    "sections"
+                  ]
+                }
               }
             },
             "addQuadrantView": {
               "type": "object",
-              "required": ["name", "xLow", "xHigh", "yLow", "yHigh", "scores"],
+              "required": [
+                "name",
+                "xLow",
+                "xHigh",
+                "yLow",
+                "yHigh",
+                "scores"
+              ],
               "properties": {
-                "name": { "type": "string" },
-                "xLow": { "type": "string" },
-                "xHigh": { "type": "string" },
-                "yLow": { "type": "string" },
-                "yHigh": { "type": "string" },
-                "activate": { "type": "boolean" },
+                "name": {
+                  "type": "string"
+                },
+                "xLow": {
+                  "type": "string"
+                },
+                "xHigh": {
+                  "type": "string"
+                },
+                "yLow": {
+                  "type": "string"
+                },
+                "yHigh": {
+                  "type": "string"
+                },
+                "activate": {
+                  "type": "boolean"
+                },
                 "scores": {
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["cardId", "x", "y"],
+                    "required": [
+                      "cardId",
+                      "x",
+                      "y"
+                    ],
                     "properties": {
-                      "cardId": { "type": "string" },
-                      "x": { "type": "number" },
-                      "y": { "type": "number" }
+                      "cardId": {
+                        "type": "string"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
                     }
                   }
                 }
               }
             },
-            "layout": { "type": "string", "enum": ["none", "tidy", "groups"] }
+            "layout": {
+              "type": "string",
+              "enum": [
+                "none",
+                "tidy",
+                "groups"
+              ]
+            }
           }
         }
       },
@@ -396,7 +680,12 @@
         "icon": "$(markdown)",
         "userDescription": "Export a .semcanvas board (or selected cards/group) to structured Markdown.",
         "modelDescription": "Export the active or specified .semcanvas board (or a filtered subset of cards/group) to clean, grouped Markdown including Goal, headings, summaries, prose, and connection list.",
-        "tags": ["semantic-canvas", "canvas", "export", "markdown"],
+        "tags": [
+          "semantic-canvas",
+          "canvas",
+          "export",
+          "markdown"
+        ],
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -404,9 +693,18 @@
               "type": "string",
               "description": "Optional workspace-relative path to a .semcanvas file. Omit to export the active canvas."
             },
-            "cardIds": { "type": "array", "items": { "type": "string" } },
-            "groupId": { "type": "string" },
-            "includeSummaries": { "type": "boolean" }
+            "cardIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "groupId": {
+              "type": "string"
+            },
+            "includeSummaries": {
+              "type": "boolean"
+            }
           }
         }
       }
@@ -591,12 +889,14 @@
   },
   "scripts": {
     "build": "node esbuild.config.mjs",
+    "build:web": "node esbuild.config.mjs --web-only",
     "watch": "node esbuild.config.mjs --watch",
     "typecheck": "tsc --noEmit",
     "test:unit": "node --test dist/test/unit.test.js",
     "test:host": "node --test dist/test/host.test.js",
     "test:webview": "node test/webview.test.mjs",
-    "test": "npm run build && npm run typecheck && npm run test:unit && npm run test:host && npm run test:webview",
+    "test:web": "node test/web.test.mjs",
+    "test": "npm run build && npm run typecheck && npm run test:unit && npm run test:host && npm run test:webview && npm run test:web",
     "package": "npm run build && npx @vscode/vsce package"
   },
   "dependencies": {

@@ -13,7 +13,12 @@ import {
   splitSentences,
 } from '../shared/parsers';
 import { distillDocumentPrompt } from '../shared/prompts';
-import { HostConfigState, HostToWebviewMessage, QueueJobInfo } from '../shared/protocol';
+import {
+  HostConfigState,
+  HostToWebviewMessage,
+  QueueJobInfo,
+  WebShellAction,
+} from '../shared/protocol';
 import { ThemeId, getThemePreset, normalizeThemeId } from '../shared/themes';
 import {
   CanvasDocument,
@@ -276,6 +281,11 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
   const [demoSheetOpen, setDemoSheetOpen] = useState(false);
+  const [demoWelcomePrompt, setDemoWelcomePrompt] = useState(false);
+  const isReadOnly = Boolean(hostConfig.readOnly || hostConfig.hostKind === 'viewer');
+  const isReadOnlyRef = useRef(isReadOnly);
+  isReadOnlyRef.current = isReadOnly;
+  const isWebHost = hostConfig.hostKind === 'web';
   const [tipIndex, setTipIndex] = useState(0);
   const [readerCardId, setReaderCardId] = useState<string | null>(null);
   const logoUrl = useMemo(
@@ -324,7 +334,7 @@ export function App() {
   }, []);
 
   const schedulePersist = useCallback((nextDoc: CanvasDocument) => {
-    if (loadingDocRef.current) return;
+    if (loadingDocRef.current || isReadOnlyRef.current) return;
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     persistTimerRef.current = window.setTimeout(() => {
       const serialized = serializeCanvas(nextDoc);
@@ -336,7 +346,7 @@ export function App() {
 
   const updateDoc = useCallback(
     (updater: (prev: CanvasDocument) => CanvasDocument, options?: { persist?: boolean }) => {
-      const shouldPersist = options?.persist !== false;
+      const shouldPersist = options?.persist !== false && !isReadOnlyRef.current;
       setDoc(prev => {
         const next = updater(prev);
         if (next !== prev && next.views && next.views.length > 0 && modeRef.current === 'edit') {
@@ -399,6 +409,28 @@ export function App() {
   const handleExportJson = useCallback(() => {
     setMoreMenuOpen(false);
     postToHost({ type: 'exportJson', text: serializeCanvas(docRef.current) });
+  }, []);
+
+  const handleExportHtml = useCallback(() => {
+    setMoreMenuOpen(false);
+    if (docRef.current.cards.length === 0) {
+      toast('Add at least one card before exporting Interactive HTML.');
+      return;
+    }
+    const cfg = hostConfigRef.current;
+    postToHost({
+      type: 'exportHtml',
+      text: serializeCanvas(docRef.current),
+      title: cfg.boardTitle || docRef.current.goal || 'Semantic Canvas',
+      theme: normalizeThemeId(cfg.theme),
+    });
+  }, [toast]);
+
+  const handleWebAction = useCallback((action: WebShellAction) => {
+    setMoreMenuOpen(false);
+    setOrgMenuOpen(false);
+    setHelpOpen(false);
+    postToHost({ type: 'webAction', action });
   }, []);
 
   const handleRemoveFromGroup = useCallback(
@@ -739,6 +771,7 @@ export function App() {
       const activeDemoView =
         demoDoc.views?.find(v => v.id === demoDoc.activeViewId) || demoDoc.views?.[0] || null;
       setDemoSheetOpen(false);
+      setDemoWelcomePrompt(false);
       setHelpOpen(false);
       setSelectedIds(new Set());
       setPendingMerge(null);
@@ -1537,13 +1570,17 @@ export function App() {
 
         if (!loadedRef.current) {
           loadedRef.current = true;
-          if (!viewRestoredRef.current && parsed.doc.cards.length > 0) {
+          if ((!viewRestoredRef.current || msg.fitView) && parsed.doc.cards.length > 0) {
             window.setTimeout(() => handlers.fitAll(parsed.doc.cards), 30);
           }
+        } else if (msg.fitView && parsed.doc.cards.length > 0) {
+          window.setTimeout(() => handlers.fitAll(parsed.doc.cards), 30);
         }
-        for (const c of parsed.doc.cards) {
-          if (!c.lazy && c.status === 'pending') {
-            void handlers.thinkCard(c.id);
+        if (!isReadOnlyRef.current) {
+          for (const c of parsed.doc.cards) {
+            if (!c.lazy && c.status === 'pending') {
+              void handlers.thinkCard(c.id);
+            }
           }
         }
       } else if (msg.type === 'saved') {
@@ -1557,12 +1594,18 @@ export function App() {
         };
         setHostConfig(normalizedCfg);
         hostConfigRef.current = normalizedCfg;
+        isReadOnlyRef.current = Boolean(normalizedCfg.readOnly || normalizedCfg.hostKind === 'viewer');
       } else if (msg.type === 'addNote') {
         handlers.addExternalNote(msg.text, msg.src);
       } else if (msg.type === 'importText') {
         handlers.stageExternalImport(msg.text, msg.src, msg.name);
       } else if (msg.type === 'triggerSynthesize') {
         setExportSheetOpen(true);
+      } else if (msg.type === 'openDemoPicker') {
+        setDemoWelcomePrompt(Boolean(msg.welcome));
+        setDemoSheetOpen(true);
+      } else if (msg.type === 'notify') {
+        handlers.toast(msg.message);
       }
     });
 
@@ -1814,6 +1857,7 @@ export function App() {
   const { shiftHeld } = useKeyboardShortcuts({
     docRef,
     modeRef,
+    readOnly: isReadOnly,
     selectedIdsRef,
     viewRef,
     cameraRef,
@@ -2110,6 +2154,7 @@ export function App() {
   } = usePointerInteractions({
     docRef,
     modeRef,
+    readOnly: isReadOnly,
     selectedIdsRef,
     viewRef,
     cameraRef,
@@ -2302,48 +2347,50 @@ export function App() {
 
     if (selList.length === 1) {
       const c = selList[0];
-      acts.push(
-        {
-          id: 'sel-ask',
-          label: `Ask & Debate “${c.title || 'Note'}”`,
-          section: 'Selection',
-          icon: 'chat',
-          run: () => handleOpenThread([c.id], false),
-        },
-        {
-          id: 'sel-reader',
-          label: 'Open Comfortable Reader',
-          section: 'Selection',
-          shortcut: 'Shift+Enter',
-          icon: 'read',
-          run: () => setReaderCardId(c.id),
-        },
-        {
-          id: 'sel-unfold',
-          label: 'Unfold into Atomic Parts',
-          section: 'Selection',
-          icon: 'unfold',
-          run: () => void handleStartUnfold(c.id, 'parts', 3),
-        },
-        {
-          id: 'sel-stress',
-          label: 'Stress-Test Card',
-          section: 'Selection',
-          icon: 'stress',
-          run: () => void handleStartUnfold(c.id, 'stress_test'),
+      acts.push({
+        id: 'sel-reader',
+        label: 'Open Comfortable Reader',
+        section: 'Selection',
+        shortcut: 'Shift+Enter',
+        icon: 'read',
+        run: () => setReaderCardId(c.id),
+      });
+      if (!isReadOnly) {
+        acts.push(
+          {
+            id: 'sel-ask',
+            label: `Ask & Debate “${c.title || 'Note'}”`,
+            section: 'Selection',
+            icon: 'chat',
+            run: () => handleOpenThread([c.id], false),
+          },
+          {
+            id: 'sel-unfold',
+            label: 'Unfold into Atomic Parts',
+            section: 'Selection',
+            icon: 'unfold',
+            run: () => void handleStartUnfold(c.id, 'parts', 3),
+          },
+          {
+            id: 'sel-stress',
+            label: 'Stress-Test Card',
+            section: 'Selection',
+            icon: 'stress',
+            run: () => void handleStartUnfold(c.id, 'stress_test'),
+          }
+        );
+        for (const preset of hostConfig.lensPresets.slice(0, 4)) {
+          acts.push({
+            id: `lens-${preset.id}`,
+            label: `Lens: ${preset.label}`,
+            section: 'Lenses',
+            hint: preset.bestFor,
+            icon: 'lens',
+            run: () => void applyLensToCards([c.id], preset.id, preset.label, preset.prompt),
+          });
         }
-      );
-      for (const preset of hostConfig.lensPresets.slice(0, 4)) {
-        acts.push({
-          id: `lens-${preset.id}`,
-          label: `Lens: ${preset.label}`,
-          section: 'Lenses',
-          hint: preset.bestFor,
-          icon: 'lens',
-          run: () => void applyLensToCards([c.id], preset.id, preset.label, preset.prompt),
-        });
       }
-    } else if (selList.length >= 2) {
+    } else if (!isReadOnly && selList.length >= 2) {
       const ids = selList.map(c => c.id);
       acts.push(
         {
@@ -2408,31 +2455,43 @@ export function App() {
       });
     }
 
-    acts.push(
-      {
-        id: 'canvas-ask',
-        label: 'Ask & Debate Entire Canvas',
-        section: 'Canvas',
-        icon: 'chat',
-        run: handleOpenToolbarThread,
-      },
-      {
-        id: 'canvas-synth',
-        label: 'Synthesize Canvas to Markdown',
-        section: 'Canvas',
-        icon: 'sparkle',
-        run: () => setExportSheetOpen(true),
-      },
-      {
-        id: 'canvas-quadrant',
-        label: 'Arrange in 2D Quadrant…',
-        section: 'Canvas',
-        icon: 'quadrant',
-        run: () => {
-          enterArrangeMode();
-          setQuadrantSheetOpen(true);
+    if (!isReadOnly) {
+      acts.push(
+        {
+          id: 'canvas-ask',
+          label: 'Ask & Debate Entire Canvas',
+          section: 'Canvas',
+          icon: 'chat',
+          run: handleOpenToolbarThread,
         },
-      },
+        {
+          id: 'canvas-synth',
+          label: 'Synthesize Canvas to Markdown',
+          section: 'Canvas',
+          icon: 'sparkle',
+          run: () => setExportSheetOpen(true),
+        },
+        {
+          id: 'canvas-export-html',
+          label: 'Export Interactive HTML…',
+          section: 'Canvas',
+          hint: 'Self-contained offline viewer',
+          icon: 'share',
+          run: handleExportHtml,
+        },
+        {
+          id: 'canvas-quadrant',
+          label: 'Arrange in 2D Quadrant…',
+          section: 'Canvas',
+          icon: 'quadrant',
+          run: () => {
+            enterArrangeMode();
+            setQuadrantSheetOpen(true);
+          },
+        }
+      );
+    }
+    acts.push(
       {
         id: 'canvas-links',
         label: hideLinks ? 'Show All Links & Bridges' : 'Hide All Links & Bridges',
@@ -2458,28 +2517,6 @@ export function App() {
         run: () => setSpotlightOpen(true),
       },
       {
-        id: 'canvas-goal',
-        label: 'Set Canvas Goal & Context',
-        section: 'Canvas',
-        icon: 'target',
-        run: () => setGoalOpen(true),
-      },
-      {
-        id: 'canvas-contradictions',
-        label: 'Scan for Contradictions',
-        section: 'Canvas',
-        icon: 'alert',
-        run: () => void handleContradictionScan(),
-      },
-      {
-        id: 'canvas-new-note',
-        label: 'Create New Note Card',
-        section: 'Canvas',
-        shortcut: 'N',
-        icon: 'plus',
-        run: addBlankNote,
-      },
-      {
         id: 'canvas-fit',
         label: 'Fit All Cards in View',
         section: 'Canvas',
@@ -2488,6 +2525,32 @@ export function App() {
         run: () => fitAll(),
       }
     );
+    if (!isReadOnly) {
+      acts.push(
+        {
+          id: 'canvas-goal',
+          label: 'Set Canvas Goal & Context',
+          section: 'Canvas',
+          icon: 'target',
+          run: () => setGoalOpen(true),
+        },
+        {
+          id: 'canvas-contradictions',
+          label: 'Scan for Contradictions',
+          section: 'Canvas',
+          icon: 'alert',
+          run: () => void handleContradictionScan(),
+        },
+        {
+          id: 'canvas-new-note',
+          label: 'Create New Note Card',
+          section: 'Canvas',
+          shortcut: 'N',
+          icon: 'plus',
+          run: addBlankNote,
+        }
+      );
+    }
     return acts;
   }, [
     activeViewId,
@@ -2499,6 +2562,7 @@ export function App() {
     fitAll,
     handleBridgeCards,
     handleContradictionScan,
+    handleExportHtml,
     handleGroupCards,
     handleOpenThread,
     handleOpenToolbarThread,
@@ -2507,6 +2571,7 @@ export function App() {
     handleToggleHideLinks,
     hideLinks,
     hostConfig.lensPresets,
+    isReadOnly,
     minimapOpen,
     selectedIds,
   ]);
@@ -2678,14 +2743,14 @@ export function App() {
         onPointerUp={e => handleViewPointerUp(e as unknown as PointerEvent)}
         onPointerCancel={e => handleViewPointerUp(e as unknown as PointerEvent)}
         onDblClick={e => {
-          if (modeRef.current !== 'edit') return;
+          if (isReadOnly || modeRef.current !== 'edit') return;
           const target = e.target as HTMLElement | null;
           if (target?.closest('.card,.gn,.sug,.group-bar,button,input,textarea')) return;
           const [wx, wy] = screenToWorld(e.clientX, e.clientY);
           addBlankNote({ x: wx, y: wy });
         }}
         onDragOver={e => {
-          if (modeRef.current !== 'edit') return;
+          if (isReadOnly || modeRef.current !== 'edit') return;
           if (e.dataTransfer?.types?.includes('Files')) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
@@ -2697,9 +2762,9 @@ export function App() {
         }}
         onDrop={e => {
           setFileDropActive(false);
-          if (modeRef.current !== 'edit') return;
+          if (isReadOnly || modeRef.current !== 'edit') return;
           const file = e.dataTransfer?.files?.[0];
-          if (!file) return;
+          if (!file || /\.semcanvas$/i.test(file.name)) return;
           e.preventDefault();
           void file.text().then(text => {
             if (!text.trim()) return;
@@ -2771,12 +2836,12 @@ export function App() {
                       handleGroupPointerDown(e as unknown as PointerEvent, g, false)
                     }
                     onDblClick={e => {
-                      if (mode !== 'edit') return;
+                      if (isReadOnly || mode !== 'edit') return;
                       e.stopPropagation();
                       setEditingGroupId(g.id);
                     }}
                   >
-                    <Icon name="grip" size={13} />
+                    {!isReadOnly && <Icon name="grip" size={13} />}
                     {editingGroupId === g.id ? (
                       <input
                         class="group-rename-inp"
@@ -2801,7 +2866,7 @@ export function App() {
                     )}
                     <span class="group-drag-count">{visibleMembers.length}</span>
                   </div>
-                  {mode === 'edit' && visibleMembers.length >= 2 && (
+                  {!isReadOnly && mode === 'edit' && visibleMembers.length >= 2 && (
                     <button
                       type="button"
                       class="group-distill-btn"
@@ -2860,7 +2925,7 @@ export function App() {
                     <span class="group-drag-label">{trayLabel}</span>
                     <span class="group-drag-count">{tray.siblings.length}</span>
                   </div>
-                  {mode === 'edit' && (
+                  {!isReadOnly && mode === 'edit' && (
                     <button
                       type="button"
                       class="sib-tray-promote-btn"
@@ -2897,7 +2962,7 @@ export function App() {
                     {bbox.members.length} {bbox.members.length === 1 ? 'note' : 'notes'}
                   </small>
                   {g.overview && <p>{g.overview}</p>}
-                  {mode === 'edit' && bbox.members.length >= 2 && (
+                  {!isReadOnly && mode === 'edit' && bbox.members.length >= 2 && (
                     <button
                       type="button"
                       class="gn-distill"
@@ -2935,8 +3000,9 @@ export function App() {
                 level={level}
                 scale={view.S}
                 zIndex={cardZ}
-              isArrangeMode={mode === 'arrange'}
-              isSelected={selectedIds.has(card.id)}
+                isArrangeMode={mode === 'arrange'}
+                readOnly={isReadOnly}
+                isSelected={selectedIds.has(card.id)}
               isBusy={Boolean(busyCards[card.id])}
               isImageBusy={Boolean(imgBusyCards[card.id])}
               isDragging={
@@ -3150,13 +3216,14 @@ export function App() {
         />
       )}
 
-      {doc.cards.length === 0 && (
+      {doc.cards.length === 0 && !isReadOnly && (
         <div id="empty">
           {logoUrl && <img class="empty-logo" src={logoUrl} alt="Semantic Canvas logo" />}
           <h2>Semantic Canvas</h2>
           <p class="empty-lead">
-            Zoom out to see the big picture - zoom in to write full prose. Think spatially with your
-            notes without leaving VS Code.
+            {isWebHost
+              ? 'Zoom out to see AI-generated concepts — zoom in to write full prose. Think spatially right in your browser or VS Code.'
+              : 'Zoom out to see the big picture - zoom in to write full prose. Think spatially with your notes without leaving VS Code.'}
           </p>
           <div class="empty-uses">
             <div class="empty-use">
@@ -3174,16 +3241,34 @@ export function App() {
           </div>
           <div class="eb">
             <button id="e1" type="button" onClick={() => addBlankNote()}>
-              + Note
+              + Add card
             </button>
-            <button id="e2" type="button" onClick={() => postToHost({ type: 'import' })}>
-              Import…
+            <button
+              id="e2"
+              type="button"
+              title="Turn Markdown, lists, articles, or text files into cards"
+              onClick={() => postToHost({ type: 'import' })}
+            >
+              Import sources…
             </button>
+            {isWebHost && (
+              <button
+                id="e-open-file"
+                type="button"
+                title="Open an existing .semcanvas board file from your computer"
+                onClick={() => handleWebAction('openFile')}
+              >
+                Open .semcanvas…
+              </button>
+            )}
             <button
               id="e3"
               class="btn-demo"
               type="button"
-              onClick={() => setDemoSheetOpen(true)}
+              onClick={() => {
+                setDemoWelcomePrompt(false);
+                setDemoSheetOpen(true);
+              }}
             >
               <Icon name="play" size={13} /> Show demo…
             </button>
@@ -3256,6 +3341,7 @@ export function App() {
         }}
         onCopyMarkdown={handleCopyMarkdown}
         onExportJson={handleExportJson}
+        onExportHtml={handleExportHtml}
         onRequestClearCanvas={() => {
           setMoreMenuOpen(false);
           setClearConfirmOpen(true);
@@ -3270,8 +3356,14 @@ export function App() {
           setOrgMenuOpen(false);
           setQuadrantSheetOpen(true);
         }}
-        onPickModel={() => postToHost({ type: 'pickModel' })}
-        onConfigureProvider={() => postToHost({ type: 'configureProvider' })}
+        onPickModel={() => {
+          setMoreMenuOpen(false);
+          postToHost({ type: 'pickModel' });
+        }}
+        onConfigureProvider={() => {
+          setMoreMenuOpen(false);
+          postToHost({ type: 'configureProvider' });
+        }}
         onSelectTheme={(theme: ThemeId) => {
           const normalized = normalizeThemeId(theme);
           setHostConfig(prev => {
@@ -3281,6 +3373,7 @@ export function App() {
           });
           postToHost({ type: 'setTheme', theme: normalized });
         }}
+        onWebAction={isWebHost ? handleWebAction : undefined}
       />
 
       {mode === 'edit' && (effectiveViews.length > 1 || Boolean(axis) || Boolean(quadrant)) && (
@@ -3289,6 +3382,7 @@ export function App() {
           activeViewId={activeViewId}
           hasOverlay={Boolean(axis || quadrant)}
           overlayVisible={overlayVisible}
+          readOnly={isReadOnly}
           overlayLabel={
             quadrant
               ? `Quadrant: ${quadrant.xHigh} × ${quadrant.yHigh}`
@@ -3375,7 +3469,7 @@ export function App() {
         />
       )}
 
-      {mode === 'edit' && selectedIds.size >= 2 && !pendingMerge && (
+      {!isReadOnly && mode === 'edit' && selectedIds.size >= 2 && !pendingMerge && (
         <SelectionBar
           count={selectedIds.size}
           hasGroupedCards={[...selectedIds].some(
@@ -3552,11 +3646,28 @@ export function App() {
         />
       )}
 
-      {demoSheetOpen && (
+      {demoSheetOpen && !isReadOnly && (
         <DemoSheet
           hasExistingCards={doc.cards.length > 0}
+          isWelcomePrompt={demoWelcomePrompt}
           onSelect={handleLoadDemo}
-          onCancel={() => setDemoSheetOpen(false)}
+          onStartBlank={() => {
+            setDemoSheetOpen(false);
+            setDemoWelcomePrompt(false);
+          }}
+          onOpenLocalFile={
+            isWebHost
+              ? () => {
+                  setDemoSheetOpen(false);
+                  setDemoWelcomePrompt(false);
+                  handleWebAction('openFile');
+                }
+              : undefined
+          }
+          onCancel={() => {
+            setDemoSheetOpen(false);
+            setDemoWelcomePrompt(false);
+          }}
         />
       )}
 
@@ -3577,6 +3688,7 @@ export function App() {
               key={readerCard.id}
               card={readerCard}
               activeLensIndex={activeLensIdx[readerCard.id] ?? 0}
+              readOnly={isReadOnly}
               onSelectLensIndex={idx =>
                 setActiveLensIdx(prev => ({ ...prev, [readerCard.id]: idx }))
               }
@@ -3734,7 +3846,7 @@ export function App() {
         {toastMsg}
       </div>
 
-      {mode === 'edit' && !isEmptyCanvas && (
+      {!isReadOnly && mode === 'edit' && !isEmptyCanvas && (
         <div
           id="shift-hint"
           class={isShiftSelectMode ? 'shift-active' : undefined}
@@ -3751,6 +3863,22 @@ export function App() {
                 : 'Hold to multi-select & move notes together'}
           </span>
         </div>
+      )}
+
+      {hostConfig.hostKind === 'viewer' && (
+        <a
+          id="viewer-badge"
+          class="viewer-badge"
+          href="https://semcanvas.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Create your own interactive spatial canvas at semcanvas.com"
+        >
+          {logoUrl && <img src={logoUrl} alt="" />}
+          <span>
+            Made with <strong>Semantic Canvas</strong> · Try at semcanvas.com
+          </span>
+        </a>
       )}
 
       <div id="zb" title="Optical zoom — switch between Abstract titles, Summaries, and Detail prose">

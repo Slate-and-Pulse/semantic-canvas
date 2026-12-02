@@ -56,6 +56,9 @@ jobs:
       - name: Run Playwright webview E2E tests
         run: npm run test:webview
 
+      - name: Run Playwright web app & HTML export E2E tests
+        run: npm run test:web
+
       - name: Package VSIX (smoke check)
         run: npm run package
 

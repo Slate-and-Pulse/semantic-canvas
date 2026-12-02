@@ -24,6 +24,7 @@ import { SpatialGridIndex } from '../spatialIndex';
 export interface UsePointerInteractionsOptions {
   docRef: RefObject<CanvasDocument>;
   modeRef: RefObject<CanvasMode>;
+  readOnly?: boolean;
   selectedIdsRef: RefObject<Set<string>>;
   viewRef: RefObject<CameraState>;
   cameraRef: RefObject<CameraController | null>;
@@ -48,6 +49,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
   const {
     docRef,
     modeRef,
+    readOnly,
     selectedIdsRef,
     viewRef,
     cameraRef,
@@ -195,6 +197,12 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
         return;
       }
 
+      if (readOnly) {
+        setSelectedIds(new Set([card.id]));
+        e.stopPropagation();
+        return;
+      }
+
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const curSel = selectedIdsRef.current;
       const isMultiDrag = Boolean(curSel && curSel.size >= 2 && curSel.has(card.id));
@@ -231,12 +239,12 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       };
       e.stopPropagation();
     },
-    [closeToolbarMenus, docRef, screenToWorld, selectedIdsRef, viewRef]
+    [closeToolbarMenus, docRef, readOnly, screenToWorld, selectedIdsRef, setSelectedIds, viewRef]
   );
 
   const handleResizePointerDown = useCallback(
     (e: PointerEvent, card: Card) => {
-      if (modeRef.current === 'arrange') return;
+      if (readOnly || modeRef.current === 'arrange') return;
       e.stopPropagation();
       e.preventDefault();
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -247,13 +255,14 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
         startW: card.width || DEFAULT_CARD_WIDTH,
       };
     },
-    [modeRef]
+    [modeRef, readOnly]
   );
 
   const handleGroupPointerDown = useCallback(
     (e: PointerEvent, group: Group, isCollapsedNode = true) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input,button')) return;
+      if (readOnly && !isCollapsedNode) return;
       closeToolbarMenus(false);
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -274,11 +283,12 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       };
       e.stopPropagation();
     },
-    [closeToolbarMenus, docRef, screenToWorld]
+    [closeToolbarMenus, docRef, readOnly, screenToWorld]
   );
 
   const handleSiblingTrayPointerDown = useCallback(
     (e: PointerEvent, parentId: string, cardIds: string[]) => {
+      if (readOnly) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('input,button')) return;
       closeToolbarMenus(false);
@@ -301,7 +311,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       };
       e.stopPropagation();
     },
-    [closeToolbarMenus, docRef, screenToWorld]
+    [closeToolbarMenus, docRef, readOnly, screenToWorld]
   );
 
   const handleViewPointerDown = useCallback(
@@ -326,7 +336,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
         return;
       }
 
-      if (e.shiftKey && modeRef.current === 'edit') {
+      if (!readOnly && e.shiftKey && modeRef.current === 'edit') {
         marqueeRef.current = { x0: e.clientX, y0: e.clientY };
         setMarquee({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY });
         return;
@@ -336,7 +346,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       const v = viewRef.current || { S: 0.75, PX: 0, PY: 0 };
       panStateRef.current = { x: e.clientX - v.PX, y: e.clientY - v.PY };
     },
-    [closeToolbarMenus, modeRef, setSelectedIds, viewRef]
+    [closeToolbarMenus, modeRef, readOnly, setSelectedIds, viewRef]
   );
 
   const handleViewPointerMove = useCallback(
@@ -469,6 +479,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       }
 
       if (groupDragRef.current) {
+        if (readOnly) return;
         const gd = groupDragRef.current;
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         if (!gd.moved && Math.hypot(e.clientX - gd.sx, e.clientY - gd.sy) > 6) {

@@ -7,6 +7,7 @@ import { MarkdownView } from '../markdown';
 export interface ReaderModalProps {
   card: Card;
   activeLensIndex: number;
+  readOnly?: boolean;
   onSelectLensIndex: (idx: number) => void;
   onOpenSource: (card: Card) => void;
   onCopyText: (text: string) => void;
@@ -25,6 +26,7 @@ const DEFAULT_FONT = 18;
 export function ReaderModal({
   card,
   activeLensIndex,
+  readOnly,
   onSelectLensIndex,
   onOpenSource,
   onCopyText,
@@ -82,7 +84,7 @@ export function ReaderModal({
       >
         <div class="reader-hd">
           <div class="reader-title-wrap">
-            {activeLens ? (
+            {activeLens || readOnly ? (
               <h2>{title}</h2>
             ) : (
               <input
@@ -136,7 +138,7 @@ export function ReaderModal({
                 A+
               </button>
             </div>
-            {!activeLens && (
+            {!activeLens && !readOnly && (
               <>
                 <button
                   type="button"
@@ -221,6 +223,12 @@ export function ReaderModal({
                   ))}
                 </ul>
               )}
+            </div>
+          ) : readOnly ? (
+            <div class="reader-prose">
+              {card.parts.map(part => (
+                <MarkdownView key={part.id} text={part.text} />
+              ))}
             </div>
           ) : (
             <div class="reader-parts">

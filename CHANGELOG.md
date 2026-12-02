@@ -2,6 +2,25 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.6] - 2026-12-02
+
+Standalone Web App / PWA (`https://semcanvas.com`) with first-visit demo selector, browser-direct BYOK (Google Gemini free tier, OpenAI, Anthropic, OpenRouter, Ollama) & prominent GitHub Copilot VS Code guidance, local IndexedDB boards & File System Access API disk editing, plus **Interactive Single-File HTML Export** across both VS Code and Web.
+
+### Added
+- **Standalone Web App / PWA (`src/web/`, deployed to `https://semcanvas.com`)**:
+  - Built a thin browser host shell (`src/web/webHost.ts`) implementing the full `protocol.ts` contract over the exact same Preact canvas UI.
+  - **First-Visit Starter Demo Picker**: Brand-new visitors are immediately prompted to choose from all 3 interactive starter demos (*Sprint Backlog & 2D Priority Grid*, *Distributed System Design & Deep Analysis*, *Product Launch & Marketing Funnel*), open a local `.semcanvas` file, or start blank.
+  - **Local Multi-Board Library & Disk File Editing (`src/web/storage.ts`, `src/web/BoardsModal.tsx`)**: Auto-saves boards locally in **IndexedDB** (with `localStorage` fallback), supports browser-native Undo/Redo (`Ctrl/Cmd+Z`), drag-and-drop `.semcanvas` loading, and direct on-disk open & save-in-place via the **File System Access API** (with Upload/Download fallback for Safari/Firefox).
+  - **Connect AI Modal (`src/web/ConnectAiModal.tsx`, `src/web/openrouterPkce.ts`)**: Highlights zero-key AI via **GitHub Copilot in VS Code** alongside browser-direct BYOK for **Google Gemini** (free personal key via AI Studio), **OpenAI**, **Anthropic Claude**, **OpenRouter** (with optional PKCE sign-in for existing accounts), **Local Ollama**, and **Offline Demo** — keys stay 100% in local browser storage with zero server proxy.
+  - **Installable Offline PWA & Automated GitHub Pages CI**: Added `npm run build:web` (`dist/web/`), `manifest.webmanifest`, offline Service Worker (`sw.js`), root custom domain `CNAME` (`semcanvas.com`), and `.github/workflows/pages.yml`.
+- **Interactive Single-File HTML Export (`src/shared/htmlExport.ts`, `src/web/viewerMain.tsx`)**:
+  - Available in **both** VS Code and the Standalone Web App via the Canvas Menu (`⋯` → **Export Interactive HTML…**) and Action Palette (`Ctrl/Cmd+K`).
+  - Bundles the canvas JSON (strictly XSS-escaped inside `<script type="application/json">`), selected theme, and a minified zero-network read-only viewer into a single offline `.html` file supporting **Optical Semantic Zoom** (Abstract ↔ Summary ↔ Detail Markdown prose), **Saved View switching**, **cached In-Place Lens tabs & Comfortable Reader**, **Spotlight search (`/`)**, **Minimap (`M`)**, **Links toggle (`L`)**, and **offline Theme switching**, with an understated `Made with Semantic Canvas · Try at semcanvas.com` badge.
+- **Automated Web & HTML Export E2E Suite (`test/web.test.mjs`)**: Added end-to-end Playwright verification of the Standalone Web App, IndexedDB persistence, native `<dialog>` modals, and offline-mode verification of exported Interactive HTML files, plus unit and VS Code host tests.
+
+### Fixed
+- **Canvas Menu Dismissal**: Clicking **Select model…** or **API keys / Ollama…** / **Connect AI / OpenRouter…** inside the `⋯` Canvas Menu now cleanly closes the menu immediately before opening the picker/modal.
+
 ## [0.2.5] - 2026-12-01
 
 Multi-provider BYOK & local Ollama AI support, customizable canvas themes, Open VSX publishing for Cursor / Windsurf / Antigravity / VSCodium, and a host-agnostic webview adapter preparing for the Standalone Web App.
