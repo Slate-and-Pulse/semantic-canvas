@@ -680,8 +680,8 @@ export function resolveVisualOverlaps(
 /**
  * Non-destructively tightens oversized vertical gaps between stacked cards when zoomed out
  * to the Abstract tier (where cards shrink to compact title pills). Preserves horizontal
- * column alignment, leaves intentionally distant clusters separate, and never mutates
- * persisted card coordinates.
+ * column alignment, respects inter-group header clearance so adjacent groups never collide,
+ * leaves intentionally distant clusters separate, and never mutates persisted card coordinates.
  */
 export function compactAbstractVerticalGaps(
   cards: Card[],
@@ -689,7 +689,8 @@ export function compactAbstractVerticalGaps(
   measuredHeights?: Map<string, number>,
   skipIds?: Set<string>,
   targetGap = 28,
-  maxCompactableGap = 440
+  maxCompactableGap = 440,
+  interGroupGap = 0
 ): Card[] {
   if (cards.length < 2) return cards;
 
@@ -725,6 +726,7 @@ export function compactAbstractVerticalGaps(
   for (let i = 1; i < items.length; i += 1) {
     const cur = items[i];
     let blockingBottom = -Infinity;
+    let requiredGap = targetGap;
     let nearestOrigGap = Infinity;
     let sharesContainer = false;
 
@@ -734,26 +736,33 @@ export function compactAbstractVerticalGaps(
       if (!horizOverlap) continue;
       const origGap = cur.origY - (prev.origY + prev.h);
       if (origGap < 0) continue;
-      const placedBottom = prev.y + prev.h;
+      const sameGroup = Boolean(cur.card.groupId && cur.card.groupId === prev.card.groupId);
+      const sameTray = Boolean(
+        !cur.card.groupId &&
+          !prev.card.groupId &&
+          cur.card.unfoldMeta?.parentCardId &&
+          cur.card.unfoldMeta.parentCardId === prev.card.unfoldMeta?.parentCardId
+      );
+      const crossesGroupBoundary =
+        interGroupGap > 0 && Boolean(cur.card.groupId || prev.card.groupId) && !sameGroup;
+      const pairGap = crossesGroupBoundary ? Math.max(targetGap, interGroupGap) : targetGap;
+      const placedBottom = prev.y + prev.h + pairGap;
       if (placedBottom > blockingBottom) {
         blockingBottom = placedBottom;
+        requiredGap = pairGap;
       }
       if (origGap < nearestOrigGap) {
         nearestOrigGap = origGap;
-        sharesContainer = Boolean(
-          (cur.card.groupId && cur.card.groupId === prev.card.groupId) ||
-            (cur.card.unfoldMeta?.parentCardId &&
-              cur.card.unfoldMeta.parentCardId === prev.card.unfoldMeta?.parentCardId)
-        );
+        sharesContainer = sameGroup || sameTray;
       }
     }
 
     if (
       blockingBottom > -Infinity &&
-      nearestOrigGap > targetGap &&
-      (sharesContainer || nearestOrigGap <= maxCompactableGap)
+      nearestOrigGap > requiredGap &&
+      (sharesContainer || nearestOrigGap <= Math.max(maxCompactableGap, requiredGap + 180))
     ) {
-      const nextY = Math.round(blockingBottom + targetGap);
+      const nextY = Math.round(blockingBottom);
       if (nextY < cur.y) {
         cur.y = nextY;
         changed = true;
@@ -770,4 +779,281 @@ export function compactAbstractVerticalGaps(
     }
   }
   return out;
+}
+
+/**
+ * Non-destructively separates overlapping group containers (including their top header bars)
+ * from each other and from ungrouped cards at any expanded zoom tier (Abstract, Summary, Detail).
+ * Moves each group's member cards together so cluster cohesion stays intact.
+ */
+export function resolveGroupBoxOverlaps(
+  cards: Card[],
+  groups: Group[],
+  hiddenIds: Set<string>,
+  measuredHeights?: Map<string, number>,
+  skipIds?: Set<string>,
+  scale = 1,
+  pad = 26
+): Card[] {
+  if (groups.length === 0 || cards.length < 2) return cards;
+
+  const pillScale = clamp(1 / Math.max(scale, 0.2), 0.85, 1.8);
+  const headerClearance = Math.ceil(40 * pillScale);
+  const groupPad = 24;
+
+  const cardIdxById = new Map<string, number>();
+  cards.forEach((c, idx) => cardIdxById.set(c.id, idx));
+
+  const assignedCardIds = new Set<string>();
+
+  interface SpatialCluster {
+    id: string;
+    cardIndices: number[];
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    dx: number;
+    dy: number;
+  }
+
+  const clusters: SpatialCluster[] = [];
+
+  for (const g of groups) {
+    const memberIndices: number[] = [];
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const cid of g.cardIds) {
+      if (hiddenIds.has(cid) || skipIds?.has(cid)) continue;
+      const idx = cardIdxById.get(cid);
+      if (idx === undefined) continue;
+      assignedCardIds.add(cid);
+      memberIndices.push(idx);
+      const r = getCardRect(cards[idx], measuredHeights);
+      x0 = Math.min(x0, r.x);
+      y0 = Math.min(y0, r.y);
+      x1 = Math.max(x1, r.x + r.w);
+      y1 = Math.max(y1, r.y + r.h);
+    }
+    if (memberIndices.length === 0) continue;
+    const bx = x0 - groupPad;
+    const by = y0 - groupPad - headerClearance;
+    clusters.push({
+      id: `g:${g.id}`,
+      cardIndices: memberIndices,
+      x: bx,
+      y: by,
+      w: x1 - x0 + groupPad * 2,
+      h: y1 - y0 + groupPad * 2 + headerClearance,
+      dx: 0,
+      dy: 0,
+    });
+  }
+
+  for (let i = 0; i < cards.length; i += 1) {
+    const c = cards[i];
+    if (hiddenIds.has(c.id) || skipIds?.has(c.id) || assignedCardIds.has(c.id)) continue;
+    const r = getCardRect(c, measuredHeights);
+    clusters.push({
+      id: `c:${c.id}`,
+      cardIndices: [i],
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: r.h,
+      dx: 0,
+      dy: 0,
+    });
+  }
+
+  if (clusters.length < 2) return cards;
+
+  // Fast path: check if any two clusters actually overlap
+  let hasCollision = false;
+  for (let i = 0; i < clusters.length && !hasCollision; i += 1) {
+    const a = clusters[i];
+    for (let j = i + 1; j < clusters.length; j += 1) {
+      const b = clusters[j];
+      if (a.x < b.x + b.w - 2 && a.x + a.w > b.x + 2 && a.y < b.y + b.h - 2 && a.y + a.h > b.y + 2) {
+        hasCollision = true;
+        break;
+      }
+    }
+  }
+  if (!hasCollision) return cards;
+
+  clusters.sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
+
+  for (let pass = 0; pass < 8; pass += 1) {
+    let moved = false;
+    for (let i = 0; i < clusters.length; i += 1) {
+      const a = clusters[i];
+      for (let j = i + 1; j < clusters.length; j += 1) {
+        const b = clusters[j];
+        const ox = Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x, b.x);
+        const oy = Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y, b.y);
+        if (ox > 0 && oy > 0) {
+          const sameColumn = Math.abs(a.x - b.x) < Math.min(a.w, b.w) * 0.55;
+          if (sameColumn || oy <= ox * 1.15) {
+            const shiftY = Math.round(a.y + a.h + pad - b.y);
+            b.y += shiftY;
+            b.dy += shiftY;
+          } else {
+            const shiftX = Math.round(a.x + a.w + pad - b.x);
+            b.x += shiftX;
+            b.dx += shiftX;
+          }
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  let anyMoved = false;
+  for (const cl of clusters) {
+    if (cl.dx !== 0 || cl.dy !== 0) {
+      anyMoved = true;
+      break;
+    }
+  }
+  if (!anyMoved) return cards;
+
+  const out = [...cards];
+  for (const cl of clusters) {
+    if (cl.dx === 0 && cl.dy === 0) continue;
+    for (const idx of cl.cardIndices) {
+      const c = out[idx];
+      out[idx] = { ...c, x: Math.round(c.x + cl.dx), y: Math.round(c.y + cl.dy) };
+    }
+  }
+  return out;
+}
+
+export function computeCollapsedGroupScale(scale: number): number {
+  return clamp(0.75 / Math.max(scale, 0.15), 1, 2.35);
+}
+
+/**
+ * Computes overlap-free world-space centers and scale for collapsed `.gn` group nodes
+ * at zoomed-out scales (`< 0.50`, including mobile Fit), ensuring collapsed group cards
+ * never collide with each other or with visible ungrouped cards.
+ */
+export function resolveCollapsedNodesLayout(
+  groups: Group[],
+  cards: Card[],
+  hiddenIds: Set<string>,
+  scale: number,
+  measuredHeights?: Map<string, number>
+): Map<string, { cx: number; cy: number; scale: number }> {
+  const result = new Map<string, { cx: number; cy: number; scale: number }>();
+  if (groups.length === 0) return result;
+
+  const gnScale = computeCollapsedGroupScale(scale);
+  const gnBaseW = 220;
+
+  interface GnItem {
+    id: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }
+
+  const gnItems: GnItem[] = [];
+  const groupedCardIds = new Set<string>();
+  for (const g of groups) {
+    const bbox = computeGroupBBox(g, cards, measuredHeights);
+    if (!bbox) continue;
+    for (const m of bbox.members) groupedCardIds.add(m.id);
+    const overviewLines = g.overview ? Math.ceil(g.overview.length / 26) : 0;
+    const baseH = 92 + overviewLines * 18 + (bbox.members.length >= 2 ? 36 : 0);
+    const w = gnBaseW * gnScale;
+    const h = baseH * gnScale;
+    const cx = (bbox.x0 + bbox.x1) / 2;
+    const cy = (bbox.y0 + bbox.y1) / 2;
+    gnItems.push({ id: g.id, x: cx - w / 2, y: cy - h / 2, w, h });
+  }
+
+  const obstacles: Rect[] = [];
+  for (const c of cards) {
+    if (hiddenIds.has(c.id) || groupedCardIds.has(c.id)) continue;
+    obstacles.push(getCardRect(c, measuredHeights));
+  }
+
+  const pad = Math.round(24 * gnScale);
+
+  // Separate collapsed group nodes from each other and from visible ungrouped cards
+  for (let pass = 0; pass < 12; pass += 1) {
+    let moved = false;
+
+    // 1. Group-vs-Group separation (symmetric push so clusters stay balanced)
+    for (let i = 0; i < gnItems.length; i += 1) {
+      const a = gnItems[i];
+      for (let j = i + 1; j < gnItems.length; j += 1) {
+        const b = gnItems[j];
+        const ox = Math.min(a.x + a.w + pad, b.x + b.w + pad) - Math.max(a.x, b.x);
+        const oy = Math.min(a.y + a.h + pad, b.y + b.h + pad) - Math.max(a.y, b.y);
+        if (ox > 0 && oy > 0) {
+          const acx = a.x + a.w / 2;
+          const acy = a.y + a.h / 2;
+          const bcx = b.x + b.w / 2;
+          const bcy = b.y + b.h / 2;
+          if (ox <= oy) {
+            const half = Math.ceil(ox / 2);
+            if (acx <= bcx) {
+              a.x -= half;
+              b.x += half;
+            } else {
+              a.x += half;
+              b.x -= half;
+            }
+          } else {
+            const half = Math.ceil(oy / 2);
+            if (acy <= bcy) {
+              a.y -= half;
+              b.y += half;
+            } else {
+              a.y += half;
+              b.y -= half;
+            }
+          }
+          moved = true;
+        }
+      }
+    }
+
+    // 2. Group-vs-Ungrouped-Card separation (push group node clear of ungrouped card)
+    for (const g of gnItems) {
+      for (const obs of obstacles) {
+        const ox = Math.min(g.x + g.w + pad, obs.x + obs.w + pad) - Math.max(g.x, obs.x);
+        const oy = Math.min(g.y + g.h + pad, obs.y + obs.h + pad) - Math.max(g.y, obs.y);
+        if (ox > 0 && oy > 0) {
+          const gcx = g.x + g.w / 2;
+          const gcy = g.y + g.h / 2;
+          const ocx = obs.x + obs.w / 2;
+          const ocy = obs.y + obs.h / 2;
+          if (ox <= oy) {
+            g.x += gcx <= ocx ? -Math.ceil(ox) : Math.ceil(ox);
+          } else {
+            g.y += gcy <= ocy ? -Math.ceil(oy) : Math.ceil(oy);
+          }
+          moved = true;
+        }
+      }
+    }
+
+    if (!moved) break;
+  }
+
+  for (const item of gnItems) {
+    result.set(item.id, {
+      cx: Math.round(item.x + item.w / 2),
+      cy: Math.round(item.y + item.h / 2),
+      scale: gnScale,
+    });
+  }
+  return result;
 }

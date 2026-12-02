@@ -434,7 +434,14 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
               const ta = document.querySelector<HTMLTextAreaElement>(
                 `textarea[data-card-id="${curId}"]`
               );
-              ta?.focus();
+              if (ta) {
+                ta.focus();
+              } else {
+                const prose = document.querySelector<HTMLElement>(
+                  `[data-card-prose="${curId}"]`
+                );
+                prose?.click();
+              }
             }, 40);
           }
           return;

@@ -8,6 +8,7 @@ export interface BoardsModalProps {
   boards: StoredBoardRecord[];
   activeBoardId: string | null;
   fileBacked: boolean;
+  canInstallPwa?: boolean;
   onSelectBoard: (id: string) => void;
   onCreateBoard: () => void;
   onRenameBoard: (id: string, name: string) => void;
@@ -15,6 +16,7 @@ export interface BoardsModalProps {
   onOpenLocalFile: () => void;
   onOpenRemoteUrl: (url: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   onSaveAsFile: () => void;
+  onInstallPwa?: () => void;
   onOpenDemos: () => void;
   onClose: () => void;
 }
@@ -36,6 +38,7 @@ export function BoardsModal({
   boards,
   activeBoardId,
   fileBacked,
+  canInstallPwa,
   onSelectBoard,
   onCreateBoard,
   onRenameBoard,
@@ -43,6 +46,7 @@ export function BoardsModal({
   onOpenLocalFile,
   onOpenRemoteUrl,
   onSaveAsFile,
+  onInstallPwa,
   onOpenDemos,
   onClose,
 }: BoardsModalProps) {
@@ -211,6 +215,17 @@ export function BoardsModal({
           >
             <Icon name="play" size={13} /> Starter demos…
           </button>
+          {canInstallPwa && onInstallPwa && (
+            <button
+              type="button"
+              id="web-install-pwa-btn"
+              class="btn-ghost"
+              title="Install Semantic Canvas as a local offline-capable app on your device"
+              onClick={onInstallPwa}
+            >
+              <Icon name="save" size={14} /> Install local app
+            </button>
+          )}
         </div>
 
         {urlOpen && (

@@ -92,117 +92,121 @@ export function ArrangeBar({
       )}
 
       <div class="arrange-bar" id="arrange-bar">
-        <button type="button" data-arr="themes" onClick={() => onRunLayout('themes')}>
-          <Icon name="themes" /> Group by theme
-        </button>
-        <button type="button" data-arr="concrete" onClick={() => onRunLayout('concrete')}>
-          <Icon name="axis" /> <span>Abstract vs Concrete</span>
-        </button>
-        <button type="button" data-arr="horizon" onClick={() => onRunLayout('horizon')}>
-          <Icon name="axis" /> <span>Short-term vs Long-term</span>
-        </button>
-        <button type="button" data-arr="custom-axis" onClick={onOpenCustomAxis}>
-          <Icon name="axis" /> Custom axis…
-        </button>
-        <button type="button" data-arr="quadrant" onClick={onOpenQuadrant}>
-          <Icon name="quadrant" /> 2D Quadrant…
-        </button>
-        <button type="button" data-arr="tidy" onClick={() => onRunLayout('tidy')}>
-          <Icon name="org" /> Resolve overlaps
-        </button>
-        <div class="divider" />
-        <div class="accent-menu-wrap">
-          <button
-            type="button"
-            data-arr="accent-menu"
-            class={hasAccents || accentMenuOpen ? 'active' : undefined}
-            onClick={() => setAccentMenuOpen(o => !o)}
-            title="Overlay theme-aware semantic color accents on cards"
-          >
-            <Icon name="palette" />
-            {activeAccentCriterion ? `Color: ${activeAccentCriterion}` : 'Color Accent'}
+        <div class="arrange-presets" role="group" aria-label="Layout options">
+          <button type="button" data-arr="themes" onClick={() => onRunLayout('themes')}>
+            <Icon name="themes" /> Group by theme
           </button>
-          {accentMenuOpen && (
-            <div class="accent-popover" id="accent-popover">
-              <div class="accent-pop-hd">Color cards by…</div>
-              <div class="accent-pop-presets">
-                {ACCENT_PRESETS.map(preset => (
+          <button type="button" data-arr="concrete" onClick={() => onRunLayout('concrete')}>
+            <Icon name="axis" /> <span>Abstract vs Concrete</span>
+          </button>
+          <button type="button" data-arr="horizon" onClick={() => onRunLayout('horizon')}>
+            <Icon name="axis" /> <span>Short-term vs Long-term</span>
+          </button>
+          <button type="button" data-arr="custom-axis" onClick={onOpenCustomAxis}>
+            <Icon name="axis" /> Custom axis…
+          </button>
+          <button type="button" data-arr="quadrant" onClick={onOpenQuadrant}>
+            <Icon name="quadrant" /> 2D Quadrant…
+          </button>
+          <button type="button" data-arr="tidy" onClick={() => onRunLayout('tidy')}>
+            <Icon name="org" /> Resolve overlaps
+          </button>
+          <div class="divider" />
+          <div class="accent-menu-wrap">
+            <button
+              type="button"
+              data-arr="accent-menu"
+              class={hasAccents || accentMenuOpen ? 'active' : undefined}
+              onClick={() => setAccentMenuOpen(o => !o)}
+              title="Overlay theme-aware semantic color accents on cards"
+            >
+              <Icon name="palette" />
+              {activeAccentCriterion ? `Color: ${activeAccentCriterion}` : 'Color Accent'}
+            </button>
+            {accentMenuOpen && (
+              <div class="accent-popover" id="accent-popover">
+                <div class="accent-pop-hd">Color cards by…</div>
+                <div class="accent-pop-presets">
+                  {ACCENT_PRESETS.map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      data-accent-preset={preset}
+                      onClick={() => {
+                        setAccentMenuOpen(false);
+                        onApplyAccent(preset);
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <div class="accent-pop-custom">
+                  <input
+                    data-accent-custom="1"
+                    value={customCriterion}
+                    placeholder="Custom criterion…"
+                    onInput={e => setCustomCriterion(e.currentTarget.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        if (e.isComposing || e.keyCode === 229) return;
+                        e.preventDefault();
+                        submitCustom();
+                      }
+                    }}
+                  />
                   <button
-                    key={preset}
                     type="button"
-                    data-accent-preset={preset}
+                    data-accent-go="1"
+                    disabled={!customCriterion.trim()}
+                    onClick={submitCustom}
+                  >
+                    Color
+                  </button>
+                </div>
+                {hasAccents && (
+                  <button
+                    type="button"
+                    class="accent-clear-btn"
+                    data-accent-clear="1"
                     onClick={() => {
                       setAccentMenuOpen(false);
-                      onApplyAccent(preset);
+                      onClearAccents();
                     }}
                   >
-                    {preset}
+                    Clear colors
                   </button>
-                ))}
+                )}
               </div>
-              <div class="accent-pop-custom">
-                <input
-                  data-accent-custom="1"
-                  value={customCriterion}
-                  placeholder="Custom criterion…"
-                  onInput={e => setCustomCriterion(e.currentTarget.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      if (e.isComposing || e.keyCode === 229) return;
-                      e.preventDefault();
-                      submitCustom();
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  data-accent-go="1"
-                  disabled={!customCriterion.trim()}
-                  onClick={submitCustom}
-                >
-                  Color
-                </button>
-              </div>
-              {hasAccents && (
-                <button
-                  type="button"
-                  class="accent-clear-btn"
-                  data-accent-clear="1"
-                  onClick={() => {
-                    setAccentMenuOpen(false);
-                    onClearAccents();
-                  }}
-                >
-                  Clear colors
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
-        <div class="divider" />
-        <button type="button" data-arr="cancel" onClick={onCancel}>
-          {hasChanges ? 'Discard' : 'Cancel'}
-        </button>
-        <button
-          type="button"
-          class="btn-save-view"
-          data-arr="save-view"
-          disabled={!hasChanges}
-          title={`Save this arrangement as a new persistent view ("${suggestedViewName}") — views store positions & axes while note text stays shared across views`}
-          onClick={() => onSaveAsNewView(suggestedViewName)}
-        >
-          <Icon name="layers" /> Save as New View
-        </button>
-        <button
-          type="button"
-          class="btn-apply"
-          data-arr="apply"
-          disabled={!hasChanges}
-          title="Apply this arrangement onto the current view and return to Edit Mode"
-          onClick={onApply}
-        >
-          <Icon name="check" /> Apply Layout
-        </button>
+        <div class="divider arrange-desktop-div" />
+        <div class="arrange-actions" role="group" aria-label="Apply or discard arrangement">
+          <button type="button" data-arr="cancel" onClick={onCancel}>
+            {hasChanges ? 'Discard' : 'Cancel'}
+          </button>
+          <button
+            type="button"
+            class="btn-save-view"
+            data-arr="save-view"
+            disabled={!hasChanges}
+            title={`Save this arrangement as a new persistent view ("${suggestedViewName}") — views store positions & axes while note text stays shared across views`}
+            onClick={() => onSaveAsNewView(suggestedViewName)}
+          >
+            <Icon name="layers" /> Save as New View
+          </button>
+          <button
+            type="button"
+            class="btn-apply"
+            data-arr="apply"
+            disabled={!hasChanges}
+            title="Apply this arrangement onto the current view and return to Edit Mode"
+            onClick={onApply}
+          >
+            <Icon name="check" /> Apply Layout
+          </button>
+        </div>
       </div>
     </div>
   );

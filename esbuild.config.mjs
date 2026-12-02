@@ -28,13 +28,22 @@ function copyAssets() {
   if (fs.existsSync(builtViewer)) {
     fs.copyFileSync(builtViewer, path.join(webOutDir, 'viewer.js'));
   }
-  // Copy static PWA shell files into dist/web/
+  // Copy static PWA shell files into dist/web/ (with version-stamped asset URLs & cache key)
   for (const webFile of ['index.html', 'manifest.webmanifest', 'sw.js']) {
     const srcWeb = path.resolve('src/web', webFile);
     if (fs.existsSync(srcWeb)) {
       let contents = fs.readFileSync(srcWeb, 'utf8');
       if (webFile === 'sw.js') {
         contents = contents.replace(/semcanvas-pwa-v[^'"]+/g, `semcanvas-pwa-v${pkg.version}`);
+      } else if (webFile === 'index.html') {
+        const v = encodeURIComponent(pkg.version);
+        contents = contents
+          .replace(/href="\.\/canvas\.css(?:\?v=[^"]*)?"/, `href="./canvas.css?v=${v}"`)
+          .replace(/src="\.\/web\.js(?:\?v=[^"]*)?"/, `src="./web.js?v=${v}"`)
+          .replace(
+            /href="\.\/manifest\.webmanifest(?:\?v=[^"]*)?"/,
+            `href="./manifest.webmanifest?v=${v}"`
+          );
       }
       fs.writeFileSync(path.join(webOutDir, webFile), contents, 'utf8');
     }

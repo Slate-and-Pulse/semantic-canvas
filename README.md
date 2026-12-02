@@ -1,4 +1,6 @@
-# Semantic Canvas
+# Semantic Canvas *(Beta)*
+
+> **Active Beta:** Semantic Canvas is in active development and may have rough edges — bug reports, UX notes, and feature ideas are very welcome! [Share feedback / Ideas ↗](https://github.com/micstn/semantic-canvas/issues)
 
 **An AI-powered spatial thinking canvas for VS Code, Cursor, Windsurf, Antigravity, VSCodium & the Web ([semcanvas.com](https://semcanvas.com)) — where zooming automatically generates the right level of abstraction, and humans & AI agents co-edit the same Git-versioned board.**
 
@@ -43,9 +45,10 @@ Works out of the box with **GitHub Copilot**, **your own AI API key** (**Google 
 ## Features
 
 ### Capture, Starter Demos & Optical Import
-- **Interactive Starter Demos (`Show demo...`)** - Load any of 3 visually distinct built-in workspaces right from the empty canvas or the `?` Guide menu: **Q3 Product Roadmap & 2D Matrix** (8 stacked roadmap priorities with checklists + *Effort × Impact* 2D Quadrant), **Launching an AI Support Assistant** (deep system & product trade-offs, unfolded Stress-Test tray, Human Handoff bridge, 6 Lenses, and *Quick Guardrail ↔ Long-Term Architecture* 1D Axis), or **New Product Launch Plan** (3-tier launch map across 3 groups, 5 Lenses, and *Reach × Confidence* 2D Quadrant).
-- **Instant Note Creation (`Double-click` or `N`)** - Double-click any empty spot on the canvas (or press `N`) to drop a clean blank note right at your cursor, type, and click **Done** (or `Ctrl+Enter`) to abstract it automatically.
-- **Smart `Ctrl/Cmd+V` Paste & File Drop** - Paste a URL, Markdown checklist, or snippet straight onto the canvas — or drag-and-drop `.md` / `.txt` files directly onto the board.
+- **Interactive Starter Demos (`Show demo...`)** - Load any of 3 visually distinct built-in workspaces right from the empty canvas or the `?` Guide menu: **Opening a Neighborhood Bakery** (9 practical pre-opening tasks with interactive Markdown checklists + *Effort × Impact* 2D Matrix), **Designing an Online Store App** (software & product modules covering catalog, checkout, payments, accounts, unfolded Stress-Test tray, Order Tracking bridge, 6 Lenses, and *Quick Launch ↔ Long-Term Scale* 1D Axis), or **Launching a New Beverage in Retail Stores** (3-tier retail strategy across 3 groups, In-Store Tasting bridge, 5 Lenses, and *Reach × Confidence* 2D Quadrant).
+- **Clean Markdown Editor, Preview & Interactive Checklists (`Double-click` or `N`)** - Detail-zoom cards render formatted Markdown with clickable `- [ ]` / `- [x]` checkboxes at rest (click prose or press `Enter` to edit inline). Open the Note Editor / Reader (`Shift+Enter`) for **Write | Preview | Split** modes and a lightweight Markdown formatting bar.
+- **Smart `Ctrl/Cmd+V` Paste, Web Import Picker & File Drop** - Paste a URL, Markdown checklist, or snippet straight onto the canvas, use the Web **Import Sources** picker (**From URL**, **Paste text** with optional clickable source URL, or **Choose file**), or drag-and-drop `.md` / `.txt` files directly onto the board.
+- **Installable Local Web App (PWA)** - Install [semcanvas.com](https://semcanvas.com) directly from your browser as an offline-capable local app on Windows, macOS, Linux, Android, or iOS — everything stays stored locally on your device with automatic background updates.
 - **Add Selection to Canvas** - Right-click selected prose in any VS Code editor to send it straight to the active canvas with a clickable source link.
 - **Markdown List & Optical Import** - Import Markdown bullet lists, numbered lists, or task checklists (`- [ ]` / `- [x]`) as **one note per item** (auto-grouped by heading with Done / To Do tags), or import long articles, files, URLs, and clipboard text via **Distill Concepts**, **Outline Sections**, or **Single Note**.
 
@@ -56,7 +59,7 @@ Works out of the box with **GitHub Copilot**, **your own AI API key** (**Google 
 - **Ask & Debate Thread + Continue Writing** - Run a resizable, font-scaled multi-turn debate anchored to selected notes or the entire canvas, spawn replies onto the board as linked notes, or open `More -> Continue writing` to finish an in-progress draft in place (**Append / Replace / Dismiss**).
 - **Unfold, Stress-Test & Draggable Cluster Trays** - Dissect a note by **Parts**, **Logic**, **Concepts**, **Examples**, or **Stress-Test** via an unchecked-by-default **Preview & Pick** drawer. Move all unfolded siblings together via their **draggable tray header**, promote them into a named group with **Make group**, or fold/expand the branch anytime.
 - **Distill Group, Spotlight (`/`) & Contradiction Scan** - Collapse groups into attributed synthesis notes, filter notes locally in `< 10 ms` with `/` (`Shift+Enter` for AI semantic search), and scan for conflicting claims across the board.
-- **Draggable & Renameable Groups, Cuttable Links, Hide Links (`L`) & Resizing** - Drag expanded group headers to move clusters together, double-click to rename, hover curved links to cut them, press `L` to hide/show links per view without deleting edges, and drag card right edges to resize (`220-720px`).
+- **Draggable & Renameable Groups, Cuttable Links, Quiet 2D Grids (`L`) & Resizing** - Drag understated group headers to move clusters together, double-click to rename, hover curved links to cut them, keep 2D quadrants & 1D axes distraction-free with focus-only links (illuminating connections on card hover/selection, or press `L` to toggle all), and drag card right edges to resize (`220-720px`).
 
 ### Arrange Mode & Saved Spatial Views
 Toggle **Edit | Arrange** in the top bar to explore layouts safely without mutating prose or dirtying `.semcanvas`:

@@ -23,7 +23,13 @@ export interface QueueJobInfo {
   startedAt: number;
 }
 
-export type WebShellAction = 'openFile' | 'saveAs' | 'openBoards' | 'newBoard' | 'cloneRemoteBoard';
+export type WebShellAction =
+  | 'openFile'
+  | 'saveAs'
+  | 'openBoards'
+  | 'newBoard'
+  | 'cloneRemoteBoard'
+  | 'installPwa';
 
 export interface HostConfigState {
   modelLabel: string;
@@ -38,6 +44,7 @@ export interface HostConfigState {
   boardTitle?: string;
   fileBacked?: boolean;
   remoteSourceUrl?: string;
+  canInstallPwa?: boolean;
 }
 
 export type WebviewToHostMessage =

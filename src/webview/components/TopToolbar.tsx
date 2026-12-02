@@ -124,11 +124,16 @@ export function TopToolbar({
             id="brand-btn"
             class="brand-btn"
             type="button"
-            aria-label="About Semantic Canvas"
-            title="About Semantic Canvas"
+            aria-label="About Semantic Canvas (Beta)"
+            title="About Semantic Canvas (Beta — feedback welcome)"
             onClick={onOpenAbout}
           >
             <img src={logoUrl} alt="Semantic Canvas" />
+            {isWeb && (
+              <span class="brand-beta-pill" data-beta-badge="1">
+                Beta
+              </span>
+            )}
           </button>
         )}
         {isWeb && !isViewer && onWebAction && (
@@ -536,6 +541,17 @@ export function TopToolbar({
                 >
                   <Icon name="import" /> Open .semcanvas from disk…
                 </button>
+                {hostConfig.canInstallPwa && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="cm-item"
+                    data-menu-install-pwa="1"
+                    onClick={() => onWebAction('installPwa')}
+                  >
+                    <Icon name="save" /> Install local app…
+                  </button>
+                )}
               </>
             )}
             <button
@@ -556,7 +572,9 @@ export function TopToolbar({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <Icon name="chat" /> Share feedback / Ideas ↗
+                <Icon name="chat" />
+                <span>Share feedback / Ideas ↗</span>
+                <span class="cm-beta-pill">Beta</span>
               </a>
             )}
             {isWeb && (
