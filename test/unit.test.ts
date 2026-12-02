@@ -24,6 +24,8 @@ import {
   computePkceCodeChallenge,
   generatePkceCodeVerifier,
 } from '../src/web/openrouterPkce';
+import { deriveRemoteBoardTitle, normalizeRemoteCanvasUrl } from '../src/shared/remoteUrl';
+import { DEMO_SCENARIOS, buildDemoCanvas } from '../src/webview/demos';
 import {
   EXTERNAL_PROVIDER_CATALOG,
   completeExternalPrompt,
@@ -1335,5 +1337,80 @@ describe('v0.2.6 Interactive Single-File HTML Export & OpenRouter PKCE', () => {
     assert.equal(url.searchParams.get('callback_url'), 'https://semcanvas.com/');
     assert.equal(url.searchParams.get('code_challenge'), challenge);
     assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  });
+});
+
+describe('v0.2.7 Public URL Viewer (?src=), Plain-Language Demos & Showcase File', () => {
+  it('normalizes GitHub blob/raw URLs, derives readable titles, and rejects unsafe schemes', () => {
+    const blob = normalizeRemoteCanvasUrl(
+      'https://github.com/micstn/semantic-canvas/blob/main/examples/ai-support-assistant.semcanvas'
+    );
+    assert.equal(blob.ok, true);
+    if (blob.ok) {
+      assert.equal(
+        blob.fetchUrl,
+        'https://raw.githubusercontent.com/micstn/semantic-canvas/main/examples/ai-support-assistant.semcanvas'
+      );
+      assert.equal(blob.suggestedTitle, 'ai support assistant');
+    }
+
+    const rawGh = normalizeRemoteCanvasUrl(
+      'https://www.github.com/org/repo/raw/feature/docs/Q3_Roadmap%20Plan.semcanvas'
+    );
+    assert.equal(rawGh.ok, true);
+    if (rawGh.ok) {
+      assert.equal(
+        rawGh.fetchUrl,
+        'https://raw.githubusercontent.com/org/repo/feature/docs/Q3_Roadmap%20Plan.semcanvas'
+      );
+      assert.equal(rawGh.suggestedTitle, 'Q3 Roadmap Plan');
+    }
+
+    const local = normalizeRemoteCanvasUrl('http://127.0.0.1:4173/examples/demo.semcanvas');
+    assert.equal(local.ok, true);
+
+    assert.equal(normalizeRemoteCanvasUrl('').ok, false);
+    assert.equal(normalizeRemoteCanvasUrl('not a url').ok, false);
+    assert.equal(normalizeRemoteCanvasUrl('http://example.com/board.semcanvas').ok, false);
+    assert.equal(normalizeRemoteCanvasUrl('javascript:alert(1)').ok, false);
+    assert.equal(normalizeRemoteCanvasUrl('file:///etc/passwd').ok, false);
+
+    assert.equal(deriveRemoteBoardTitle(new URL('https://example.com/')), 'Shared Board');
+  });
+
+  it('keeps all 3 starter demos valid Schema v2 and free of insider technical jargon', () => {
+    const bannedJargon = [
+      /\bBYOK\b/,
+      /\bPKCE\b/,
+      /\bDebezium\b/i,
+      /\bPostgres WAL\b/i,
+      /\bLSN\b/,
+      /\bSKIP LOCKED\b/,
+      /\bICP\b/,
+      /\bGTM\b/,
+      /\bRFC\b/,
+    ];
+    for (const meta of DEMO_SCENARIOS) {
+      const doc = buildDemoCanvas(meta.id, `cv_test_${meta.id}`);
+      const serialized = serializeCanvas(doc);
+      const parsed = parseCanvasDocument(serialized);
+      assert.equal(parsed.ok, true, `Demo "${meta.id}" should serialize and parse cleanly`);
+      if (parsed.ok) {
+        assert.ok(parsed.doc.cards.length >= 6, `Demo "${meta.id}" should have >= 6 cards`);
+        assert.ok((parsed.doc.views?.length || 0) >= 2, `Demo "${meta.id}" should include Saved Views`);
+        const errors = validateCanvas(parsed.doc).filter(i => i.severity === 'error');
+        assert.deepEqual(errors, [], `Demo "${meta.id}" should pass validateCanvas with zero errors`);
+      }
+      const fullText = `${meta.title} ${meta.description} ${meta.trySteps.join(' ')} ${serialized}`;
+      for (const re of bannedJargon) {
+        assert.ok(!re.test(fullText), `Demo "${meta.id}" should not contain insider jargon matching ${re}`);
+      }
+    }
+
+    // Verify committed showcase file parses cleanly
+    const showcasePath = path.resolve('examples/ai-support-assistant.semcanvas');
+    assert.ok(fs.existsSync(showcasePath), 'examples/ai-support-assistant.semcanvas should exist');
+    const showcaseParsed = parseCanvasDocument(fs.readFileSync(showcasePath, 'utf8'));
+    assert.equal(showcaseParsed.ok, true, 'Showcase .semcanvas file should be valid Schema v2');
   });
 });

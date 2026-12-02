@@ -13,6 +13,7 @@ export interface BoardsModalProps {
   onRenameBoard: (id: string, name: string) => void;
   onDeleteBoard: (id: string) => void;
   onOpenLocalFile: () => void;
+  onOpenRemoteUrl: (url: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   onSaveAsFile: () => void;
   onOpenDemos: () => void;
   onClose: () => void;
@@ -40,13 +41,19 @@ export function BoardsModal({
   onRenameBoard,
   onDeleteBoard,
   onOpenLocalFile,
+  onOpenRemoteUrl,
   onSaveAsFile,
   onOpenDemos,
   onClose,
 }: BoardsModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [urlDraft, setUrlDraft] = useState('');
+  const [urlBusy, setUrlBusy] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -57,6 +64,21 @@ export function BoardsModal({
       dlg.close();
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setUrlOpen(false);
+      setUrlDraft('');
+      setUrlBusy(false);
+      setUrlError(null);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (urlOpen) {
+      window.setTimeout(() => urlInputRef.current?.focus(), 0);
+    }
+  }, [urlOpen]);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -88,6 +110,28 @@ export function BoardsModal({
     setRenamingId(null);
   };
 
+  const submitRemoteUrl = async (e: Event) => {
+    e.preventDefault();
+    if (urlBusy) return;
+    const trimmed = urlDraft.trim();
+    if (!trimmed) {
+      setUrlError('Paste a public https:// link to a .semcanvas file (such as a GitHub file URL).');
+      urlInputRef.current?.focus();
+      return;
+    }
+    setUrlError(null);
+    setUrlBusy(true);
+    try {
+      const res = await onOpenRemoteUrl(trimmed);
+      if (!res.ok) {
+        setUrlError(res.error);
+        urlInputRef.current?.focus();
+      }
+    } finally {
+      setUrlBusy(false);
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -107,8 +151,9 @@ export function BoardsModal({
           <div>
             <h1 id="boards-dialog-title">Boards &amp; Local Files</h1>
             <p class="web-modal-sub">
-              Auto-saved locally in your browser (IndexedDB), or open &amp; edit real{' '}
-              <code>.semcanvas</code> files directly on disk.
+              Nothing is stored on our servers — no account, no cloud database. Boards auto-save
+              locally in this browser, or open and edit <code>.semcanvas</code> files directly on
+              your computer.
             </p>
           </div>
           <button
@@ -140,6 +185,18 @@ export function BoardsModal({
           </button>
           <button
             type="button"
+            id="web-open-url-toggle-btn"
+            class={`btn-ghost${urlOpen ? ' active' : ''}`}
+            aria-expanded={urlOpen}
+            onClick={() => {
+              setUrlOpen(v => !v);
+              setUrlError(null);
+            }}
+          >
+            <Icon name="link" size={14} /> Open from URL…
+          </button>
+          <button
+            type="button"
             id="web-save-as-btn"
             class="btn-ghost"
             onClick={onSaveAsFile}
@@ -155,6 +212,65 @@ export function BoardsModal({
             <Icon name="play" size={13} /> Starter demos…
           </button>
         </div>
+
+        {urlOpen && (
+          <form
+            id="web-open-url-form"
+            class="web-url-form"
+            novalidate
+            onSubmit={e => void submitRemoteUrl(e)}
+          >
+            <label htmlFor="web-remote-url-input">Open a public .semcanvas link</label>
+            <span id="web-remote-url-hint" class="web-field-hint">
+              Paste a public GitHub file URL or any direct https:// link to a .semcanvas board.
+            </span>
+            <div class="web-url-row">
+              <input
+                ref={urlInputRef}
+                id="web-remote-url-input"
+                type="url"
+                required
+                value={urlDraft}
+                placeholder="https://github.com/user/repo/blob/main/board.semcanvas"
+                aria-invalid={urlError ? 'true' : 'false'}
+                aria-describedby={
+                  urlError ? 'web-remote-url-hint web-remote-url-error' : 'web-remote-url-hint'
+                }
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck={false}
+                disabled={urlBusy}
+                onInput={e => {
+                  setUrlDraft(e.currentTarget.value);
+                  if (urlError) setUrlError(null);
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) {
+                    e.preventDefault();
+                  }
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setUrlOpen(false);
+                    setUrlError(null);
+                  }
+                }}
+              />
+              <button
+                type="submit"
+                id="web-open-url-submit"
+                class="btn-primary"
+                disabled={urlBusy}
+              >
+                {urlBusy ? 'Opening…' : 'Open'}
+              </button>
+            </div>
+            {urlError && (
+              <div id="web-remote-url-error" class="web-url-error" role="alert">
+                {urlError}
+              </div>
+            )}
+          </form>
+        )}
 
         <div class="web-boards-list" role="list" aria-label="Saved local boards">
           {boards.map(board => {
@@ -240,10 +356,11 @@ export function BoardsModal({
 
         <div class="web-ide-callout">
           <div>
-            <strong>Co-edit in Git with Copilot &amp; AI Agents</strong>
+            <strong>Work in VS Code with GitHub Copilot &amp; AI assistants</strong>
             <span>
               Install the Semantic Canvas extension in VS Code, Cursor, Windsurf, Antigravity, or
-              VSCodium to edit the exact same <code>.semcanvas</code> files alongside your repo.
+              VSCodium to edit the exact same <code>.semcanvas</code> files alongside your Git
+              project.
             </span>
           </div>
           <div class="web-ide-links">

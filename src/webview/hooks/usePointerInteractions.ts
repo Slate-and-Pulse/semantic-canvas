@@ -103,14 +103,25 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
     moved: boolean;
     origins: { id: string; x: number; y: number }[];
   } | null>(null);
-  const pinchStateRef = useRef<{ dist: number; scale: number; cardId: string | null } | null>(null);
+  const pinchStateRef = useRef<{
+    dist: number;
+    scale: number;
+    worldX: number;
+    worldY: number;
+    cardId: string | null;
+  } | null>(null);
+
+  const getLiveCamera = useCallback(
+    () => cameraRef.current?.getState() || viewRef.current || { S: 0.75, PX: 0, PY: 0 },
+    [cameraRef, viewRef]
+  );
 
   const screenToWorld = useCallback(
     (sx: number, sy: number): [number, number] => {
-      const v = viewRef.current || { S: 0.75, PX: 0, PY: 0 };
+      const v = getLiveCamera();
       return [(sx - v.PX) / v.S, (sy - v.PY) / v.S];
     },
-    [viewRef]
+    [getLiveCamera]
   );
 
   const findOverlappingTarget = useCallback(
@@ -174,15 +185,20 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY, cardId: card.id });
 
       if (pointersRef.current.size === 2) {
-        try {
-          viewElRef.current?.setPointerCapture(e.pointerId);
-        } catch {
-          // Ignore if pointer already released
+        for (const pid of pointersRef.current.keys()) {
+          try {
+            viewElRef.current?.setPointerCapture(pid);
+          } catch {
+            // Ignore if pointer already released or not capturable
+          }
         }
         dragStateRef.current = null;
         setDraggingId(null);
         panStateRef.current = null;
         const [p, q] = [...pointersRef.current.values()];
+        const cam = getLiveCamera();
+        const midX = (p.x + q.x) / 2;
+        const midY = (p.y + q.y) / 2;
         const sameMerged =
           p.cardId &&
           p.cardId === q.cardId &&
@@ -190,8 +206,10 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
             ? p.cardId
             : null;
         pinchStateRef.current = {
-          dist: Math.hypot(p.x - q.x, p.y - q.y),
-          scale: viewRef.current?.S ?? 0.75,
+          dist: Math.max(10, Math.hypot(p.x - q.x, p.y - q.y)),
+          scale: cam.S,
+          worldX: (midX - cam.PX) / cam.S,
+          worldY: (midY - cam.PY) / cam.S,
           cardId: sameMerged,
         };
         return;
@@ -239,7 +257,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       };
       e.stopPropagation();
     },
-    [closeToolbarMenus, docRef, readOnly, screenToWorld, selectedIdsRef, setSelectedIds, viewRef]
+    [closeToolbarMenus, docRef, getLiveCamera, readOnly, screenToWorld, selectedIdsRef, setSelectedIds]
   );
 
   const handleResizePointerDown = useCallback(
@@ -248,7 +266,11 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       e.stopPropagation();
       e.preventDefault();
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      viewElRef.current?.setPointerCapture(e.pointerId);
+      try {
+        viewElRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture unavailable
+      }
       resizeStateRef.current = {
         cardId: card.id,
         startX: e.clientX,
@@ -321,16 +343,32 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       closeToolbarMenus(true);
 
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      viewElRef.current?.setPointerCapture(e.pointerId);
+      try {
+        viewElRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture unavailable
+      }
 
       if (pointersRef.current.size === 2) {
+        for (const pid of pointersRef.current.keys()) {
+          try {
+            viewElRef.current?.setPointerCapture(pid);
+          } catch {
+            // Ignore if pointer capture unavailable
+          }
+        }
         panStateRef.current = null;
         marqueeRef.current = null;
         setMarquee(null);
         const [p, q] = [...pointersRef.current.values()];
+        const cam = getLiveCamera();
+        const midX = (p.x + q.x) / 2;
+        const midY = (p.y + q.y) / 2;
         pinchStateRef.current = {
-          dist: Math.hypot(p.x - q.x, p.y - q.y),
-          scale: viewRef.current?.S ?? 0.75,
+          dist: Math.max(10, Math.hypot(p.x - q.x, p.y - q.y)),
+          scale: cam.S,
+          worldX: (midX - cam.PX) / cam.S,
+          worldY: (midY - cam.PY) / cam.S,
           cardId: null,
         };
         return;
@@ -343,10 +381,10 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       }
 
       setSelectedIds(new Set());
-      const v = viewRef.current || { S: 0.75, PX: 0, PY: 0 };
+      const v = getLiveCamera();
       panStateRef.current = { x: e.clientX - v.PX, y: e.clientY - v.PY };
     },
-    [closeToolbarMenus, modeRef, readOnly, setSelectedIds, viewRef]
+    [closeToolbarMenus, getLiveCamera, modeRef, readOnly, setSelectedIds]
   );
 
   const handleViewPointerMove = useCallback(
@@ -356,11 +394,12 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       pointersRef.current.set(e.pointerId, { ...prevPtr, x: e.clientX, y: e.clientY });
 
       if (pinchStateRef.current && pointersRef.current.size === 2) {
+        const ps = pinchStateRef.current;
         const [p, q] = [...pointersRef.current.values()];
         const dist = Math.hypot(p.x - q.x, p.y - q.y);
-        if (pinchStateRef.current.cardId && docRef.current) {
-          if (dist > pinchStateRef.current.dist * 1.5) {
-            const cid = pinchStateRef.current.cardId;
+        if (ps.cardId && docRef.current) {
+          if (dist > ps.dist * 1.5) {
+            const cid = ps.cardId;
             pinchStateRef.current = null;
             const res = applyPinchApart(docRef.current, cid);
             if (res) {
@@ -370,15 +409,18 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
           }
           return;
         }
-        const curS = viewRef.current?.S ?? 0.75;
-        const nextScale = clamp((pinchStateRef.current.scale * dist) / pinchStateRef.current.dist, 0.15, 4);
-        zoomAt(nextScale / curS, (p.x + q.x) / 2, (p.y + q.y) / 2);
+        const midX = (p.x + q.x) / 2;
+        const midY = (p.y + q.y) / 2;
+        const nextScale = clamp((ps.scale * dist) / Math.max(10, ps.dist), 0.15, 4);
+        const nextPX = midX - ps.worldX * nextScale;
+        const nextPY = midY - ps.worldY * nextScale;
+        cameraRef.current?.setState({ S: nextScale, PX: nextPX, PY: nextPY });
         return;
       }
 
       if (resizeStateRef.current) {
         const rs = resizeStateRef.current;
-        const curS = viewRef.current?.S ?? 0.75;
+        const curS = getLiveCamera().S;
         const deltaWorld = (e.clientX - rs.startX) / curS;
         const nextW = Math.round(clamp(rs.startW + deltaWorld, 220, 720));
         updateDoc(prev => {
@@ -522,6 +564,7 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       docRef,
       findOverlappingGroup,
       findOverlappingTarget,
+      getLiveCamera,
       measuredHeightsRef,
       modeRef,
       quadrantRef,
@@ -531,8 +574,6 @@ export function usePointerInteractions(opts: UsePointerInteractionsOptions) {
       spatialIndexRef,
       toast,
       updateDoc,
-      viewRef,
-      zoomAt,
     ]
   );
 

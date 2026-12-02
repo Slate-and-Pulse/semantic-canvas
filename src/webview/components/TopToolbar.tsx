@@ -112,6 +112,8 @@ export function TopToolbar({
   const activeTheme = normalizeThemeId(hostConfig.theme);
   const isWeb = hostConfig.hostKind === 'web';
   const isViewer = Boolean(hostConfig.readOnly || hostConfig.hostKind === 'viewer');
+  const isRemoteWebViewer = isWeb && isViewer;
+  const isStaticHtmlViewer = hostConfig.hostKind === 'viewer';
 
   return (
     <Fragment>
@@ -129,7 +131,7 @@ export function TopToolbar({
             <img src={logoUrl} alt="Semantic Canvas" />
           </button>
         )}
-        {isWeb && onWebAction && (
+        {isWeb && !isViewer && onWebAction && (
           <button
             id="web-boards-btn"
             class="web-boards-btn"
@@ -304,7 +306,18 @@ export function TopToolbar({
             <span>Synthesize</span>
           </button>
         )}
-        {isViewer && (
+        {isRemoteWebViewer && onWebAction && (
+          <button
+            id="clone-remote-btn"
+            type="button"
+            class="viewer-clone-btn"
+            title="Save an editable copy to your browser workspace"
+            onClick={() => onWebAction('cloneRemoteBoard')}
+          >
+            <Icon name="copy" size={13} /> Open Editable Copy
+          </button>
+        )}
+        {isStaticHtmlViewer && (
           <a
             class="viewer-try-link"
             href="https://semcanvas.com"
@@ -403,7 +416,7 @@ export function TopToolbar({
                 class="cm-item"
                 data-exp="html"
                 disabled={isEmptyCanvas}
-                title="Export a self-contained offline .html viewer with zoom, saved views, lenses, and theme switcher"
+                title="Save as an interactive webpage (.html) anyone can open and zoom offline"
                 onClick={onExportHtml}
               >
                 <Icon name="share" /> Export Interactive HTML…
@@ -436,11 +449,11 @@ export function TopToolbar({
               <p id="pn" class="cm-status">
                 {hostConfig.modelAvailable
                   ? hostConfig.isDemo
-                    ? 'Running in built-in Demo / Offline Mock mode.'
-                    : `Reasoning runs on ${hostConfig.modelLabel}.`
+                    ? 'Using Built-in Demo Mode (offline sample AI).'
+                    : `AI runs on ${hostConfig.modelLabel}.`
                   : isWeb
-                    ? 'Connect a free Google Gemini key, OpenAI, Anthropic, OpenRouter, local Ollama — or use GitHub Copilot zero-key in VS Code.'
-                    : 'No language model found. Sign in to GitHub Copilot, configure an API key / Ollama, or switch to Demo mode.'}
+                    ? 'Connect a free Google Gemini key, OpenAI, Anthropic, OpenRouter, local Ollama — or use GitHub Copilot in VS Code with no API keys.'
+                    : 'No language model found. Sign in to GitHub Copilot, connect an API key or Ollama, or switch to Demo mode.'}
               </p>
               <div class="cm-actions">
                 {isWeb ? (
@@ -534,6 +547,18 @@ export function TopToolbar({
             >
               <Icon name="help" /> About Semantic Canvas…
             </button>
+            {!isStaticHtmlViewer && (
+              <a
+                id="menu-feedback-link"
+                role="menuitem"
+                class="cm-item cm-ext-link"
+                href="https://github.com/micstn/semantic-canvas/issues"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="chat" /> Share feedback / Ideas ↗
+              </a>
+            )}
             {isWeb && (
               <a
                 role="menuitem"

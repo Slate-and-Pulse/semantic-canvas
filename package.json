@@ -2,7 +2,7 @@
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
   "description": "AI-powered spatial thinking canvas for VS Code, Cursor & Open VSX. Zoom automatically generates the right abstraction level, challenge ideas with lenses, and co-edit Git-versioned boards with AI agents.",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",
@@ -742,21 +742,21 @@
             "demo"
           ],
           "enumDescriptions": [
-            "Automatic: prefer VS Code / GitHub Copilot, falling back to any saved BYOK API key",
+            "Automatic: prefer VS Code / GitHub Copilot, falling back to any saved API key",
             "VS Code Language Model API (GitHub Copilot / IDE-provided models)",
-            "OpenRouter (single BYOK key for Claude, GPT, Gemini, DeepSeek, and free models)",
-            "Google Gemini API (Google AI Studio BYOK key)",
-            "OpenAI API (BYOK key)",
-            "Anthropic Claude API (BYOK key)",
-            "Local Ollama, LM Studio, or any OpenAI-compatible HTTP endpoint",
-            "Built-in deterministic offline Demo provider"
+            "OpenRouter (one API key for Claude, GPT, Gemini, DeepSeek, and free models)",
+            "Google Gemini API (free personal key available via Google AI Studio)",
+            "OpenAI API (your own API key)",
+            "Anthropic Claude API (your own API key)",
+            "Local Ollama, LM Studio, or any custom compatible AI server",
+            "Built-in offline Demo mode (sample responses, no API key required)"
           ],
-          "markdownDescription": "AI provider backend for Semantic Canvas. Run **Semantic Canvas: Configure AI Provider / API Key / Ollama** to save API keys securely in VS Code SecretStorage."
+          "markdownDescription": "AI provider for Semantic Canvas. Run **Semantic Canvas: Configure AI Provider / API Key / Ollama** to save API keys privately in VS Code secure storage."
         },
         "semanticCanvas.apiBaseUrl": {
           "type": "string",
           "default": "http://localhost:11434/v1",
-          "markdownDescription": "Base URL used when `semanticCanvas.provider` is `openai-compatible` (for example `http://localhost:11434/v1` for Ollama or `http://localhost:1234/v1` for LM Studio)."
+          "markdownDescription": "Local or custom server URL used when `semanticCanvas.provider` is `openai-compatible` (for example `http://localhost:11434/v1` for Ollama or `http://localhost:1234/v1` for LM Studio)."
         },
         "semanticCanvas.theme": {
           "type": "string",

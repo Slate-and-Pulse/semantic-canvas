@@ -2,11 +2,14 @@
 
 **An AI-powered spatial thinking canvas for VS Code, Cursor, Windsurf, Antigravity, VSCodium & the Web ([semcanvas.com](https://semcanvas.com)) — where zooming automatically generates the right level of abstraction, and humans & AI agents co-edit the same Git-versioned board.**
 
+> **Try it right now in your browser (no signup required):**
+> [Launch Semantic Canvas at **semcanvas.com** ↗](https://semcanvas.com) · [Open a live read-only showcase board ↗](https://semcanvas.com/?src=https://github.com/micstn/semantic-canvas/blob/main/examples/ai-support-assistant.semcanvas) · [Share feedback / ideas ↗](https://github.com/micstn/semantic-canvas/issues)
+
 Linear documents force a bad trade-off: write in prose and you lose sight of the overall structure; outline in bullets and you lose nuance. Traditional whiteboards give you space, but force you to rewrite summaries by hand and trap your thinking outside your editor, your Markdown, and Git.
 
-**Semantic Canvas** turns `.semcanvas` files into a zoomable workspace inside your editor — or directly in your browser at **[semcanvas.com](https://semcanvas.com)** as an installable local-first PWA. As you write or import messy Markdown lists and articles, **AI models automatically generate each note's concept title and summary tier**, so zooming out reveals the shape of an argument and zooming in opens full editable prose — with zero manual double-entry. Challenge ideas in place with grounded lenses, arrange the same notes on 2D quadrants and Saved Views, pick calm writing themes, share boards as self-contained **Interactive Single-File HTML**, let **humans and AI agents co-edit and Git-version the exact same board**, and synthesize clean Markdown docs.
+**Semantic Canvas** turns `.semcanvas` files into a zoomable workspace inside your editor — or directly in your browser at **[semcanvas.com](https://semcanvas.com)** as an installable local-first web app. As you write or import messy Markdown lists and articles, **AI models automatically generate each note's concept title and summary tier**, so zooming out reveals the shape of an argument and zooming in opens full editable prose — with zero manual double-entry. Challenge ideas in place with grounded lenses, arrange the same notes on 2D quadrants and Saved Views, pick calm writing themes, share boards as self-contained **Interactive Single-File HTML** or public URL links (`?src=`), let **humans and AI agents co-edit and Git-version the exact same board**, and synthesize clean Markdown docs.
 
-Works out of the box with **GitHub Copilot (`vscode.lm`)**, **BYOK API keys** (**Google Gemini free tier**, **OpenAI**, **Anthropic**, **OpenRouter**), **local Ollama / LM Studio**, or the built-in offline **Demo** mode.
+Works out of the box with **GitHub Copilot**, **your own AI API key** (**Google Gemini free tier**, **OpenAI**, **Anthropic**, **OpenRouter**), **local Ollama / LM Studio**, or the built-in offline **Demo** mode.
 
 ---
 
@@ -33,14 +36,14 @@ Works out of the box with **GitHub Copilot (`vscode.lm`)**, **BYOK API keys** (*
 - **Spatial layouts stay separate from your writing** — Toggle **Arrange Mode** to test theme clusters, 1D axes, or 2D quadrants (`Effort × Impact`, `Certainty × Risk`, or custom axes) with semantic color accents. Save any arrangement as a live **Saved View** alongside your Concept Map — card positions and axes change per view while your note text stays shared, and discarding leaves zero file diff.
 - **Challenge ideas in context, not in a detached chat sidebar** — Set an optional **Canvas Goal**, and every lens, unfold, merge, or **Ask & Debate** thread automatically sees your goal, group, and linked neighbors. Keep useful outputs directly on the board as linked cards instead of losing them in scrollback.
 - **Every transformation is non-destructive** — Merges, unfolds, bridges, group distillations, and layout changes are recorded in `history[]` inside `.semcanvas`. Reverse any move contextually (**Unmerge**, **Undo unfold**, **Expand group**, **Undo arrangement**) or flatten a finished card into a standalone plain note.
-- **Works everywhere with your choice of AI & Themes** — Available on both the **VS Code Marketplace** and **Open VSX** (Cursor, Windsurf, Antigravity, VSCodium). Run on **GitHub Copilot (`vscode.lm`)**, **BYOK** (**OpenRouter**, **Google Gemini**, **OpenAI**, **Anthropic**), **local Ollama**, or built-in offline **Demo** mode — and switch instantly between **Auto**, **Midnight Slate**, **Paper Light**, **Warm Editorial**, **Nord**, and **High Contrast** canvas themes.
+- **Works everywhere with your choice of AI & Themes** — Available on both the **VS Code Marketplace** and **Open VSX** (Cursor, Windsurf, Antigravity, VSCodium), plus the standalone web app at **[semcanvas.com](https://semcanvas.com)**. Run on **GitHub Copilot**, **your own API key** (**OpenRouter**, **Google Gemini**, **OpenAI**, **Anthropic**), **local Ollama**, or built-in offline **Demo** mode — and switch instantly between **Auto**, **Midnight Slate**, **Paper Light**, **Warm Editorial**, **Nord**, and **High Contrast** canvas themes.
 
 ---
 
 ## Features
 
 ### Capture, Starter Demos & Optical Import
-- **Interactive Starter Demos (`Show demo...`)** - Load any of 3 visually distinct built-in workspaces right from the empty canvas or the `?` Guide menu: **Sprint Backlog & 2D Priority Grid** (8 wide stacked task cards with checklists + *Effort × Impact* 2D Quadrant), **Distributed System Design & Deep Analysis** (long-form technical RFC prose, unfolded Stress-Test tray, Saga bridge, 6 engineering Lenses, and *Tactical ↔ Structural* 1D Axis), or **Product Launch & Marketing Funnel** (3-tier GTM funnel across 3 groups, 5 marketing/FAQ Lenses, and *Reach × Confidence* 2D Quadrant).
+- **Interactive Starter Demos (`Show demo...`)** - Load any of 3 visually distinct built-in workspaces right from the empty canvas or the `?` Guide menu: **Q3 Product Roadmap & 2D Matrix** (8 stacked roadmap priorities with checklists + *Effort × Impact* 2D Quadrant), **Launching an AI Support Assistant** (deep system & product trade-offs, unfolded Stress-Test tray, Human Handoff bridge, 6 Lenses, and *Quick Guardrail ↔ Long-Term Architecture* 1D Axis), or **New Product Launch Plan** (3-tier launch map across 3 groups, 5 Lenses, and *Reach × Confidence* 2D Quadrant).
 - **Instant Note Creation (`Double-click` or `N`)** - Double-click any empty spot on the canvas (or press `N`) to drop a clean blank note right at your cursor, type, and click **Done** (or `Ctrl+Enter`) to abstract it automatically.
 - **Smart `Ctrl/Cmd+V` Paste & File Drop** - Paste a URL, Markdown checklist, or snippet straight onto the canvas — or drag-and-drop `.md` / `.txt` files directly onto the board.
 - **Add Selection to Canvas** - Right-click selected prose in any VS Code editor to send it straight to the active canvas with a clickable source link.
@@ -61,8 +64,9 @@ Toggle **Edit | Arrange** in the top bar to explore layouts safely without mutat
 - **Theme-Aware Semantic Color Accents** - Overlay color-coded semantic tags (`Risk level`, `Confidence`, `Semantic Role`, or custom criteria) harmonized for both dark and light VS Code themes.
 - **Saved Spatial Views** - Click **Save as New View** to persist a 2D Quadrant, 1D Axis, or Theme layout alongside your Concept Map and edit notes directly inside it (views store positions, groups & axes while note text stays shared across views). **Discard** reverts with zero file diff; **Apply Layout** commits and is reversible via **Undo arrangement**.
 
-### Export & Synthesis
-- **Interactive Single-File HTML Export (`⋯ → Export Interactive HTML…`)** - Share any board as a single zero-network `.html` file (from both VS Code and [semcanvas.com](https://semcanvas.com)). Recipients open it in any browser with full **Optical Semantic Zoom**, **Saved View tabs**, **cached In-Place Lenses & Comfortable Reader**, **Spotlight search (`/`)**, **Minimap (`M`)**, and **offline Theme switching**.
+### Export, Sharing & Synthesis
+- **Interactive Single-File HTML Export (`⋯ → Export Interactive HTML…`)** - Share any board as a single offline `.html` webpage (from both VS Code and [semcanvas.com](https://semcanvas.com)). Recipients open it in any browser with full **Optical Semantic Zoom**, **Saved View tabs**, **cached In-Place Lenses & Comfortable Reader**, **Spotlight search (`/`)**, **Minimap (`M`)**, and **offline Theme switching**.
+- **Public URL Viewer (`semcanvas.com/?src=<url>`)** - Open any public `.semcanvas` file (including GitHub links) directly in read-only mode, with 1-click **Open Editable Copy** to save it into your browser workspace — or paste any link inside **Boards & Local Files → Open from URL…**.
 - **Synthesize to Markdown** - Turn the whole canvas or a selection into a **Structured Document**, **Software Specification**, **Executive Brief**, or **Custom** Markdown doc - opening in a new editor tab or saving directly to a `.md` file.
 
 ### Agent-Native VS Code Tools, CLI Harness & Skill
@@ -82,8 +86,8 @@ Semantic Canvas is built to be driven by AI agents as effortlessly as by humans 
 | `Semantic Canvas: Import File as Sections` | Import a Markdown, HTML, or text file |
 | `Semantic Canvas: Import Web Page or Article from URL` | Fetch and import an article from an HTTP(S) URL |
 | `Semantic Canvas: Synthesize Canvas to Markdown` | Open the Markdown synthesis dialog |
-| `Semantic Canvas: Select Language Model` | Choose a VS Code Language Model, saved BYOK/Ollama provider, or built-in **Demo** mode |
-| `Semantic Canvas: Configure AI Provider / API Key / Ollama` | Save BYOK API keys (OpenRouter, Gemini, OpenAI, Anthropic) in VS Code `SecretStorage` or point to local Ollama |
+| `Semantic Canvas: Select Language Model` | Choose GitHub Copilot, a saved API key / Ollama model, or built-in **Demo** mode |
+| `Semantic Canvas: Configure AI Provider / API Key / Ollama` | Save your own API key (OpenRouter, Gemini, OpenAI, Anthropic) in VS Code secure storage or point to local Ollama |
 | `Semantic Canvas: Install Agent Skill & Instructions` | Install the Semantic Canvas `SKILL.md` into `.github/skills/` or `.agents/skills/`, or copy the CLI harness command |
 
 ---
@@ -92,19 +96,19 @@ Semantic Canvas is built to be driven by AI agents as effortlessly as by humans 
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `semanticCanvas.provider` | `"auto"` | AI backend: `auto` (prefers VS Code / Copilot, falls back to saved BYOK key), `vscode-lm`, `openrouter`, `gemini`, `openai`, `anthropic`, `openai-compatible` (Ollama / LM Studio), or `demo`. |
-| `semanticCanvas.apiBaseUrl` | `"http://localhost:11434/v1"` | Base URL for `openai-compatible` endpoints (Ollama, LM Studio, or self-hosted gateways). |
+| `semanticCanvas.provider` | `"auto"` | AI provider: `auto` (prefers GitHub Copilot, falls back to any saved API key), `vscode-lm`, `openrouter`, `gemini`, `openai`, `anthropic`, `openai-compatible` (Ollama / LM Studio), or `demo`. |
+| `semanticCanvas.apiBaseUrl` | `"http://localhost:11434/v1"` | Local or custom server URL for Ollama, LM Studio, or compatible endpoints. |
 | `semanticCanvas.theme` | `"auto"` | Canvas theme preset: `auto` (match VS Code), `midnight-slate`, `paper-light`, `warm-editorial`, `nord`, or `high-contrast`. Also switchable directly in the Canvas Menu (`⋯`). |
-| `semanticCanvas.modelFamily` | `""` | Primary reasoning model family or ID (e.g., `claude-sonnet`, `gpt-4o`, `anthropic/claude-sonnet-4`, `llama3.2`, or `demo`). Empty automatically picks the best model for the active provider. |
+| `semanticCanvas.modelFamily` | `""` | Main AI model family or ID (e.g., `claude-sonnet`, `gpt-4o`, `anthropic/claude-sonnet-4`, `llama3.2`, or `demo`). Empty automatically picks the best model for the active provider. |
 | `semanticCanvas.fastModelFamily` | `""` | Optional lighter model family/ID for quick abstractions, clustering, scoring, accents, and spotlight. Falls back to `modelFamily` or the provider's fast default. |
 | `semanticCanvas.maxImportBytes` | `3000000` | Maximum byte size for imported files or web pages. |
 | `semanticCanvas.maxConcurrentRequests` | `2` | Maximum concurrent language model requests (`1-8`). |
 | `semanticCanvas.lensPresets` | 9 presets | Customizable list of `{ id, label, prompt, bestFor }` analytical lenses. |
 
-### BYOK, Local Ollama & Offline Demo Mode
-No GitHub Copilot subscription — or using Cursor, Windsurf, Antigravity, or VSCodium?
-- **BYOK / Local Models:** Open the Canvas Menu (`⋯`) → **API keys / Ollama…** (or run **Semantic Canvas: Configure AI Provider / API Key / Ollama**) to connect **OpenRouter** (one key for Claude/GPT/Gemini/free models), **Google Gemini** (free tier available), **OpenAI**, **Anthropic**, or **local Ollama** (`http://localhost:11434/v1`). Keys are stored strictly in VS Code `SecretStorage` — never written to `settings.json` or `.semcanvas`.
-- **Offline Demo Mode:** Run **Semantic Canvas: Select Language Model** and pick **Demo / Offline Mock** (or set `"semanticCanvas.provider": "demo"`). Every feature works deterministically offline.
+### Using Your Own API Key, Local Ollama, or Offline Demo Mode
+No GitHub Copilot subscription — or using Cursor, Windsurf, Antigravity, VSCodium, or the Web App?
+- **Your Own API Key / Local Ollama:** Open the Canvas Menu (`⋯`) → **API keys / Ollama…** (in VS Code) or **Connect AI / API keys…** (on [semcanvas.com](https://semcanvas.com)) to connect **Google Gemini** (free personal tier available), **OpenAI**, **Anthropic**, **OpenRouter**, or **local Ollama** (`http://localhost:11434/v1`). Keys stay private on your device (VS Code secure storage or local browser storage) — never written to `settings.json` or `.semcanvas`.
+- **Offline Demo Mode:** Run **Semantic Canvas: Select Language Model** and pick **Demo Mode (Offline)** (or set `"semanticCanvas.provider": "demo"`). Every feature works offline with built-in sample responses.
 
 ---
 
@@ -135,11 +139,10 @@ No GitHub Copilot subscription — or using Cursor, Windsurf, Antigravity, or VS
 
 ## Privacy & Security
 
-- Zero telemetry, zero Semantic Canvas proxy servers. LLM requests go strictly to the provider you choose: VS Code's official `vscode.lm` API, your own BYOK / local Ollama endpoint, or the in-process offline Demo provider.
-- Optional BYOK API keys are stored exclusively in VS Code `SecretStorage` (OS keychain) — never written to `settings.json` or `.semcanvas` files.
-- Webview HTML enforces a strict Content Security Policy (`default-src 'none'`, nonce-gated scripts, no `eval`).
-- Generated SVG thumbnails are strictly sanitized before rendering.
-- All user notes and canvas context are wrapped in passive XML data tags to mitigate prompt injection.
+- Zero tracking and zero Semantic Canvas backend servers. AI requests go directly to the provider you choose: GitHub Copilot in VS Code, your own API key, local Ollama, or the built-in offline Demo mode.
+- Optional API keys stay private on your device (VS Code secure storage or local browser storage) — never written to `settings.json` or `.semcanvas` files.
+- Strict Content Security Policy and XSS-safe Markdown & SVG rendering protect your workspace from untrusted imported content.
+- User notes are strictly separated from system instructions to guard against prompt injection.
 
 ---
 

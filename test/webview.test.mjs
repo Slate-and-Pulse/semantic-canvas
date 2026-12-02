@@ -1303,7 +1303,7 @@ const defaultConfig = {
   await page.click('[data-load-demo="architecture"]');
   await page.waitForTimeout(100);
   ok(
-    'loading System Design demo populates 7 cards, unfolded Stress-Test tray, Saga bridge, 6 lenses, goal, and 1D Tactical <-> Structural axis',
+    'loading AI Support Assistant demo populates 7 cards, unfolded Stress-Test tray, Human Handoff bridge, 6 lenses, goal, and 1D Quick Guardrail <-> Long-Term axis',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
       const totalLenses = d.cards.reduce((sum, c) => sum + (c.lenses?.length || 0), 0);
@@ -1314,7 +1314,7 @@ const defaultConfig = {
         d.cards.some(c => c.kind === 'bridge') &&
         d.cards.filter(c => c.kind === 'unfold').length === 2 &&
         totalLenses >= 6 &&
-        Boolean(d.views?.some(v => v.kind === 'axis' && v.name.includes('Tactical')))
+        Boolean(d.views?.some(v => v.kind === 'axis' && v.name.includes('Quick Guardrail')))
       );
     })
   );

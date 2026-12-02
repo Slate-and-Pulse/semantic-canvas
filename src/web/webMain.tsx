@@ -57,6 +57,7 @@ function WebShellApp() {
         onRenameBoard={(id, name) => void controller.renameBoard(id, name)}
         onDeleteBoard={id => void controller.deleteBoard(id)}
         onOpenLocalFile={() => void controller.openLocalSemcanvasFile()}
+        onOpenRemoteUrl={url => controller.openRemoteCanvasUrl(url, { syncAddressBar: true })}
         onSaveAsFile={() => void controller.saveAsLocalFile()}
         onOpenDemos={() => controller.openDemoPickerFromShell()}
         onClose={() => controller.closeBoardsModal()}

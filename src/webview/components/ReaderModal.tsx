@@ -236,6 +236,8 @@ export function ReaderModal({
                 <textarea
                   key={part.id}
                   class="reader-textarea"
+                  data-reader-part={idx}
+                  placeholder="Write your idea…"
                   rows={Math.max(4, Math.min(18, Math.ceil(part.text.length / 64) + 1))}
                   value={part.text}
                   onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}

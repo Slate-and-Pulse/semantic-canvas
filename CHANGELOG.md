@@ -2,6 +2,28 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.7] - 2026-12-02
+
+Broad-audience plain-language polish, universally understandable starter demos, **Public URL Viewer (`?src=<url>`)** with 1-click **Open Editable Copy**, silky-smooth mobile touch ergonomics, and refreshed workflow demo GIFs.
+
+### Added
+- **Read-Only Public URL Viewer (`?src=<url>`) & Open from URL (`src/shared/remoteUrl.ts`, `src/web/webHost.ts`, `src/web/BoardsModal.tsx`)**:
+  - Open any public `.semcanvas` URL directly at `https://semcanvas.com/?src=<url>` in clean read-only mode (full Optical Semantic Zoom, Saved Views, cached Lenses, Spotlight search, and Theme switching) without touching existing browser boards.
+  - Automatically converts standard GitHub file links (`github.com/<owner>/<repo>/blob/<ref>/<path>`) into fetchable `raw.githubusercontent.com` URLs, with HTTPS validation, 5 MB limit, and graceful fallback on unreachable or invalid files.
+  - Added a 1-click **Open Editable Copy** button in the top bar that saves the remote board into your browser workspace, strips `?src=`, and unlocks full editing immediately.
+  - Added **Open from URL…** inside **Boards & Local Files** (with post-interaction validation and accessible ARIA error hints) and committed [examples/ai-support-assistant.semcanvas](examples/ai-support-assistant.semcanvas) for a live 1-click showcase link at the top of `README.md`.
+- **Subtle Feedback & Feature-Request Links**: Added non-intrusive **Share feedback / Ideas ↗** links to GitHub Issues inside the Canvas Menu (`⋯`) and About modal across both VS Code and the Web App.
+- **Mobile & Touch Ergonomics (`src/webview/hooks/usePointerInteractions.ts`, `src/webview/canvas.css`, `src/webview/App.tsx`)**:
+  - Fixed two-finger pinch-zoom compounding jumps by anchoring live 60 FPS pinch-zoom and simultaneous two-finger panning directly to the imperative camera state, with guarded multi-touch pointer capture and `touch-action: none` on cards.
+  - Made the top toolbar (`#bar`) fit narrow mobile screens cleanly (`<= 760px`, safe-area aware, smooth horizontal scroll with a sticky `⋯` menu button on the right, icon-compact AI buttons, compact zoom pill, and hidden desktop `Shift` hint).
+  - Updated **`+ Card`** on compact mobile screens (`<= 720px`) to fit the new card cleanly in view and open the responsive full-width **Reader/Editor** sheet (`16px` touch inputs to prevent iOS Safari auto-zoom).
+
+### Changed & Polished
+- **Plain-Language Copy Across Web, VS Code & README**: Replaced developer-insider jargon (`BYOK`, `zero server proxy`, `PKCE`, `IndexedDB`, `Offline Mock`, `passive XML data tags`, `RFC`, `ICP`, `GTM`) with clear everyday language, and made zero-database / 100%-local browser & `.semcanvas` file storage explicit on the welcome screen, Boards dialog, and About modal.
+- **3 Universally Understandable Starter Demos (`src/webview/demos.ts`)**: Rewrote all 3 starter boards for engineers, architects, product owners, and marketers alike — **Q3 Product Roadmap & 2D Matrix**, **Launching an AI Support Assistant**, and **New Product Launch Plan**.
+- **Calm Standard Welcome Screen on `semcanvas.com`**: First visits now land directly on the standard welcome screen (`#empty` with orbiting dot grid, local-only clarity, and 1-click **Show demo**, **+ Add card**, **Import sources…**, and **Open .semcanvas…** actions) instead of an auto-popup demo modal, with single-column mobile highlight cards.
+- **Refreshed Workflow Demo GIFs (`assets/demos/*.gif`)**: Re-recorded all 3 README workflow GIFs using the updated plain-language boards (with the Q3 Product Roadmap & 2D Quadrant clip recorded in the **Warm Editorial** theme).
+
 ## [0.2.6] - 2026-12-02
 
 Standalone Web App / PWA (`https://semcanvas.com`) with first-visit demo selector, browser-direct BYOK (Google Gemini free tier, OpenAI, Anthropic, OpenRouter, Ollama) & prominent GitHub Copilot VS Code guidance, local IndexedDB boards & File System Access API disk editing, plus **Interactive Single-File HTML Export** across both VS Code and Web.

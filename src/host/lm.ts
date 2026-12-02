@@ -370,19 +370,19 @@ export async function configureProviderCommand(onUpdated: () => Promise<void>): 
     })),
     {
       label: '$(sparkle) Use VS Code / GitHub Copilot (Automatic)',
-      description: currentProvider === 'auto' ? 'active' : 'switch back to automatic vscode.lm',
-      detail: 'Uses GitHub Copilot when signed in, falling back to any saved BYOK provider.',
+      description: currentProvider === 'auto' ? 'active' : 'switch back to automatic GitHub Copilot',
+      detail: 'Uses GitHub Copilot when signed in, falling back to any saved API key.',
       action: 'vscode-lm',
     },
     {
       label: '$(trash) Clear all saved API keys',
-      description: 'Remove stored BYOK keys from VS Code SecretStorage',
+      description: 'Remove all saved API keys from VS Code secure storage',
       action: 'clear',
     },
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    placeHolder: 'Configure BYOK AI provider, local Ollama endpoint, or API keys (stored in SecretStorage)',
+    placeHolder: 'Connect your own AI key or local Ollama model (keys stay in VS Code secure storage)',
   });
   if (!picked) return;
 
@@ -404,7 +404,7 @@ export async function configureProviderCommand(onUpdated: () => Promise<void>): 
       await cfg.update('provider', 'auto', vscode.ConfigurationTarget.Global);
     }
     await onUpdated();
-    vscode.window.showInformationMessage('Cleared all Semantic Canvas API keys from SecretStorage.');
+    vscode.window.showInformationMessage('Cleared all Semantic Canvas API keys from VS Code secure storage.');
     return;
   }
 
@@ -414,8 +414,8 @@ export async function configureProviderCommand(onUpdated: () => Promise<void>): 
 
   if (provider === 'openai-compatible') {
     const baseUrl = await vscode.window.showInputBox({
-      title: `${meta.label} — Base URL`,
-      prompt: 'Enter the OpenAI-compatible API base URL (e.g. http://localhost:11434/v1 for Ollama)',
+      title: `${meta.label} — Local Server URL`,
+      prompt: 'Enter your local or custom server URL (for example http://localhost:11434/v1 for Ollama)',
       value: getApiBaseUrl() || meta.defaultBaseUrl,
       ignoreFocusOut: true,
       validateInput: v => (/^https?:\/\/.+/i.test(v.trim()) ? undefined : 'Enter a valid http:// or https:// URL'),
@@ -427,7 +427,7 @@ export async function configureProviderCommand(onUpdated: () => Promise<void>): 
   const keyInput = await vscode.window.showInputBox({
     title: `${meta.label} — API Key`,
     prompt: meta.requiresApiKey
-      ? `Paste your ${meta.label} API key (get one at ${meta.keyHelpUrl}). Stored securely in VS Code SecretStorage.${existingKey ? ' Leave blank to keep the existing key.' : ''}`
+      ? `Paste your ${meta.label} API key (get one at ${meta.keyHelpUrl}). Saved privately in VS Code secure storage.${existingKey ? ' Leave blank to keep your existing key.' : ''}`
       : 'Optional API key (leave blank for local Ollama / LM Studio).',
     placeHolder: meta.keyPlaceholder,
     password: true,
@@ -502,7 +502,7 @@ export async function selectModelCommand(onUpdated: () => Promise<void>): Promis
   const items: ModelPickItem[] = [
     {
       label: '$(sparkle) Automatic',
-      description: 'prefer GitHub Copilot, fallback to any available model or saved BYOK key',
+      description: 'prefer GitHub Copilot, falling back to any available model or saved API key',
       kindAction: 'auto',
       family: '',
     },
@@ -515,7 +515,7 @@ export async function selectModelCommand(onUpdated: () => Promise<void>): Promis
     })),
     ...savedExternal.map(ext => ({
       label: ext.label,
-      description: 'BYOK / Local',
+      description: 'API Key / Local',
       detail: ext.detail,
       kindAction: 'external' as const,
       provider: ext.id,
@@ -526,15 +526,15 @@ export async function selectModelCommand(onUpdated: () => Promise<void>): Promis
       kindAction: 'configure',
     },
     {
-      label: '$(beaker) Demo / Offline Mock',
-      description: 'built-in deterministic reasoning (no Copilot or API key required)',
+      label: '$(beaker) Demo Mode (Offline)',
+      description: 'built-in sample AI responses (no Copilot or API key required)',
       kindAction: 'demo',
       family: DEMO_MODEL_FAMILY,
     },
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    placeHolder: 'Select language model or BYOK provider for Semantic Canvas reasoning',
+    placeHolder: 'Select an AI model or saved API key for Semantic Canvas',
   });
   if (!picked) return;
 

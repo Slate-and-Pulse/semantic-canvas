@@ -11,7 +11,7 @@ export interface AboutModalProps {
 
 declare const __APP_VERSION__: string | undefined;
 
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.6';
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.7';
 
 export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
   return (
@@ -54,17 +54,18 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
             <p>
               {hostConfig.modelAvailable
                 ? hostConfig.isDemo
-                  ? 'Built-in Demo / Offline Mock provider'
+                  ? 'Built-in Demo Mode (works offline)'
                   : hostConfig.modelLabel
-                : 'No model selected — open the Canvas Menu (⋯) to pick Copilot, configure an API key / Ollama, or use Demo mode.'}
+                : 'No model selected — open the Canvas Menu (⋯) to pick GitHub Copilot, connect an API key or Ollama, or use Demo mode.'}
             </p>
           </section>
 
           <section class="about-section">
             <h4>Privacy &amp; Format</h4>
             <p>
-              Plain <code>.semcanvas</code> JSON (schema v2), diffable in git with zero telemetry.
-              All card prose is sent inside passive XML data tags with zero model tools attached.
+              No account or cloud database — boards stay locally on your device or in portable{' '}
+              <code>.semcanvas</code> files with zero tracking. Your notes go straight to your
+              chosen AI model and never touch our servers.
             </p>
           </section>
         </div>
@@ -82,6 +83,15 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
         </section>
 
         <div class="import-sheet-footer">
+          <a
+            class="btn-ghost"
+            id="about-feedback-link"
+            href="https://github.com/micstn/semantic-canvas/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Share feedback / Ideas ↗
+          </a>
           <button type="button" class="btn-primary" data-about-ok="1" onClick={onClose}>
             Close
           </button>
