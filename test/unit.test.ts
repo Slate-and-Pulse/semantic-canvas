@@ -14,6 +14,17 @@ import { buildContextDigest } from '../src/shared/contextBudget';
 import { runDemoPrompt } from '../src/shared/demoProvider';
 import { computeCardContentHash } from '../src/shared/hash';
 import {
+  buildInteractiveHtml,
+  escapeHtmlText,
+  escapeJsonForScriptTag,
+  slugifyExportFilename,
+} from '../src/shared/htmlExport';
+import {
+  buildOpenRouterAuthUrl,
+  computePkceCodeChallenge,
+  generatePkceCodeVerifier,
+} from '../src/web/openrouterPkce';
+import {
   EXTERNAL_PROVIDER_CATALOG,
   completeExternalPrompt,
   normalizeProviderId,
@@ -1263,5 +1274,66 @@ describe('v0.2.5 Themes & Multi-Provider BYOK/Ollama LLM Layer', () => {
       ),
       (err: unknown) => (err as { code?: string }).code === 'rate_limit'
     );
+  });
+});
+
+describe('v0.2.6 Interactive Single-File HTML Export & OpenRouter PKCE', () => {
+  it('safely escapes XSS payloads in Interactive HTML Export and round-trips embedded JSON', () => {
+    const evilTitle = 'Q4 <script>alert(1)</script> & "Plan"';
+    const doc = createEmptyCanvas('cv_xss');
+    doc.cards.push(
+      createCard({
+        x: 100,
+        y: 120,
+        title: 'Safe </script><img src=x onerror=alert(1)>',
+        summary: 'Contains </script> and \u2028 line separators.',
+        parts: [createPart('Body with </script><script>window.__xss=1</script> & HTML')],
+      })
+    );
+
+    const html = buildInteractiveHtml({
+      canvasJson: serializeCanvas(doc),
+      title: evilTitle,
+      theme: 'warm-editorial',
+      viewerCss: 'body { color: var(--ink); } /* </style> */',
+      viewerJs: 'console.log("</script>");',
+      logoDataUri: 'data:image/png;base64,AAAA',
+      version: '0.2.6',
+    });
+
+    assert.ok(html.includes('<html lang="en" data-theme="warm-editorial">'));
+    assert.ok(html.includes('<meta name="color-scheme" content="light">'));
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    assert.ok(!html.includes('</script><img'), 'Raw </script> must never appear inside JSON script');
+    assert.ok(!html.includes('/* </style> */'), 'Raw </style> must be escaped inside inline style');
+
+    // Embedded JSON must still parse cleanly back to the exact original strings!
+    const dataMatch = html.match(/<script id="semcanvas-data" type="application\/json">([\s\S]*?)<\/script>/);
+    assert.ok(dataMatch, 'semcanvas-data script tag must exist');
+    const decoded = JSON.parse(dataMatch[1]);
+    assert.equal(decoded.cards[0].title, 'Safe </script><img src=x onerror=alert(1)>');
+    assert.ok(decoded.cards[0].parts[0].text.includes('</script><script>window.__xss=1</script>'));
+
+    assert.equal(escapeHtmlText('<a "b">'), '&lt;a &quot;b&quot;&gt;');
+    assert.ok(!escapeJsonForScriptTag('{"a":"</script>"}').includes('<'));
+    assert.equal(slugifyExportFilename('  My Q4 / Strategy Board!! '), 'my-q4-strategy-board');
+    assert.equal(slugifyExportFilename('   '), 'semantic-canvas');
+  });
+
+  it('generates RFC 7636 PKCE verifier, S256 challenge, and OpenRouter auth URL', async () => {
+    const verifier = generatePkceCodeVerifier(32);
+    assert.ok(verifier.length >= 43, '32-byte base64url verifier should be >= 43 chars');
+    assert.ok(/^[A-Za-z0-9_-]+$/.test(verifier), 'Verifier must be strict base64url');
+
+    const challenge = await computePkceCodeChallenge(verifier);
+    assert.equal(challenge.length, 43, 'SHA-256 base64url digest should be 43 chars');
+    assert.ok(/^[A-Za-z0-9_-]+$/.test(challenge), 'Challenge must be strict base64url');
+
+    const url = new URL(buildOpenRouterAuthUrl('https://semcanvas.com/', challenge));
+    assert.equal(url.origin, 'https://openrouter.ai');
+    assert.equal(url.pathname, '/auth');
+    assert.equal(url.searchParams.get('callback_url'), 'https://semcanvas.com/');
+    assert.equal(url.searchParams.get('code_challenge'), challenge);
+    assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   });
 });

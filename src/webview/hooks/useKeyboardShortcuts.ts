@@ -20,6 +20,7 @@ import { NavDirection, findDirectionalNeighbor } from '../spatialNav';
 export interface UseKeyboardShortcutsOptions {
   docRef: RefObject<CanvasDocument>;
   modeRef: RefObject<CanvasMode>;
+  readOnly?: boolean;
   selectedIdsRef: RefObject<Set<string>>;
   viewRef: RefObject<CameraState>;
   cameraRef: RefObject<CameraController | null>;
@@ -93,6 +94,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
   const {
     docRef,
     modeRef,
+    readOnly,
     selectedIdsRef,
     viewRef,
     cameraRef,
@@ -197,6 +199,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
           active.isContentEditable);
 
       if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+        if (readOnly) return;
         e.preventDefault();
         handleSaveCanvas();
         return;
@@ -208,7 +211,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
         return;
       }
 
-      if (!inInput && (e.metaKey || e.ctrlKey)) {
+      if (!readOnly && !inInput && (e.metaKey || e.ctrlKey)) {
         const lower = e.key.toLowerCase();
         if (lower === 'a' && modeRef.current === 'edit') {
           e.preventDefault();
@@ -416,7 +419,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
         const card = docRef.current.cards.find(c => c.id === curId);
         if (card) {
           e.preventDefault();
-          if (e.shiftKey) {
+          if (e.shiftKey || readOnly) {
             setReaderCardId(curId);
           } else {
             const curS = cameraRef.current?.getState().S ?? viewRef.current?.S ?? 0.75;
@@ -438,13 +441,14 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
         }
       }
 
-      if (e.key === 'n' || e.key === 'N') {
+      if (!readOnly && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         addBlankNote();
       } else if (e.key === 'f' || e.key === 'F' || e.key === '0') {
         e.preventDefault();
         fitAll();
       } else if (
+        !readOnly &&
         (e.key === 'Delete' || e.key === 'Backspace') &&
         modeRef.current === 'edit' &&
         sel &&
@@ -482,6 +486,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     pendingMerge,
     pendingPreviews,
     quadrantSheetOpen,
+    readOnly,
     readerCardId,
     requestExitArrangeMode,
     selLensOpen,
@@ -522,7 +527,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
   // Direct smart Ctrl/Cmd+V paste onto canvas (URL -> fetch & import, list/long text -> ImportSheet, short text -> instant note)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (modeRef.current !== 'edit') return;
+      if (readOnly || modeRef.current !== 'edit') return;
       const active = document.activeElement as HTMLElement | null;
       if (
         active &&
@@ -604,6 +609,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     paletteOpen,
     pendingImport,
     pendingMerge,
+    readOnly,
     readerCardId,
     setPendingImport,
     setSelectedIds,

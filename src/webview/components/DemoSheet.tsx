@@ -4,11 +4,21 @@ import { Icon } from '../icons';
 
 export interface DemoSheetProps {
   hasExistingCards: boolean;
+  isWelcomePrompt?: boolean;
   onSelect: (scenarioId: DemoScenarioId) => void;
+  onStartBlank?: () => void;
+  onOpenLocalFile?: () => void;
   onCancel: () => void;
 }
 
-export function DemoSheet({ hasExistingCards, onSelect, onCancel }: DemoSheetProps) {
+export function DemoSheet({
+  hasExistingCards,
+  isWelcomePrompt,
+  onSelect,
+  onStartBlank,
+  onOpenLocalFile,
+  onCancel,
+}: DemoSheetProps) {
   return (
     <div
       class="sheet-backdrop"
@@ -21,10 +31,15 @@ export function DemoSheet({ hasExistingCards, onSelect, onCancel }: DemoSheetPro
       <div class="demo-sheet" id="demo-sheet" role="dialog" aria-label="Interactive starter demos">
         <div class="import-sheet-hd">
           <div>
-            <h3>Explore Semantic Canvas with a Demo</h3>
+            <h3>
+              {isWelcomePrompt
+                ? 'Welcome to Semantic Canvas — Choose a Starter Demo'
+                : 'Explore Semantic Canvas with a Demo'}
+            </h3>
             <small>
-              Load an interactive workspace to test zooming, lenses, grouping, 2D quadrants, and
-              Markdown synthesis.
+              {isWelcomePrompt
+                ? 'Pick an interactive board to explore AI-generated semantic zoom, lenses, and 2D quadrants immediately — or start blank.'
+                : 'Load an interactive workspace to test zooming, lenses, grouping, 2D quadrants, and Markdown synthesis.'}
             </small>
           </div>
           <button type="button" aria-label="Close" onClick={onCancel}>
@@ -32,7 +47,7 @@ export function DemoSheet({ hasExistingCards, onSelect, onCancel }: DemoSheetPro
           </button>
         </div>
 
-        {hasExistingCards && (
+        {hasExistingCards && !isWelcomePrompt && (
           <div class="demo-warn">
             Loading a demo replaces the current canvas. You can press <b>Ctrl+Z</b> anytime to
             restore your notes.
@@ -65,8 +80,23 @@ export function DemoSheet({ hasExistingCards, onSelect, onCancel }: DemoSheetPro
         </div>
 
         <div class="import-sheet-footer">
-          <button type="button" class="btn-ghost" onClick={onCancel}>
-            Close
+          {onOpenLocalFile && (
+            <button
+              type="button"
+              class="btn-ghost"
+              data-demo-open-file="1"
+              onClick={onOpenLocalFile}
+            >
+              <Icon name="import" size={13} /> Open .semcanvas file…
+            </button>
+          )}
+          <button
+            type="button"
+            class="btn-ghost"
+            data-demo-start-blank="1"
+            onClick={onStartBlank || onCancel}
+          >
+            {isWelcomePrompt ? 'Start with a blank canvas' : 'Close'}
           </button>
         </div>
       </div>

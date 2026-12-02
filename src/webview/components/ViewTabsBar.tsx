@@ -9,6 +9,7 @@ export interface ViewTabsBarProps {
   hasOverlay: boolean;
   overlayVisible: boolean;
   overlayLabel?: string;
+  readOnly?: boolean;
   onSelectView: (viewId: string) => void;
   onCreateView: () => void;
   onDuplicateView: (viewId: string) => void;
@@ -23,6 +24,7 @@ export function ViewTabsBar({
   hasOverlay,
   overlayVisible,
   overlayLabel,
+  readOnly,
   onSelectView,
   onCreateView,
   onDuplicateView,
@@ -91,9 +93,10 @@ export function ViewTabsBar({
                   aria-selected={isActive}
                   class="view-tab-btn"
                   data-view-select={v.id}
-                  title={`${v.name} — double-click to rename`}
+                  title={readOnly ? v.name : `${v.name} — double-click to rename`}
                   onClick={() => onSelectView(v.id)}
                   onDblClick={() => {
+                    if (readOnly) return;
                     setEditingId(v.id);
                     setDraft(v.name);
                   }}
@@ -102,7 +105,7 @@ export function ViewTabsBar({
                   <span>{v.name}</span>
                 </button>
               )}
-              {!isEditing && isActive && (
+              {!readOnly && !isEditing && isActive && (
                 <span class="view-tab-ctrls">
                   <button
                     type="button"
@@ -129,15 +132,17 @@ export function ViewTabsBar({
             </div>
           );
         })}
-        <button
-          type="button"
-          class="view-tab-add"
-          data-view-add="1"
-          title="Save a new spatial view snapshot (positions & axes per view; note prose stays shared)"
-          onClick={onCreateView}
-        >
-          <Icon name="plus" size={12} /> View
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            class="view-tab-add"
+            data-view-add="1"
+            title="Save a new spatial view snapshot (positions & axes per view; note prose stays shared)"
+            onClick={onCreateView}
+          >
+            <Icon name="plus" size={12} /> View
+          </button>
+        )}
       </div>
 
       {hasOverlay && (

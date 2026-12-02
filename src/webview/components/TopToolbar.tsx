@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { HostConfigState, QueueJobInfo } from '../../shared/protocol';
+import { HostConfigState, QueueJobInfo, WebShellAction } from '../../shared/protocol';
 import { THEME_PRESETS, ThemeId, normalizeThemeId } from '../../shared/themes';
 import { CanvasMode, EDIT_TIPS } from '../canvasHelpers';
 import { Icon } from '../icons';
@@ -46,6 +46,7 @@ export interface TopToolbarProps {
   onToggleHelp: () => void;
   onCopyMarkdown: () => void;
   onExportJson: () => void;
+  onExportHtml: () => void;
   onRequestClearCanvas: () => void;
   onRunOrganize: (op: OrganizeQuickAction) => void;
   onRunContradictionScan: () => void;
@@ -54,6 +55,7 @@ export interface TopToolbarProps {
   onPickModel: () => void;
   onConfigureProvider: () => void;
   onSelectTheme: (theme: ThemeId) => void;
+  onWebAction?: (action: WebShellAction) => void;
 }
 
 export function TopToolbar({
@@ -95,6 +97,7 @@ export function TopToolbar({
   onToggleHelp,
   onCopyMarkdown,
   onExportJson,
+  onExportHtml,
   onRequestClearCanvas,
   onRunOrganize,
   onRunContradictionScan,
@@ -103,9 +106,12 @@ export function TopToolbar({
   onPickModel,
   onConfigureProvider,
   onSelectTheme,
+  onWebAction,
 }: TopToolbarProps) {
   const trimmedGoal = goalText.trim();
   const activeTheme = normalizeThemeId(hostConfig.theme);
+  const isWeb = hostConfig.hostKind === 'web';
+  const isViewer = Boolean(hostConfig.readOnly || hostConfig.hostKind === 'viewer');
 
   return (
     <Fragment>
@@ -123,30 +129,55 @@ export function TopToolbar({
             <img src={logoUrl} alt="Semantic Canvas" />
           </button>
         )}
-        <div class="mode-switch" role="tablist" aria-label="Canvas mode">
+        {isWeb && onWebAction && (
           <button
+            id="web-boards-btn"
+            class="web-boards-btn"
             type="button"
-            role="tab"
-            data-mode="edit"
-            aria-selected={mode === 'edit'}
-            class={mode === 'edit' ? 'active' : undefined}
-            onClick={onRequestExitArrange}
+            title={
+              hostConfig.fileBacked
+                ? `${hostConfig.boardTitle || 'Board'} (linked to disk file — click to manage boards)`
+                : 'Switch boards, create new board, or open local .semcanvas files'
+            }
+            onClick={() => onWebAction('openBoards')}
           >
-            Edit
+            <Icon name="layers" size={13} />
+            <span class="web-boards-name">{hostConfig.boardTitle || 'My Workspace'}</span>
+            {hostConfig.fileBacked && <span class="web-disk-dot" title="Linked to disk file" />}
           </button>
-          <button
-            type="button"
-            role="tab"
-            data-mode="arrange"
-            aria-selected={mode === 'arrange'}
-            class={mode === 'arrange' ? 'active' : undefined}
-            onClick={onEnterArrange}
-          >
-            Arrange
-          </button>
-        </div>
+        )}
+        {isViewer && (
+          <div class="viewer-title-pill" id="viewer-title-pill">
+            <span class="viewer-title-text">{hostConfig.boardTitle || 'Semantic Canvas'}</span>
+            <span class="viewer-ro-badge">Read-only</span>
+          </div>
+        )}
+        {!isViewer && (
+          <div class="mode-switch" role="tablist" aria-label="Canvas mode">
+            <button
+              type="button"
+              role="tab"
+              data-mode="edit"
+              aria-selected={mode === 'edit'}
+              class={mode === 'edit' ? 'active' : undefined}
+              onClick={onRequestExitArrange}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-mode="arrange"
+              aria-selected={mode === 'arrange'}
+              class={mode === 'arrange' ? 'active' : undefined}
+              onClick={onEnterArrange}
+            >
+              Arrange
+            </button>
+          </div>
+        )}
 
-        {mode === 'edit' && !isEmptyCanvas && (
+        {!isViewer && mode === 'edit' && !isEmptyCanvas && (
           <button
             id="org"
             type="button"
@@ -182,30 +213,30 @@ export function TopToolbar({
             id="spot-btn"
             type="button"
             aria-label="Spotlight search"
-            title="Spotlight search — instant filter & AI search (/)"
+            title={isViewer ? 'Spotlight local search (/)' : 'Spotlight search — instant filter & AI search (/)'}
             onClick={onToggleSpotlight}
           >
             <Icon name="search" />
           </button>
         )}
-        {mode === 'edit' && (
-          <button id="add" type="button" onClick={onAddNote} title="Create a new note (N)">
-            + Note
+        {!isViewer && mode === 'edit' && (
+          <button id="add" type="button" onClick={onAddNote} title="Add a new card (N)">
+            + Card
           </button>
         )}
-        {mode === 'edit' && (
+        {!isViewer && mode === 'edit' && (
           <button
             id="imb"
             type="button"
-            aria-label="Import content"
-            title="Import Markdown list, file, URL, editor, or clipboard"
+            aria-label="Import sources"
+            title="Import sources — turn Markdown, lists, files, URLs, or text into cards"
             onClick={onImport}
           >
             <Icon name="import" />
           </button>
         )}
         <div class="hint" id="hint">
-          {!hintHidden && !isEmptyCanvas && (
+          {!isViewer && !hintHidden && !isEmptyCanvas && (
             <div class="hint-pill">
               <button
                 type="button"
@@ -230,24 +261,28 @@ export function TopToolbar({
             </div>
           )}
         </div>
-        <JobQueuePill
-          running={queueState.running}
-          queued={queueState.queued}
-          onCancelJob={onCancelJob}
-          onCancelAll={onCancelAllJobs}
-        />
-        <button
-          id="goal-btn"
-          type="button"
-          aria-expanded={goalOpen}
-          class={`goal-btn${trimmedGoal ? ' has-goal' : ''}${goalOpen ? ' active-top-btn' : ''}`}
-          title={trimmedGoal ? `Canvas Goal: ${trimmedGoal}` : 'Set a Canvas Goal / Context for AI'}
-          onClick={onToggleGoal}
-        >
-          <Icon name="target" size={14} />
-          <span>{trimmedGoal ? trimmedGoal : 'Goal…'}</span>
-        </button>
-        {mode === 'edit' && !isEmptyCanvas && (
+        {!isViewer && (
+          <JobQueuePill
+            running={queueState.running}
+            queued={queueState.queued}
+            onCancelJob={onCancelJob}
+            onCancelAll={onCancelAllJobs}
+          />
+        )}
+        {!isViewer && (
+          <button
+            id="goal-btn"
+            type="button"
+            aria-expanded={goalOpen}
+            class={`goal-btn${trimmedGoal ? ' has-goal' : ''}${goalOpen ? ' active-top-btn' : ''}`}
+            title={trimmedGoal ? `Canvas Goal: ${trimmedGoal}` : 'Set a Canvas Goal / Context for AI'}
+            onClick={onToggleGoal}
+          >
+            <Icon name="target" size={14} />
+            <span>{trimmedGoal ? trimmedGoal : 'Goal…'}</span>
+          </button>
+        )}
+        {!isViewer && mode === 'edit' && !isEmptyCanvas && (
           <button
             id="ask-btn"
             type="button"
@@ -258,7 +293,7 @@ export function TopToolbar({
             <span>Ask</span>
           </button>
         )}
-        {!isEmptyCanvas && (
+        {!isViewer && !isEmptyCanvas && (
           <button
             id="synth-btn"
             type="button"
@@ -269,17 +304,36 @@ export function TopToolbar({
             <span>Synthesize</span>
           </button>
         )}
+        {isViewer && (
+          <a
+            class="viewer-try-link"
+            href="https://semcanvas.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open Semantic Canvas online"
+          >
+            Try semcanvas.com ↗
+          </a>
+        )}
         <div class="bar-sep" role="separator" aria-orientation="vertical" />
-        <button
-          id="save-btn"
-          type="button"
-          aria-label="Save canvas"
-          title="Save canvas (Ctrl+S)"
-          onClick={onSaveCanvas}
-        >
-          <Icon name="save" />
-          {hasUnsaved && <span class="unsaved-dot" title="Unsaved changes" />}
-        </button>
+        {!isViewer && (
+          <button
+            id="save-btn"
+            type="button"
+            aria-label="Save canvas"
+            title={
+              isWeb
+                ? hostConfig.fileBacked
+                  ? 'Save directly to linked .semcanvas file (Ctrl+S)'
+                  : 'Save to local browser storage (Ctrl+S)'
+                : 'Save canvas (Ctrl+S)'
+            }
+            onClick={onSaveCanvas}
+          >
+            <Icon name="save" />
+            {hasUnsaved && <span class="unsaved-dot" title="Unsaved changes" />}
+          </button>
+        )}
         <button
           id="palette-btn"
           type="button"
@@ -313,7 +367,7 @@ export function TopToolbar({
           onClick={onToggleMoreMenu}
         >
           <Icon name="more" />
-          {!hostConfig.modelAvailable && (
+          {!isViewer && !hostConfig.modelAvailable && (
             <span class="menu-warn-dot" title="No language model selected" aria-hidden="true">
               !
             </span>
@@ -330,16 +384,31 @@ export function TopToolbar({
         >
           <div class="cm-section-hd cm-section-hd-first">Export</div>
           <div class="cm-list">
-            <button
-              type="button"
-              role="menuitem"
-              class="cm-item"
-              data-exp="synthesize"
-              disabled={isEmptyCanvas}
-              onClick={onOpenSynthesize}
-            >
-              <Icon name="sparkle" /> Synthesize to Markdown…
-            </button>
+            {!isViewer && (
+              <button
+                type="button"
+                role="menuitem"
+                class="cm-item"
+                data-exp="synthesize"
+                disabled={isEmptyCanvas}
+                onClick={onOpenSynthesize}
+              >
+                <Icon name="sparkle" /> Synthesize to Markdown…
+              </button>
+            )}
+            {!isViewer && (
+              <button
+                type="button"
+                role="menuitem"
+                class="cm-item"
+                data-exp="html"
+                disabled={isEmptyCanvas}
+                title="Export a self-contained offline .html viewer with zoom, saved views, lenses, and theme switcher"
+                onClick={onExportHtml}
+              >
+                <Icon name="share" /> Export Interactive HTML…
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -361,28 +430,47 @@ export function TopToolbar({
             </button>
           </div>
 
-          <div class="cm-section-hd">AI Engine</div>
-          <p id="pn" class="cm-status">
-            {hostConfig.modelAvailable
-              ? hostConfig.isDemo
-                ? 'Running in built-in Demo / Offline Mock mode.'
-                : `Reasoning runs on ${hostConfig.modelLabel}.`
-              : 'No language model found. Sign in to GitHub Copilot, configure an API key / Ollama, or switch to Demo mode.'}
-          </p>
-          <div class="cm-actions">
-            <button id="pick" type="button" class="cm-btn-primary" onClick={onPickModel}>
-              Select model…
-            </button>
-            <button
-              id="configure-provider-btn"
-              class="cm-btn-secondary"
-              type="button"
-              onClick={onConfigureProvider}
-              title="Configure OpenRouter, Gemini, OpenAI, Anthropic, or local Ollama"
-            >
-              API keys / Ollama…
-            </button>
-          </div>
+          {!isViewer && (
+            <>
+              <div class="cm-section-hd">AI Engine</div>
+              <p id="pn" class="cm-status">
+                {hostConfig.modelAvailable
+                  ? hostConfig.isDemo
+                    ? 'Running in built-in Demo / Offline Mock mode.'
+                    : `Reasoning runs on ${hostConfig.modelLabel}.`
+                  : isWeb
+                    ? 'Connect a free Google Gemini key, OpenAI, Anthropic, OpenRouter, local Ollama — or use GitHub Copilot zero-key in VS Code.'
+                    : 'No language model found. Sign in to GitHub Copilot, configure an API key / Ollama, or switch to Demo mode.'}
+              </p>
+              <div class="cm-actions">
+                {isWeb ? (
+                  <button
+                    id="configure-provider-btn"
+                    type="button"
+                    class="cm-btn-primary"
+                    onClick={onConfigureProvider}
+                  >
+                    Connect AI / API keys…
+                  </button>
+                ) : (
+                  <>
+                    <button id="pick" type="button" class="cm-btn-primary" onClick={onPickModel}>
+                      Select model…
+                    </button>
+                    <button
+                      id="configure-provider-btn"
+                      class="cm-btn-secondary"
+                      type="button"
+                      onClick={onConfigureProvider}
+                      title="Configure OpenRouter, Gemini, OpenAI, Anthropic, or local Ollama"
+                    >
+                      API keys / Ollama…
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
 
           <div class="cm-section-hd">Theme</div>
           <div class="cm-theme-grid" role="radiogroup" aria-label="Canvas theme">
@@ -417,6 +505,26 @@ export function TopToolbar({
 
           <div class="cm-section-hd">Canvas</div>
           <div class="cm-list">
+            {isWeb && onWebAction && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="cm-item"
+                  onClick={() => onWebAction('openBoards')}
+                >
+                  <Icon name="layers" /> Boards &amp; local files…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="cm-item"
+                  onClick={() => onWebAction('openFile')}
+                >
+                  <Icon name="import" /> Open .semcanvas from disk…
+                </button>
+              </>
+            )}
             <button
               id="about-btn"
               type="button"
@@ -426,7 +534,18 @@ export function TopToolbar({
             >
               <Icon name="help" /> About Semantic Canvas…
             </button>
-            {mode === 'edit' && !isEmptyCanvas && (
+            {isWeb && (
+              <a
+                role="menuitem"
+                class="cm-item cm-ext-link"
+                href="https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="external" /> VS Code &amp; Open VSX Extension ↗
+              </a>
+            )}
+            {!isViewer && mode === 'edit' && !isEmptyCanvas && (
               <button
                 type="button"
                 role="menuitem"

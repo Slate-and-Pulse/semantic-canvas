@@ -223,6 +223,8 @@ const vscodeMock = {
       state.warnings.push(m);
     },
     showOpenDialog: async () => undefined,
+    showSaveDialog: async (opts?: { defaultUri?: { toString(): string } }) =>
+      opts?.defaultUri ?? Uri.file('/ws/exported.html'),
     showTextDocument: async (uri: unknown, opts: unknown) => {
       state.shown.push({ uri, opts });
     },
@@ -250,6 +252,9 @@ const vscodeMock = {
         state.clipboardWrites.push(t);
       },
     },
+  },
+  extensions: {
+    getExtension: () => ({ packageJSON: { version: '0.2.6' } }),
   },
 };
 
@@ -768,5 +773,41 @@ describe('extension host', () => {
     state.cfg.modelFamily = '';
     state.models = prevModels;
     ext._test.initSecretStorage(null);
+  });
+
+  it('exports self-contained Interactive Single-File HTML from VS Code editor (v0.2.6)', async () => {
+    const viewerJsUri = Uri.joinPath(ctx.extensionUri, 'dist', 'viewer.js');
+    const viewerCssUri = Uri.joinPath(ctx.extensionUri, 'dist', 'canvas.css');
+    const logoUri = Uri.joinPath(ctx.extensionUri, 'dist', 'sc_logo.png');
+    state.virtualFs.set(viewerJsUri.toString(), new TextEncoder().encode('window.__VIEWER_OK__=true;'));
+    state.virtualFs.set(viewerCssUri.toString(), new TextEncoder().encode('body{margin:0}'));
+    state.virtualFs.set(logoUri.toString(), new Uint8Array([137, 80, 78, 71]));
+
+    const boardJson = JSON.stringify({
+      schemaVersion: 2,
+      canvasId: 'cv_html',
+      goal: 'Architecture Review',
+      cards: [],
+      groups: [],
+      edges: [],
+      history: [],
+    });
+
+    await ed.send({
+      type: 'exportHtml',
+      text: boardJson,
+      title: 'Architecture Review',
+      theme: 'nord',
+    });
+
+    const outUri = Uri.joinPath(Uri.parse('file://ws'), 'architecture-review.html');
+    const savedBytes = state.virtualFs.get(outUri.toString());
+    assert.ok(savedBytes, 'exportHtml should save architecture-review.html to disk');
+    const savedHtml = new TextDecoder().decode(savedBytes!);
+    assert.ok(savedHtml.includes('data-theme="nord"'));
+    assert.ok(savedHtml.includes('id="semcanvas-data"'));
+    assert.ok(savedHtml.includes('window.__VIEWER_OK__=true;'));
+    assert.ok(savedHtml.includes('data:image/png;base64,'));
+    assert.ok(savedHtml.includes('Architecture Review'));
   });
 });

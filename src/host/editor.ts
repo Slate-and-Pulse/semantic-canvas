@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
+import { buildInteractiveHtml, slugifyExportFilename } from '../shared/htmlExport';
 import { HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
 import { createEmptyCanvas, serializeCanvas } from '../shared/schema';
 import { openMarkdownDocument, saveMarkdownDocument } from './export';
@@ -222,6 +223,52 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
                 `Exported canvas to ${targetUri.path.split('/').pop()}`
               );
             }
+            break;
+          }
+          case 'exportHtml': {
+            const baseName =
+              document.uri.path
+                .split('/')
+                .pop()
+                ?.replace(/\.semcanvas$/i, '') || 'semantic-canvas';
+            const boardTitle = (msg.title || baseName).trim() || baseName;
+            const suggestedFile =
+              msg.suggestedName || `${slugifyExportFilename(boardTitle, baseName)}.html`;
+            const ws = vscode.workspace.workspaceFolders?.[0];
+            const defaultUri = ws ? vscode.Uri.joinPath(ws.uri, suggestedFile) : undefined;
+            const targetUri = await vscode.window.showSaveDialog({
+              defaultUri,
+              filters: { 'Interactive HTML': ['html'] },
+            });
+            if (!targetUri) break;
+            const dec = new TextDecoder('utf-8');
+            const [viewerJsBytes, viewerCssBytes, logoBytes] = await Promise.all([
+              vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.extensionUri, 'dist', 'viewer.js')),
+              vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.extensionUri, 'dist', 'canvas.css')),
+              vscode.workspace.fs
+                .readFile(vscode.Uri.joinPath(this.extensionUri, 'dist', 'sc_logo.png'))
+                .then(b => b, () => null),
+            ]);
+            const logoDataUri = logoBytes
+              ? `data:image/png;base64,${Buffer.from(logoBytes).toString('base64')}`
+              : undefined;
+            const cfg = await getHostConfigState();
+            const extPkg = vscode.extensions.getExtension('micstn.semantic-canvas')?.packageJSON as
+              | { version?: string }
+              | undefined;
+            const html = buildInteractiveHtml({
+              canvasJson: String(msg.text || ''),
+              title: boardTitle,
+              theme: msg.theme ?? cfg.theme,
+              viewerCss: dec.decode(viewerCssBytes),
+              viewerJs: dec.decode(viewerJsBytes),
+              logoDataUri,
+              version: extPkg?.version || '0.2.6',
+            });
+            await vscode.workspace.fs.writeFile(targetUri, new TextEncoder().encode(html));
+            vscode.window.showInformationMessage(
+              `Exported interactive HTML to ${targetUri.path.split('/').pop()}`
+            );
             break;
           }
         }

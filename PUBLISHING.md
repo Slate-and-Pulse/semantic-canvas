@@ -6,13 +6,14 @@ Guide for both **automated CI/CD releases (recommended)** and manual local publi
 
 ## 1. Automated CI/CD via GitHub Actions (Recommended)
 
-Three workflows live under `.github/workflows/`:
+Four workflows live under `.github/workflows/`:
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| **CI** (`.github/workflows/ci.yml`) | Push / PR to `main` | Runs `build`, `typecheck`, `test:unit`, `test:host`, Playwright `test:webview`, and packages a test `.vsix` artifact. |
+| **CI** (`.github/workflows/ci.yml`) | Push / PR to `main` | Runs `build`, `typecheck`, `test:unit`, `test:host`, Playwright `test:webview`, Playwright `test:web`, and packages a test `.vsix` artifact. |
+| **Deploy Standalone Web App (GitHub Pages)** (`.github/workflows/pages.yml`) | Push to `main` or manual (`workflow_dispatch`) | Runs `npm run build:web` (emitting `dist/web/` with `CNAME` = `semcanvas.com`) and publishes the installable PWA to GitHub Pages. |
 | **Bump Version & Open Release PR** (`.github/workflows/bump-version.yml`) | Manual (`workflow_dispatch`) | Bumps `patch` / `minor` / `major` using built-in `npm version` (zero third-party actions), scaffolds `CHANGELOG.md`, verifies tests, and opens a `release/vX.Y.Z` Pull Request for review. |
-| **Release to VS Code Marketplace** (`.github/workflows/release.yml`) | Push to `main` (new version), tag `v*.*.*`, or manual (`workflow_dispatch`) | Detects when `package.json` introduces an untagged version on `main`, runs the full test suite and packages the `.vsix`, publishes to the VS Code Marketplace (optionally gated by `marketplace-release` Required Reviewers), and creates the `vX.Y.Z` tag & GitHub Release. |
+| **Release to VS Code Marketplace** (`.github/workflows/release.yml`) | Push to `main` (new version), tag `v*.*.*`, or manual (`workflow_dispatch`) | Detects when `package.json` introduces an untagged version on `main`, runs the full test suite and packages the `.vsix`, publishes to the VS Code Marketplace & Open VSX, and creates the `vX.Y.Z` tag & GitHub Release. |
 
 ### One-Time GitHub Setup
 
@@ -66,6 +67,7 @@ Three workflows live under `.github/workflows/`:
    mise exec -- npx -y ovsx publish semantic-canvas-<version>.vsix -p "$OVSX_PAT"
    ```
 
-Your extension pages appear at:
+Your extension pages & web app appear at:
+- Standalone Web App / PWA: `https://semcanvas.com` *(configure GitHub Repo → **Settings → Pages → Source: GitHub Actions**, and point `semcanvas.com` apex DNS `A` records to GitHub Pages IPs `185.199.108.153`–`185.199.111.153` + enable **Enforce HTTPS**)*
 - VS Code Marketplace: `https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas`
 - Open VSX Registry: `https://open-vsx.org/extension/micstn/semantic-canvas`

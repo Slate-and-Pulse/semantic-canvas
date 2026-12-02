@@ -1,12 +1,12 @@
 # Semantic Canvas
 
-**An AI-powered spatial thinking canvas for VS Code, Cursor, Windsurf, Antigravity & VSCodium — where zooming automatically generates the right level of abstraction, and humans & AI agents co-edit the same Git-versioned board.**
+**An AI-powered spatial thinking canvas for VS Code, Cursor, Windsurf, Antigravity, VSCodium & the Web ([semcanvas.com](https://semcanvas.com)) — where zooming automatically generates the right level of abstraction, and humans & AI agents co-edit the same Git-versioned board.**
 
 Linear documents force a bad trade-off: write in prose and you lose sight of the overall structure; outline in bullets and you lose nuance. Traditional whiteboards give you space, but force you to rewrite summaries by hand and trap your thinking outside your editor, your Markdown, and Git.
 
-**Semantic Canvas** turns `.semcanvas` files into a zoomable workspace inside your editor. As you write or import messy Markdown lists and articles, **AI models automatically generate each note's concept title and summary tier**, so zooming out reveals the shape of an argument and zooming in opens full editable prose — with zero manual double-entry. Challenge ideas in place with grounded lenses, arrange the same notes on 2D quadrants and Saved Views, pick calm writing themes, let **humans and AI agents co-edit and Git-version the exact same board**, and synthesize clean Markdown docs.
+**Semantic Canvas** turns `.semcanvas` files into a zoomable workspace inside your editor — or directly in your browser at **[semcanvas.com](https://semcanvas.com)** as an installable local-first PWA. As you write or import messy Markdown lists and articles, **AI models automatically generate each note's concept title and summary tier**, so zooming out reveals the shape of an argument and zooming in opens full editable prose — with zero manual double-entry. Challenge ideas in place with grounded lenses, arrange the same notes on 2D quadrants and Saved Views, pick calm writing themes, share boards as self-contained **Interactive Single-File HTML**, let **humans and AI agents co-edit and Git-version the exact same board**, and synthesize clean Markdown docs.
 
-Works out of the box with **GitHub Copilot (`vscode.lm`)**, **BYOK API keys** (**OpenRouter**, **Google Gemini**, **OpenAI**, **Anthropic**), **local Ollama / LM Studio**, or the built-in offline **Demo** mode.
+Works out of the box with **GitHub Copilot (`vscode.lm`)**, **BYOK API keys** (**Google Gemini free tier**, **OpenAI**, **Anthropic**, **OpenRouter**), **local Ollama / LM Studio**, or the built-in offline **Demo** mode.
 
 ---
 
@@ -62,6 +62,7 @@ Toggle **Edit | Arrange** in the top bar to explore layouts safely without mutat
 - **Saved Spatial Views** - Click **Save as New View** to persist a 2D Quadrant, 1D Axis, or Theme layout alongside your Concept Map and edit notes directly inside it (views store positions, groups & axes while note text stays shared across views). **Discard** reverts with zero file diff; **Apply Layout** commits and is reversible via **Undo arrangement**.
 
 ### Export & Synthesis
+- **Interactive Single-File HTML Export (`⋯ → Export Interactive HTML…`)** - Share any board as a single zero-network `.html` file (from both VS Code and [semcanvas.com](https://semcanvas.com)). Recipients open it in any browser with full **Optical Semantic Zoom**, **Saved View tabs**, **cached In-Place Lenses & Comfortable Reader**, **Spotlight search (`/`)**, **Minimap (`M`)**, and **offline Theme switching**.
 - **Synthesize to Markdown** - Turn the whole canvas or a selection into a **Structured Document**, **Software Specification**, **Executive Brief**, or **Custom** Markdown doc - opening in a new editor tab or saving directly to a `.md` file.
 
 ### Agent-Native VS Code Tools, CLI Harness & Skill

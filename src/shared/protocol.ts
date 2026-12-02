@@ -23,6 +23,8 @@ export interface QueueJobInfo {
   startedAt: number;
 }
 
+export type WebShellAction = 'openFile' | 'saveAs' | 'openBoards' | 'newBoard';
+
 export interface HostConfigState {
   modelLabel: string;
   modelAvailable: boolean;
@@ -32,6 +34,9 @@ export interface HostConfigState {
   theme?: ThemeId;
   providerId?: LlmProviderId;
   hostKind?: HostKind;
+  readOnly?: boolean;
+  boardTitle?: string;
+  fileBacked?: boolean;
 }
 
 export type WebviewToHostMessage =
@@ -52,14 +57,18 @@ export type WebviewToHostMessage =
   | { type: 'openMarkdown'; content: string; title?: string }
   | { type: 'saveMarkdown'; content: string; suggestedName?: string }
   | { type: 'copyText'; text: string }
-  | { type: 'exportJson'; text: string; suggestedName?: string };
+  | { type: 'exportJson'; text: string; suggestedName?: string }
+  | { type: 'exportHtml'; text: string; suggestedName?: string; title?: string; theme?: ThemeId }
+  | { type: 'webAction'; action: WebShellAction };
 
 export type HostToWebviewMessage =
-  | { type: 'load'; text: string }
+  | { type: 'load'; text: string; fitView?: boolean }
   | { type: 'saved' }
   | { type: 'config'; config: HostConfigState }
   | { type: 'llm'; id: number; text?: string; error?: string; code?: string }
   | { type: 'queueState'; running: QueueJobInfo[]; queued: QueueJobInfo[] }
   | { type: 'addNote'; text: string; src: CardSource | null }
   | { type: 'importText'; text: string; name: string; src: CardSource | null }
-  | { type: 'triggerSynthesize' };
+  | { type: 'triggerSynthesize' }
+  | { type: 'openDemoPicker'; welcome?: boolean }
+  | { type: 'notify'; message: string };
