@@ -6,12 +6,14 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const webDistDir = path.resolve('dist/web');
+const examplesDir = path.resolve('examples');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.semcanvas': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
@@ -23,8 +25,13 @@ function startStaticServer(rootDir) {
       const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/' || relPath === '') relPath = '/index.html';
-      const filePath = path.resolve(rootDir, `.${relPath}`);
-      if (!filePath.startsWith(rootDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      let baseDir = rootDir;
+      if (relPath.startsWith('/examples/')) {
+        baseDir = examplesDir;
+        relPath = relPath.slice('/examples'.length);
+      }
+      const filePath = path.resolve(baseDir, `.${relPath}`);
+      if (!filePath.startsWith(baseDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
         res.writeHead(404);
         res.end('Not Found');
         return;
@@ -74,25 +81,33 @@ async function run() {
       }
     });
 
-    // 1. First visit opens the Welcome Demo Picker with all 3 starter demos
+    // 1. First visit lands cleanly on the standard welcome screen (#empty), and clicking Show demo (#e3) opens all 3 starter demos
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
-    await page.waitForSelector('#demo-sheet', { timeout: 10000 });
-    const demoCardCount = await page.locator('#demo-sheet [data-demo-card]').count();
-    assert.equal(demoCardCount, 3, 'First visit should prompt user to choose from all 3 demos');
+    await page.waitForSelector('#empty', { timeout: 10000 });
+    assert.equal(
+      await page.locator('#demo-sheet').count(),
+      0,
+      'First visit should land on the standard welcome screen without an auto-popup demo modal'
+    );
+    const welcomeLead = (await page.locator('#empty .empty-lead').textContent()) || '';
     assert.ok(
-      (await page.locator('#demo-sheet h3').textContent())?.includes('Choose a Starter Demo'),
-      'Welcome demo sheet should greet first-time web visitors'
+      welcomeLead.includes('no account, no cloud database'),
+      'Standard web welcome screen should emphasize local-only / zero cloud database operation'
+    );
+    await page.click('#e3');
+    await page.waitForSelector('#demo-sheet', { timeout: 5000 });
+    const demoCardCount = await page.locator('#demo-sheet [data-demo-card]').count();
+    assert.equal(demoCardCount, 3, 'Demo picker should offer all 3 starter demos');
+    assert.ok(
+      (await page.locator('#demo-sheet h3').textContent())?.includes('Explore Semantic Canvas'),
+      'Demo sheet should show Explore Semantic Canvas heading'
     );
     assert.ok(
       await page.locator('[data-demo-open-file="1"]').isVisible(),
-      'Welcome demo sheet should offer Open .semcanvas file'
-    );
-    assert.ok(
-      await page.locator('[data-demo-start-blank="1"]').isVisible(),
-      'Welcome demo sheet should offer Start with a blank canvas'
+      'Demo sheet should offer Open .semcanvas file'
     );
 
-    // 2. Load the Distributed System Design demo & explore zoom, lenses, and saved views
+    // 2. Load the AI Support Assistant demo & explore zoom, lenses, and saved views
     await page.click('[data-load-demo="architecture"]');
     await page.waitForSelector('.card', { timeout: 8000 });
     const initialCards = await page.locator('.card').count();
@@ -187,10 +202,19 @@ async function run() {
       'Switching back should restore the demo board'
     );
 
-    // 5. Connect AI Modal (<dialog>) with prominent GitHub Copilot recommendation + Gemini free-tier BYOK + OpenRouter option
+    // 5. Connect AI Modal (<dialog>) with plain-language copy, GitHub Copilot callout, Gemini free-tier & OpenRouter option
     await page.click('#more-menu-btn');
+    assert.ok(
+      await page.locator('#menu-feedback-link').isVisible(),
+      'Canvas Menu should include subtle Share feedback / Ideas link'
+    );
     await page.click('#configure-provider-btn');
     await page.waitForSelector('#connect-ai-dialog[open]');
+    const connectText = (await page.locator('#connect-ai-dialog').textContent()) || '';
+    assert.ok(
+      !connectText.includes('Browser-direct BYOK') && !connectText.includes('zero server proxy'),
+      'Connect AI modal should use plain English instead of developer jargon'
+    );
     assert.ok(
       await page.locator('#web-copilot-callout').isVisible(),
       'Connect AI modal should prominently recommend GitHub Copilot in VS Code'
@@ -361,11 +385,222 @@ async function run() {
     );
 
     assert.deepEqual(viewerErrors, [], `Unexpected viewer errors: ${viewerErrors.join('; ')}`);
+
+    // 7. v0.2.7 Public URL Viewer (?src=<url>) in fresh browser context + "Open Editable Copy" + "Open from URL…"
+    const remoteContext = await browser.newContext({
+      viewport: { width: 1360, height: 860 },
+    });
+    const remotePage = await remoteContext.newPage();
+    const remoteErrors = [];
+    remotePage.on('pageerror', err => remoteErrors.push(`remote pageerror: ${err.message}`));
+    remotePage.on('console', msg => {
+      if (msg.type() === 'error') {
+        remoteErrors.push(`remote console.error: ${msg.text()}`);
+      }
+    });
+
+    const showcaseUrl = `${baseUrl}/examples/ai-support-assistant.semcanvas`;
+    await remotePage.goto(`${baseUrl}/?src=${encodeURIComponent(showcaseUrl)}`, {
+      waitUntil: 'networkidle',
+    });
+    await remotePage.waitForSelector('.card', { timeout: 10000 });
+
+    assert.equal(
+      await remotePage.locator('#demo-sheet').count(),
+      0,
+      'Public ?src= link should skip the first-visit demo picker'
+    );
+    assert.ok(
+      await remotePage.locator('#viewer-title-pill').isVisible(),
+      'Public ?src= link should show read-only board title pill'
+    );
+    assert.ok(
+      await remotePage.locator('#clone-remote-btn').isVisible(),
+      'Public ?src= link should display the Open Editable Copy button'
+    );
+    assert.equal(
+      await remotePage.evaluate(() => window.__SC__.getHostConfig().readOnly),
+      true,
+      'Public ?src= link should open in read-only mode'
+    );
+    assert.equal(
+      await remotePage.locator('#add').count(),
+      0,
+      'Public ?src= read-only mode should hide + Card button'
+    );
+
+    // Click "Open Editable Copy" -> clones to IndexedDB, clears ?src=, unlocks editing!
+    await remotePage.click('#clone-remote-btn');
+    await remotePage.waitForSelector('#add', { timeout: 8000 });
+    assert.equal(
+      await remotePage.evaluate(() => window.__SC__.getHostConfig().readOnly),
+      false,
+      'Open Editable Copy should switch cleanly into editable mode'
+    );
+    assert.equal(
+      await remotePage.evaluate(() => new URLSearchParams(window.location.search).has('src')),
+      false,
+      'Open Editable Copy should strip ?src= from address bar'
+    );
+    assert.ok(
+      await remotePage.locator('#web-boards-btn').isVisible(),
+      'Editable copy should restore the Boards switcher button'
+    );
+
+    // About modal should expose Feedback link and zero jargon
+    await remotePage.click('#brand-btn');
+    await remotePage.waitForSelector('#about-sheet');
+    assert.ok(
+      await remotePage.locator('#about-feedback-link').isVisible(),
+      'About modal should display Share feedback / Ideas link'
+    );
+    const aboutText = (await remotePage.locator('#about-sheet').textContent()) || '';
+    assert.ok(!aboutText.includes('Offline Mock') && !aboutText.includes('XML data tags'));
+    await remotePage.click('[data-about-ok="1"]');
+
+    // Open from URL… inside Boards modal loads remote board and syncs ?src= to URL bar
+    await remotePage.click('#web-boards-btn');
+    await remotePage.waitForSelector('#boards-dialog[open]');
+    const boardsText = (await remotePage.locator('#boards-dialog').textContent()) || '';
+    assert.ok(!boardsText.includes('IndexedDB'), 'Boards modal should avoid IndexedDB jargon');
+    await remotePage.click('#web-open-url-toggle-btn');
+    await remotePage.fill('#web-remote-url-input', showcaseUrl);
+    await remotePage.click('#web-open-url-submit');
+    await remotePage.waitForSelector('#clone-remote-btn', { timeout: 8000 });
+    assert.equal(
+      await remotePage.evaluate(() => new URLSearchParams(window.location.search).get('src')),
+      showcaseUrl,
+      'Opening via Boards -> Open from URL should sync ?src= into address bar'
+    );
+
+    // Graceful recovery when ?src= points to a missing 404 board
+    const badPage = await remoteContext.newPage();
+    await badPage.goto(`${baseUrl}/?src=${encodeURIComponent(`${baseUrl}/examples/missing.semcanvas`)}`, {
+      waitUntil: 'networkidle',
+    });
+    await badPage.waitForSelector('#web-boards-btn', { timeout: 10000 });
+    assert.equal(
+      await badPage.evaluate(() => window.__SC__.getHostConfig().readOnly),
+      false,
+      'Broken ?src= URL should fall back cleanly to editable workspace'
+    );
+    assert.equal(
+      await badPage.evaluate(() => new URLSearchParams(window.location.search).has('src')),
+      false,
+      'Broken ?src= URL should be cleaned from address bar on fallback'
+    );
+
+    assert.deepEqual(remoteErrors, [], `Unexpected remote viewer errors: ${remoteErrors.join('; ')}`);
+
+    // 8. v0.2.7 Mobile Viewport (390x844) ergonomics: topbar fit, sticky menu, smooth 2-finger pinch-zoom, and mobile-fitted new card editor
+    const mobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    const mobilePage = await mobileContext.newPage();
+    const mobileErrors = [];
+    mobilePage.on('pageerror', err => mobileErrors.push(`mobile pageerror: ${err.message}`));
+    mobilePage.on('console', msg => {
+      if (msg.type() === 'error') {
+        mobileErrors.push(`mobile console.error: ${msg.text()}`);
+      }
+    });
+
+    await mobilePage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await mobilePage.waitForSelector('#empty', { timeout: 10000 });
+    assert.equal(
+      await mobilePage.locator('#demo-sheet').count(),
+      0,
+      'Mobile first visit should land cleanly on standard welcome screen'
+    );
+    const mobileWelcomeText = (await mobilePage.locator('#empty').textContent()) || '';
+    assert.ok(
+      mobileWelcomeText.includes('no account, no cloud database'),
+      'Mobile welcome screen should clearly state zero-database local-only operation'
+    );
+    await mobilePage.click('#e3');
+    await mobilePage.waitForSelector('#demo-sheet', { timeout: 5000 });
+    const demoBox = await mobilePage.locator('#demo-sheet').boundingBox();
+    assert.ok(demoBox && demoBox.width <= 390, `Demo sheet should fit mobile width (got ${demoBox?.width})`);
+
+    await mobilePage.click('[data-load-demo="tasks"]');
+    await mobilePage.waitForSelector('.gn, .card:not(.gh)', { timeout: 10000 });
+
+    const menuBtnBox = await mobilePage.locator('#more-menu-btn').boundingBox();
+    assert.ok(
+      menuBtnBox && menuBtnBox.x >= 0 && menuBtnBox.x + menuBtnBox.width <= 391,
+      `Canvas menu button (⋯) must remain pinned inside 390px mobile viewport (got x=${menuBtnBox?.x}, w=${menuBtnBox?.width})`
+    );
+    const zoomPillBox = await mobilePage.locator('#zb').boundingBox();
+    assert.ok(
+      zoomPillBox && zoomPillBox.x >= 0 && zoomPillBox.x + zoomPillBox.width <= 391,
+      `Zoom pill must fit inside 390px mobile viewport (got x=${zoomPillBox?.x}, w=${zoomPillBox?.width})`
+    );
+    assert.equal(
+      await mobilePage.locator('#shift-hint').isVisible(),
+      false,
+      'Desktop Shift modifier hint should be hidden on mobile viewports'
+    );
+
+    // Smooth 2-finger pinch-zoom check (must scale proportionally 1.4x without exponential compounding!)
+    await mobilePage.click('[data-zoom-tier="summary"]');
+    await mobilePage.waitForTimeout(150);
+    const pinchResult = await mobilePage.evaluate(() => {
+      const view = document.getElementById('view');
+      const startScale = window.__SC__.getView().S;
+      const fire = (type, pointerId, clientX, clientY) => {
+        view.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerId,
+            pointerType: 'touch',
+            clientX,
+            clientY,
+          })
+        );
+      };
+      // Start 2 fingers 100px apart centered at (195, 420)
+      fire('pointerdown', 101, 145, 420);
+      fire('pointerdown', 102, 245, 420);
+      // Spread smoothly across 8 frames to 140px apart (exact 1.4x ratio)
+      for (let i = 1; i <= 8; i += 1) {
+        const half = 50 + (20 * i) / 8;
+        fire('pointermove', 101, 195 - half, 420);
+        fire('pointermove', 102, 195 + half, 420);
+      }
+      fire('pointerup', 101, 125, 420);
+      fire('pointerup', 102, 265, 420);
+      return { startScale };
+    });
+    await mobilePage.waitForTimeout(180);
+    const endScale = await mobilePage.evaluate(() => window.__SC__.getView().S);
+    const expectedScale = Math.min(4, Math.max(0.15, pinchResult.startScale * 1.4));
+    assert.ok(
+      Math.abs(endScale - expectedScale) < 0.06,
+      `Pinch-zoom should scale smoothly to ~${expectedScale.toFixed(3)} without compounding jump (got ${endScale.toFixed(3)})`
+    );
+
+    // Clicking + Card on mobile opens the responsive Reader editor fitting cleanly inside 390px!
+    await mobilePage.locator('#add').scrollIntoViewIfNeeded();
+    await mobilePage.click('#add');
+    await mobilePage.waitForSelector('#reader-sheet', { timeout: 5000 });
+    const readerBox = await mobilePage.locator('#reader-sheet').boundingBox();
+    assert.ok(
+      readerBox && readerBox.x >= 0 && readerBox.x + readerBox.width <= 391,
+      `New card editor modal must fit cleanly inside 390px mobile viewport (got x=${readerBox?.x}, w=${readerBox?.width})`
+    );
+    await mobilePage.fill('#reader-sheet textarea[data-reader-part="0"]', 'Mobile note captured smoothly.');
+    await mobilePage.click('[data-reader-close="1"]');
+
+    assert.deepEqual(mobileErrors, [], `Unexpected mobile errors: ${mobileErrors.join('; ')}`);
     assert.deepEqual(errors, [], `Unexpected web app errors: ${errors.join('; ')}`);
 
+    await mobileContext.close();
+    await remoteContext.close();
     await viewerContext.close();
     await context.close();
-    console.log('ALL WEB APP + INTERACTIVE HTML EXPORT E2E TESTS PASSED!');
+    console.log('ALL WEB APP + HTML EXPORT + PUBLIC URL VIEWER + MOBILE E2E TESTS PASSED!');
   } finally {
     await browser.close();
     server.close();

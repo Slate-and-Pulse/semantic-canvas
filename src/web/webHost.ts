@@ -17,6 +17,7 @@ import {
   WebShellAction,
   WebviewToHostMessage,
 } from '../shared/protocol';
+import { MAX_REMOTE_CANVAS_BYTES, normalizeRemoteCanvasUrl } from '../shared/remoteUrl';
 import { DEFAULT_LENS_PRESETS, createEmptyCanvas, parseCanvasDocument, serializeCanvas } from '../shared/schema';
 import { ThemeId, normalizeThemeId } from '../shared/themes';
 import { HostAdapter } from '../webview/bridge';
@@ -154,6 +155,12 @@ export class WebHostController {
 
   private activeBoard: StoredBoardRecord | null = null;
   private activeFileHandle: FileSystemFileHandleLike | null = null;
+  private remoteView: {
+    sourceUrl: string;
+    fetchUrl: string;
+    title: string;
+    text: string;
+  } | null = null;
   private boardsCache: StoredBoardRecord[] = [];
   private aiSettings: WebAiProviderSettings = loadWebAiSettings();
   private activeTheme: ThemeId = loadWebTheme();
@@ -239,8 +246,25 @@ export class WebHostController {
   }
 
   private buildHostConfig(): HostConfigState {
+    if (this.remoteView) {
+      return {
+        modelLabel: 'Read-only Viewer',
+        modelAvailable: false,
+        isDemo: false,
+        maxConcurrentRequests: this.maxConcurrent,
+        lensPresets: DEFAULT_LENS_PRESETS,
+        theme: this.activeTheme,
+        providerId: 'demo',
+        hostKind: 'web',
+        readOnly: true,
+        boardTitle: this.remoteView.title,
+        fileBacked: false,
+        remoteSourceUrl: this.remoteView.sourceUrl,
+      };
+    }
+
     const external = this.resolveActiveExternalProvider();
-    let modelLabel = 'Demo / Offline Mock';
+    let modelLabel = 'Demo Mode (Offline)';
     let isDemo = true;
     let modelAvailable = true;
     let providerId = this.aiSettings.provider;
@@ -276,6 +300,27 @@ export class WebHostController {
       boardTitle: this.activeBoard?.name || 'Untitled Board',
       fileBacked: Boolean(this.activeFileHandle),
     };
+  }
+
+  private clearSrcQueryParam(): void {
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('src')) return;
+      url.searchParams.delete('src');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch {
+      // Ignore history API restrictions
+    }
+  }
+
+  private setSrcQueryParam(rawUrl: string): void {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('src', rawUrl);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch {
+      // Ignore history API restrictions
+    }
   }
 
   private broadcastConfig(): void {
@@ -333,6 +378,23 @@ export class WebHostController {
     const boards = await listStoredBoards();
     this.boardsCache = boards;
 
+    // Check for ?src=<url> public read-only canvas link before opening local workspace
+    let remoteBootError: string | null = null;
+    try {
+      const srcParam = new URLSearchParams(window.location.search).get('src')?.trim() || '';
+      if (srcParam) {
+        this.updateUiState({ boards: this.boardsCache });
+        const loaded = await this.openRemoteCanvasUrl(srcParam, { syncAddressBar: false });
+        if (loaded.ok) {
+          return;
+        }
+        remoteBootError = loaded.error;
+        this.clearSrcQueryParam();
+      }
+    } catch {
+      // Ignore malformed location URLs
+    }
+
     const firstVisit = isFirstWebVisit() && boards.length === 0;
     let board: StoredBoardRecord | null = null;
 
@@ -352,6 +414,7 @@ export class WebHostController {
     setActiveBoardId(board.id);
     this.activeBoard = board;
     this.activeFileHandle = null;
+    this.remoteView = null;
     this.lastCommittedText = board.text;
     this.undoStack = [];
     this.redoStack = [];
@@ -366,19 +429,19 @@ export class WebHostController {
     this.broadcastConfig();
     this.emit({ type: 'load', text: board.text, fitView: true });
 
-    if (pkce.handled && pkce.apiKey) {
+    if (remoteBootError) {
+      this.emit({ type: 'notify', message: remoteBootError });
+    } else if (pkce.handled && pkce.apiKey) {
       this.emit({
         type: 'notify',
-        message: 'Connected with OpenRouter! Real AI models are now active.',
+        message: 'Connected with OpenRouter! Live AI models are now active.',
       });
     } else if (pkce.handled && pkce.error) {
       this.emit({ type: 'notify', message: pkce.error });
     }
 
-    if (firstVisit) {
+    if (firstVisit && !remoteBootError) {
       markWebVisited();
-      // Prompt brand-new visitors to choose from the 3 interactive starter demos
-      this.emit({ type: 'openDemoPicker', welcome: true });
     }
   }
 
@@ -485,6 +548,7 @@ export class WebHostController {
   }
 
   private async handleEdit(text: string): Promise<void> {
+    if (this.remoteView) return;
     if (typeof text !== 'string' || text === this.lastCommittedText) return;
     const now = Date.now();
     if (this.lastCommittedText && now - this.lastUndoPushAt >= UNDO_GROUP_WINDOW_MS) {
@@ -755,7 +819,7 @@ export class WebHostController {
         viewerCss: assets.css,
         viewerJs: assets.js,
         logoDataUri: assets.logoDataUri,
-        version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.6',
+        version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.7',
       });
       const filename = suggestedName || `${slugifyExportFilename(boardTitle)}.html`;
       triggerBrowserDownload(filename, html, 'text/html;charset=utf-8');
@@ -786,6 +850,10 @@ export class WebHostController {
     }
     if (action === 'saveAs') {
       await this.saveAsLocalFile();
+      return;
+    }
+    if (action === 'cloneRemoteBoard') {
+      await this.cloneRemoteBoardToLocal();
       return;
     }
   }
@@ -822,7 +890,7 @@ export class WebHostController {
         message: `AI connected: ${getExternalProviderMeta(ext).label}.`,
       });
     } else if (next.provider === 'demo') {
-      this.emit({ type: 'notify', message: 'Switched to built-in Demo / Offline Mock mode.' });
+      this.emit({ type: 'notify', message: 'Switched to built-in Demo Mode (offline).' });
     }
   }
 
@@ -840,14 +908,130 @@ export class WebHostController {
   }
 
   openDemoPickerFromShell(): void {
+    if (this.remoteView) {
+      this.remoteView = null;
+      this.clearSrcQueryParam();
+      this.broadcastConfig();
+    }
     this.updateUiState({ boardsOpen: false });
     this.emit({ type: 'openDemoPicker', welcome: false });
+  }
+
+  async openRemoteCanvasUrl(
+    rawUrl: string,
+    options?: { syncAddressBar?: boolean }
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    const normalized = normalizeRemoteCanvasUrl(rawUrl);
+    if (!normalized.ok) {
+      return normalized;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
+    let text = '';
+    try {
+      const resp = await fetch(normalized.fetchUrl, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        return {
+          ok: false,
+          error: `Could not open that board (${resp.status} ${resp.statusText || 'Error'}). Check that the link points to a public .semcanvas file.`,
+        };
+      }
+      const lenHeader = Number(resp.headers.get('content-length') || 0);
+      if (lenHeader > MAX_REMOTE_CANVAS_BYTES) {
+        return {
+          ok: false,
+          error: 'That file is too large to open from a link (maximum 5 MB).',
+        };
+      }
+      text = await resp.text();
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return {
+          ok: false,
+          error: 'Loading that board timed out. Check the link and try again.',
+        };
+      }
+      return {
+        ok: false,
+        error:
+          'Could not fetch that link from the browser. Make sure the file is public and allows browser access (such as a public GitHub file link).',
+      };
+    } finally {
+      window.clearTimeout(timer);
+    }
+
+    if (text.length > MAX_REMOTE_CANVAS_BYTES) {
+      return {
+        ok: false,
+        error: 'That file is too large to open from a link (maximum 5 MB).',
+      };
+    }
+
+    const parsed = parseCanvasDocument(text);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        error: `That link did not return a valid .semcanvas file (${parsed.error}).`,
+      };
+    }
+
+    const normalizedText = serializeCanvas(parsed.doc);
+    this.remoteView = {
+      sourceUrl: normalized.displayUrl,
+      fetchUrl: normalized.fetchUrl,
+      title: normalized.suggestedTitle,
+      text: normalizedText,
+    };
+    this.activeFileHandle = null;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.lastCommittedText = normalizedText;
+
+    if (options?.syncAddressBar) {
+      this.setSrcQueryParam(normalized.displayUrl);
+    }
+
+    this.updateUiState({
+      boardsOpen: false,
+      activeBoardName: normalized.suggestedTitle,
+      fileBacked: false,
+    });
+    this.broadcastConfig();
+    this.emit({ type: 'load', text: normalizedText, fitView: true });
+    return { ok: true };
+  }
+
+  async cloneRemoteBoardToLocal(): Promise<void> {
+    if (!this.remoteView) return;
+    const { title, text } = this.remoteView;
+    const record = createNewBoardRecord(title || 'Shared Board', text);
+    await putStoredBoard(record);
+    this.remoteView = null;
+    this.activeBoard = record;
+    this.activeFileHandle = null;
+    setActiveBoardId(record.id);
+    this.lastCommittedText = text;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.clearSrcQueryParam();
+    await this.refreshBoardsCache();
+    this.broadcastConfig();
+    this.emit({
+      type: 'notify',
+      message: `Saved an editable copy ("${record.name}") to your browser.`,
+    });
   }
 
   async switchToBoard(boardId: string): Promise<void> {
     const found =
       this.boardsCache.find(b => b.id === boardId) || (await getStoredBoard(boardId));
     if (!found) return;
+    this.remoteView = null;
+    this.clearSrcQueryParam();
     this.activeBoard = found;
     this.activeFileHandle = null;
     setActiveBoardId(found.id);
@@ -863,6 +1047,8 @@ export class WebHostController {
     const nextNum = this.boardsCache.length + 1;
     const record = createNewBoardRecord(name || `Board ${nextNum}`, serializeCanvas(createEmptyCanvas()));
     await putStoredBoard(record);
+    this.remoteView = null;
+    this.clearSrcQueryParam();
     this.activeBoard = record;
     this.activeFileHandle = null;
     setActiveBoardId(record.id);
@@ -954,6 +1140,8 @@ export class WebHostController {
     const normalizedText = serializeCanvas(parsed.doc);
     const record = createNewBoardRecord(boardName || 'Imported Canvas', normalizedText);
     await putStoredBoard(record);
+    this.remoteView = null;
+    this.clearSrcQueryParam();
     this.activeBoard = record;
     this.activeFileHandle = handle;
     setActiveBoardId(record.id);

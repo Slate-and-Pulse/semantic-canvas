@@ -38,7 +38,7 @@ export function DemoSheet({
             </h3>
             <small>
               {isWelcomePrompt
-                ? 'Pick an interactive board to explore AI-generated semantic zoom, lenses, and 2D quadrants immediately — or start blank.'
+                ? 'Runs 100% locally in your browser — no account, no cloud database. Your boards stay on your device or in local .semcanvas files.'
                 : 'Load an interactive workspace to test zooming, lenses, grouping, 2D quadrants, and Markdown synthesis.'}
             </small>
           </div>

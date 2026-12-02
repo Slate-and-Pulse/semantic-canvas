@@ -1670,20 +1670,38 @@ export function App() {
         next.cards.push(card);
         return next;
       });
-      const nextScale = v.S < 1.55 ? 1.6 : v.S;
-      setView({
-        S: nextScale,
-        PX: window.innerWidth / 2 - (card.x + DEFAULT_CARD_WIDTH / 2) * nextScale,
-        PY: window.innerHeight / 2 - (card.y + 70) * nextScale,
-      });
-      window.setTimeout(() => {
-        const ta = document.querySelector<HTMLTextAreaElement>(
-          `textarea[data-card-id="${card.id}"]`
-        );
-        if (ta) {
-          ta.focus();
-        }
-      }, 30);
+      const isCompactViewport = window.innerWidth <= 720;
+      if (isCompactViewport) {
+        // Fit the card neatly inside narrow/mobile screens and open the responsive Reader editor
+        const fitScale = clamp((window.innerWidth - 32) / DEFAULT_CARD_WIDTH, 0.55, 1.0);
+        setView({
+          S: fitScale,
+          PX: window.innerWidth / 2 - (card.x + DEFAULT_CARD_WIDTH / 2) * fitScale,
+          PY: window.innerHeight / 2 - (card.y + 70) * fitScale,
+        });
+        setReaderCardId(card.id);
+        window.setTimeout(() => {
+          const ta = document.querySelector<HTMLTextAreaElement>(
+            '#reader-sheet textarea[data-reader-part="0"]'
+          );
+          if (ta) ta.focus();
+        }, 40);
+      } else {
+        const nextScale = v.S < 1.55 ? 1.6 : v.S;
+        setView({
+          S: nextScale,
+          PX: window.innerWidth / 2 - (card.x + DEFAULT_CARD_WIDTH / 2) * nextScale,
+          PY: window.innerHeight / 2 - (card.y + 70) * nextScale,
+        });
+        window.setTimeout(() => {
+          const ta = document.querySelector<HTMLTextAreaElement>(
+            `textarea[data-card-id="${card.id}"]`
+          );
+          if (ta) {
+            ta.focus();
+          }
+        }, 30);
+      }
     },
     [setView, updateDoc]
   );
@@ -3222,7 +3240,7 @@ export function App() {
           <h2>Semantic Canvas</h2>
           <p class="empty-lead">
             {isWebHost
-              ? 'Zoom out to see AI-generated concepts — zoom in to write full prose. Think spatially right in your browser or VS Code.'
+              ? 'Zoom out for AI-generated concepts, zoom in to write full notes. Runs 100% locally in your browser or local .semcanvas files — no account, no cloud database.'
               : 'Zoom out to see the big picture - zoom in to write full prose. Think spatially with your notes without leaving VS Code.'}
           </p>
           <div class="empty-uses">

@@ -19,10 +19,10 @@ function parseMeta(): EmbeddedViewerMeta {
       title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Semantic Canvas',
       theme: normalizeThemeId(parsed.theme),
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
-      version: typeof parsed.version === 'string' ? parsed.version : '0.2.6',
+      version: typeof parsed.version === 'string' ? parsed.version : '0.2.7',
     };
   } catch {
-    return { title: 'Semantic Canvas', theme: 'auto', exportedAt: '', version: '0.2.6' };
+    return { title: 'Semantic Canvas', theme: 'auto', exportedAt: '', version: '0.2.7' };
   }
 }
 

@@ -304,7 +304,7 @@ export const DEFAULT_LENS_PRESETS: LensPreset[] = [
     label: 'Skeptical Reviewer',
     prompt:
       'Adopt the analytical habit of a skeptical domain expert reviewing a claim. Accept the premise temporarily, then stress-test the reasoning: flag weak evidence, unstated assumptions, logical leaps, and the strongest objection.',
-    bestFor: 'Stress-testing claims, RFCs, research synthesis, and strategy memos',
+    bestFor: 'Stress-testing claims, proposals, research, and strategy memos',
   },
   {
     id: 'thoughtful-contrarian',

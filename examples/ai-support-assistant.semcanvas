@@ -1,0 +1,444 @@
+{
+  "schemaVersion": 2,
+  "canvasId": "cv_example_ai_support",
+  "goal": "Launch an AI customer support assistant that resolves 40% of routine questions accurately without risking wrong policy promises, privacy leaks, or runaway costs.",
+  "cards": [
+    {
+      "id": "c_mx64twc93vu7k0",
+      "kind": "note",
+      "x": 40,
+      "y": 40,
+      "groupId": "g_mx64twc913cxbt",
+      "title": "Answer Only from Approved Help Docs",
+      "summary": "Ground every AI reply strictly in our live Help Center with clickable citations so the assistant never invents policies.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twc948s7n6",
+          "text": "Letting a general AI model answer customer questions from memory creates an immediate **trust hazard**: it will politely invent refund windows, plan limits, or product features that do not exist.\n\nInstead, restrict the assistant to retrieve passages only from our **published Help Center and pricing pages**, and attach a clickable source link beneath every claim so customers and support agents can verify answers in one click.\n\n- Target median reply speed under `2 seconds` from question to first sentence\n- Refresh the search index within `10 minutes` whenever a help article is edited\n- Track citation click-through and \"Solved my issue\" feedback per article"
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 480,
+      "lenses": [
+        {
+          "id": "ln_mx64twc95gzpd2",
+          "presetId": "skeptical-reviewer",
+          "label": "Skeptical Reviewer",
+          "prompt": "Adopt the analytical habit of a skeptical domain expert reviewing a claim. Flag weak evidence, unstated assumptions, logical leaps, and the strongest objection.",
+          "title": "Outdated Help Articles Still Produce Wrong Answers",
+          "summary": "Citing our Help Center stops pure hallucination, but every stale or contradictory policy article now gets broadcast at scale.",
+          "body": "Support teams often know informally that a pricing rule changed last month even when the public article has not been updated yet. Before launching the assistant, audit the top 50 support articles for outdated numbers and assign clear article owners.",
+          "keyPoints": [
+            "AI amplifies existing documentation gaps immediately",
+            "Audit top 50 help articles before turning the assistant on for all customers"
+          ]
+        },
+        {
+          "id": "ln_mx64twc96i9f04",
+          "presetId": "seasoned-practitioner",
+          "label": "Seasoned Practitioner",
+          "prompt": "Test this idea against reality: identify operational friction, hidden constraints, edge cases, and resource bottlenecks.",
+          "title": "Keep Sync Fast or Agents Lose Trust on Day One",
+          "summary": "If a support lead fixes a wrong policy doc and the bot keeps repeating the old answer for 24 hours, the team will shut it off.",
+          "body": "Overnight batch refreshes fail during fast-moving promotions or service incidents. Wire a simple \"Update AI Index\" trigger whenever an article is published so corrections go live within minutes, not tomorrow morning.",
+          "keyPoints": [
+            "Trigger index refresh automatically on article publish",
+            "Give support leads a one-click way to pin temporary outage notices"
+          ]
+        },
+        {
+          "id": "ln_mx64twc97vh4xk",
+          "presetId": "systems-thinker",
+          "label": "Systems Thinker",
+          "prompt": "Zoom out to trace dependencies, feedback loops, incentives, and unintended second-order effects 6 to 12 months downstream.",
+          "title": "Documentation Quality Becomes Support Quality",
+          "summary": "Within six months, every unanswered AI question becomes a live roadmap of what is confusing in the product or docs.",
+          "body": "Instead of treating the assistant as a ticket-deflection wall, feed its weekly \"could not answer confidently\" log directly to Product and Documentation leads. Fixing the top 5 recurring confusions permanently reduces both AI load and human tickets.",
+          "keyPoints": [
+            "Turn unanswered assistant queries into a weekly product-clarity report",
+            "Reward support teams for improving root docs, not just closing chats"
+          ]
+        },
+        {
+          "id": "ln_mx64twc98x4fry",
+          "presetId": "curious-9yo",
+          "label": "Curious 9-Year-Old",
+          "prompt": "Adopt the analytical habit of a relentlessly curious 9-year-old asking \"why does that have to be true?\" repeatedly.",
+          "title": "Do Customers Want Chat, or Just Better Search?",
+          "summary": "If 70% of questions are \"Where is my invoice?\", an instant search bar with direct buttons beats a back-and-forth chat.",
+          "body": "A chat window adds typing friction and waiting time when someone just wants a billing link or password reset. Test whether smart search suggestions with direct action buttons solve the top 10 questions faster — and reserve the AI chat for multi-step troubleshooting.",
+          "keyPoints": [
+            "Measure whether direct quick-links outperform chat for simple requests",
+            "Use AI where combining multiple rules actually saves the customer time"
+          ]
+        }
+      ],
+      "attributes": {
+        "role": "Core Design",
+        "accent": "teal"
+      }
+    },
+    {
+      "id": "c_mx64twca9mhgvy",
+      "kind": "note",
+      "x": 580,
+      "y": 40,
+      "groupId": "g_mx64twc913cxbt",
+      "title": "Confidence Bar & Strict Refusal Rule",
+      "summary": "When confidence is low — especially on refunds, cancellations, or billing disputes — refuse to guess and escalate cleanly.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twcaah5fsq",
+          "text": "A confident wrong answer damages customer loyalty far more than saying \"Let me connect you with a specialist.\"\n\nRequire a **high confidence match** before generating a direct answer. For high-stakes topics (billing disputes, account deletion, security reports, or legal questions), skip automated advice and route directly to a human specialist with the relevant help links attached."
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 440,
+      "attributes": {
+        "role": "Safety Rule",
+        "accent": "blue"
+      }
+    },
+    {
+      "id": "c_mx64twcabz0f7m",
+      "kind": "unfold",
+      "x": 1120,
+      "y": 40,
+      "groupId": null,
+      "title": "Wrong Refund Promise Goes Viral",
+      "summary": "If a customer coaxes the assistant into promising an unauthorized refund, the company still wears the public backlash.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twcacv4xrs",
+          "text": "Users routinely test support bots with clever prompts trying to extract free credits or discounts. Keep all refunds, plan changes, and exceptions strictly behind human approval — never let the assistant commit to financial terms."
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 340,
+      "attributes": {
+        "role": "Failure Mode",
+        "accent": "rose"
+      },
+      "unfoldMeta": {
+        "parentCardId": "c_mx64twc93vu7k0",
+        "mode": "stress_test"
+      }
+    },
+    {
+      "id": "c_mx64twcadiiv8p",
+      "kind": "unfold",
+      "x": 1120,
+      "y": 270,
+      "groupId": null,
+      "title": "Outage Traffic Multiplies AI Costs",
+      "summary": "During a service outage, support volume can jump 10× in an hour and burn the monthly AI budget answering the same question.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twcaeneu4e",
+          "text": "Add a cached \"Active Incident Banner\" switch at the top of the widget and a daily AI spend cap so a major outage serves an instant free status update instead of thousands of redundant AI calls."
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 340,
+      "attributes": {
+        "role": "Cost Risk",
+        "accent": "amber"
+      },
+      "unfoldMeta": {
+        "parentCardId": "c_mx64twc93vu7k0",
+        "mode": "stress_test"
+      }
+    },
+    {
+      "id": "c_mx64twcafevgcj",
+      "kind": "bridge",
+      "x": 40,
+      "y": 420,
+      "groupId": null,
+      "title": "Seamless Human Handoff with Context",
+      "summary": "Pass a crisp 3-bullet summary, customer tier, and steps already tried straight into the human agent queue on escalation.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twcag15909",
+          "text": "The #1 reason people hate support bots is getting transferred to a human and having to **repeat their entire story from scratch**.\n\nModel every escalation as a clean handoff:\n\n`Customer Question -> Tried Steps -> 3-Bullet Agent Brief`\n\nWhen the assistant escalates, the support agent opens the ticket with the customer plan, order ID, and exact failed step already summarized — cutting human resolution time in half."
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 480,
+      "lenses": [
+        {
+          "id": "ln_mx64twcah8eb2r",
+          "presetId": "thoughtful-contrarian",
+          "label": "Thoughtful Contrarian",
+          "prompt": "Step outside the framing and build the strongest, most charitable case for the opposite conclusion.",
+          "title": "Let VIP & Frustrated Customers Skip the Bot",
+          "summary": "Making top-tier accounts or visibly angry users pass through an AI filter first risks losing renewals over a $0.05 chat.",
+          "body": "Even a great handoff still feels like an obstacle when a customer is already frustrated or paying for priority support. Offer an immediate \"Talk to a person\" button for enterprise accounts and anyone who clicks \"Not helpful\" once.",
+          "keyPoints": [
+            "Never trap paying priority customers inside an automated loop",
+            "Keep a visible human-escape hatch after a single unhelpful reply"
+          ]
+        },
+        {
+          "id": "ln_mx64twcaizx86b",
+          "presetId": "patient-teacher",
+          "label": "Patient Teacher",
+          "prompt": "Translate dense or abstract notes into an intuitive mental model or concrete example.",
+          "title": "Think of It Like a Hospital Triage Nurse",
+          "summary": "The assistant gathers clear symptoms and handles routine care, then hands a neat chart straight to the doctor.",
+          "body": "A great support assistant works like a triage desk: simple questions get answered on the spot, and complex cases arrive at the human specialist with the background, account details, and tried steps already written neatly at the top of the chart.",
+          "keyPoints": [
+            "Patients never have to repeat their history twice",
+            "Specialists spend time solving, not re-asking basic questions"
+          ]
+        }
+      ],
+      "attributes": {
+        "role": "Bridge",
+        "accent": "purple"
+      },
+      "bridgeMeta": {
+        "fromCardId": "c_mx64twc93vu7k0",
+        "toCardId": "c_mx64twcaj0bfa1",
+        "relation": "protects customer trust"
+      }
+    },
+    {
+      "id": "c_mx64twcaj0bfa1",
+      "kind": "note",
+      "x": 580,
+      "y": 540,
+      "groupId": "g_mx64twc9230xu9",
+      "title": "Customer Privacy & Data Boundaries",
+      "summary": "Mask sensitive account details before calling AI models and verify zero-training guarantees for business customers.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twcakin720",
+          "text": "Customers routinely paste credit card digits, phone numbers, or private account links directly into support chat.\n\nAutomatically strip payment numbers and passwords before any text leaves our server, confirm **zero model-training retention** with our AI provider, and let enterprise admins opt out of AI support in workspace settings."
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 440,
+      "attributes": {
+        "role": "Trust Risk",
+        "accent": "rose"
+      }
+    },
+    {
+      "id": "c_mx64twcalxii62",
+      "kind": "note",
+      "x": 1080,
+      "y": 540,
+      "groupId": "g_mx64twc9230xu9",
+      "title": "Instant Fallback to Guided Search",
+      "summary": "If the AI provider slows past 3 seconds or goes down, switch quietly to fast Help Center search and direct ticket submission.",
+      "summaryPinned": false,
+      "status": "ready",
+      "parts": [
+        {
+          "id": "p_mx64twcama0vn5",
+          "text": "External AI outages should never break customer support. If response latency passes `3 seconds` or error rates spike above 5%, fail over automatically to instant keyword search plus our standard contact form until service recovers."
+        }
+      ],
+      "source": null,
+      "svg": null,
+      "width": 400,
+      "attributes": {
+        "role": "Mitigation",
+        "accent": "amber"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "g_mx64twc913cxbt",
+      "label": "Core Design & Accuracy",
+      "kind": "theme",
+      "overview": "Grounding replies strictly in live Help Center articles with clear refusal rules.",
+      "cardIds": [
+        "c_mx64twc93vu7k0",
+        "c_mx64twca9mhgvy"
+      ],
+      "source": null
+    },
+    {
+      "id": "g_mx64twc9230xu9",
+      "label": "Privacy, Cost & Fallback",
+      "kind": "theme",
+      "overview": "Protecting sensitive customer data and keeping support online during AI slowdowns.",
+      "cardIds": [
+        "c_mx64twcaj0bfa1",
+        "c_mx64twcalxii62"
+      ],
+      "source": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_mx64twcantd15s",
+      "from": "c_mx64twc93vu7k0",
+      "to": "c_mx64twcabz0f7m",
+      "kind": "stress_test",
+      "style": "dashed",
+      "label": "stress-test"
+    },
+    {
+      "id": "e_mx64twcao2gcqg",
+      "from": "c_mx64twc93vu7k0",
+      "to": "c_mx64twcadiiv8p",
+      "kind": "stress_test",
+      "style": "dashed",
+      "label": "stress-test"
+    },
+    {
+      "id": "e_mx64twcap4c72a",
+      "from": "c_mx64twc93vu7k0",
+      "to": "c_mx64twcafevgcj",
+      "kind": "bridge",
+      "style": "dashed",
+      "label": "passes summary & links"
+    },
+    {
+      "id": "e_mx64twcaqwkddg",
+      "from": "c_mx64twcafevgcj",
+      "to": "c_mx64twcaj0bfa1",
+      "kind": "bridge",
+      "style": "dashed",
+      "label": "keeps data redacted"
+    },
+    {
+      "id": "e_mx64twcarabrnk",
+      "from": "c_mx64twca9mhgvy",
+      "to": "c_mx64twcalxii62",
+      "kind": "manual",
+      "style": "solid",
+      "label": "routes safely on timeout"
+    }
+  ],
+  "views": [
+    {
+      "id": "view-default",
+      "name": "Decision Map",
+      "kind": "freeform",
+      "positions": {
+        "c_mx64twc93vu7k0": {
+          "x": 40,
+          "y": 40
+        },
+        "c_mx64twca9mhgvy": {
+          "x": 580,
+          "y": 40
+        },
+        "c_mx64twcabz0f7m": {
+          "x": 1120,
+          "y": 40
+        },
+        "c_mx64twcadiiv8p": {
+          "x": 1120,
+          "y": 270
+        },
+        "c_mx64twcafevgcj": {
+          "x": 40,
+          "y": 420
+        },
+        "c_mx64twcaj0bfa1": {
+          "x": 580,
+          "y": 540
+        },
+        "c_mx64twcalxii62": {
+          "x": 1080,
+          "y": 540
+        }
+      },
+      "accents": {
+        "c_mx64twc93vu7k0": "teal",
+        "c_mx64twca9mhgvy": "blue",
+        "c_mx64twcabz0f7m": "rose",
+        "c_mx64twcadiiv8p": "amber",
+        "c_mx64twcafevgcj": "purple",
+        "c_mx64twcaj0bfa1": "rose",
+        "c_mx64twcalxii62": "amber"
+      },
+      "roles": {
+        "c_mx64twc93vu7k0": "Core Design",
+        "c_mx64twca9mhgvy": "Safety Rule",
+        "c_mx64twcabz0f7m": "Failure Mode",
+        "c_mx64twcadiiv8p": "Cost Risk",
+        "c_mx64twcafevgcj": "Bridge",
+        "c_mx64twcaj0bfa1": "Trust Risk",
+        "c_mx64twcalxii62": "Mitigation"
+      }
+    },
+    {
+      "id": "view-demo-tactical-structural",
+      "name": "Quick Guardrail ↔ Long-Term",
+      "kind": "axis",
+      "positions": {
+        "c_mx64twc93vu7k0": {
+          "x": 1996,
+          "y": 0
+        },
+        "c_mx64twca9mhgvy": {
+          "x": 1109,
+          "y": 0
+        },
+        "c_mx64twcabz0f7m": {
+          "x": 1552,
+          "y": 492
+        },
+        "c_mx64twcadiiv8p": {
+          "x": 665,
+          "y": 400
+        },
+        "c_mx64twcafevgcj": {
+          "x": 2356,
+          "y": 550
+        },
+        "c_mx64twcaj0bfa1": {
+          "x": 2661,
+          "y": 0
+        },
+        "c_mx64twcalxii62": {
+          "x": 333,
+          "y": 0
+        }
+      },
+      "accents": {
+        "c_mx64twc93vu7k0": "teal",
+        "c_mx64twca9mhgvy": "blue",
+        "c_mx64twcabz0f7m": "rose",
+        "c_mx64twcadiiv8p": "amber",
+        "c_mx64twcafevgcj": "purple",
+        "c_mx64twcaj0bfa1": "rose",
+        "c_mx64twcalxii62": "amber"
+      },
+      "axis": {
+        "x0": 0,
+        "x1": 3212,
+        "y": -64,
+        "low": "Quick Guardrail (Ship Week 1)",
+        "high": "Long-Term Architecture Bet"
+      }
+    }
+  ],
+  "activeViewId": "view-default",
+  "history": []
+}

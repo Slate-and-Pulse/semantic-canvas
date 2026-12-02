@@ -23,7 +23,7 @@ export interface QueueJobInfo {
   startedAt: number;
 }
 
-export type WebShellAction = 'openFile' | 'saveAs' | 'openBoards' | 'newBoard';
+export type WebShellAction = 'openFile' | 'saveAs' | 'openBoards' | 'newBoard' | 'cloneRemoteBoard';
 
 export interface HostConfigState {
   modelLabel: string;
@@ -37,6 +37,7 @@ export interface HostConfigState {
   readOnly?: boolean;
   boardTitle?: string;
   fileBacked?: boolean;
+  remoteSourceUrl?: string;
 }
 
 export type WebviewToHostMessage =

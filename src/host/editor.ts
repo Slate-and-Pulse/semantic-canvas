@@ -263,7 +263,7 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
               viewerCss: dec.decode(viewerCssBytes),
               viewerJs: dec.decode(viewerJsBytes),
               logoDataUri,
-              version: extPkg?.version || '0.2.6',
+              version: extPkg?.version || '0.2.7',
             });
             await vscode.workspace.fs.writeFile(targetUri, new TextEncoder().encode(html));
             vscode.window.showInformationMessage(

@@ -30,9 +30,9 @@ window.__hostDoc = JSON.stringify({
 function demoReply(prompt) {
   if (prompt.includes('collaborative thinking and debate partner')) {
     return JSON.stringify({
-      reply: '**Strongest counterargument:** pure async defaults can hide early misalignment.\\n\\n- **Risk:** ambiguous specs drift for days before review.\\n- **Guardrail:** pair written RFCs with a 15-min \`sync-check\` on high-uncertainty decisions.',
+      reply: '**Strongest counterargument:** pure async defaults can hide early misalignment.\\n\\n- **Risk:** ambiguous proposals drift for days before review.\\n- **Guardrail:** pair written proposals with a 15-min \`alignment check\` on high-uncertainty decisions.',
       suggestedTitle: 'Hidden Misalignment Risk',
-      suggestedSummary: 'Pure async defaults can delay spotting ambiguous specs unless paired with crisp sync checkpoints.',
+      suggestedSummary: 'Pure async defaults can delay spotting ambiguous proposals unless paired with crisp alignment checkpoints.',
       followUps: ['Which decisions need sync?', 'How do we measure drift?']
     });
   }
@@ -105,7 +105,7 @@ window.acquireVsCodeApi = () => ({
         window.postMessage({
           type: 'config',
           config: {
-            modelLabel: 'Demo / Offline Mock',
+            modelLabel: 'Demo Mode (Offline)',
             modelAvailable: true,
             isDemo: true,
             maxConcurrentRequests: 3,
@@ -438,17 +438,17 @@ async function recordListImportAndQuadrants(browser, tmpRoot) {
   await rec.hold(6);
 
   // Trigger Markdown checklist import via host message (same as pasting/importing a .md checklist)
-  const mdList = `# Launch Checklist
+  const mdList = `# Q3 Product Roadmap
 
-## Ship Blockers
-- [ ] Fix checkout latency spike on Android
-- [ ] Audit API rate limits for billing webhooks
-- [x] Rotate production OAuth signing keys
+## Launch Must-Haves
+- [ ] Speed up mobile checkout on Android
+- [ ] Prevent duplicate billing charges on traffic spikes
+- [x] Upgrade account sign-out across devices
 
-## Launch Polish
-- [ ] Write concise v0.2.5 changelog & demos
-- [ ] Add interactive onboarding checklist
-- [x] Verify Warm Editorial & Dark theme contrast
+## Growth & Adoption
+- [ ] Simplify first-time setup guide
+- [ ] Record 20-second product launch clips
+- [x] Improve Light & Dark readability
 `;
 
   await page.evaluate(text => {
@@ -456,8 +456,8 @@ async function recordListImportAndQuadrants(browser, tmpRoot) {
       {
         type: 'importText',
         text,
-        name: 'launch-tasks.md',
-        src: { type: 'file', uri: 'launch-tasks.md', title: 'launch-tasks.md' },
+        name: 'q3-roadmap.md',
+        src: { type: 'file', uri: 'q3-roadmap.md', title: 'q3-roadmap.md' },
       },
       '*'
     );

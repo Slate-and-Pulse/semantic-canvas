@@ -162,7 +162,8 @@ export function ConnectAiModal({
           <div>
             <h1 id="connect-ai-title">Connect AI Engine</h1>
             <p class="web-modal-sub">
-              Browser-direct BYOK with zero server proxy. Keys stay strictly in your local browser storage.
+              Connect your own AI key directly from your browser. Your keys stay private on this
+              device and never touch our servers.
             </p>
           </div>
           <button
@@ -178,13 +179,13 @@ export function ConnectAiModal({
         <div id="web-copilot-callout" class="web-copilot-banner">
           <div class="web-copilot-copy">
             <div class="web-copilot-title-row">
-              <span class="web-rec-badge">Recommended · Zero API keys</span>
+              <span class="web-rec-badge">Recommended · No API keys</span>
               <strong>Already have GitHub Copilot?</strong>
             </div>
             <p>
               Install Semantic Canvas in VS Code to run Claude, GPT, and Gemini on the exact same{' '}
-              <code>.semcanvas</code> files using your existing Copilot access — with zero API keys
-              and full Git versioning.
+              <code>.semcanvas</code> files using your existing Copilot access — with no API keys
+              and full Git history.
             </p>
           </div>
           <div class="web-copilot-actions">
@@ -219,7 +220,7 @@ export function ConnectAiModal({
 
         <form class="web-ai-form" onSubmit={handleSubmit}>
           <fieldset class="web-provider-fieldset">
-            <legend>Or connect directly in your browser (BYOK)</legend>
+            <legend>Or connect your own AI key</legend>
             <div class="web-provider-tabs">
               {PROVIDER_TABS.map(tab => {
                 const isSelected = provider === tab.id;
@@ -249,10 +250,10 @@ export function ConnectAiModal({
 
           {provider === 'demo' ? (
             <div class="web-demo-note">
-              <strong>Offline Demo Provider</strong>
+              <strong>Demo Mode (Offline)</strong>
               <p>
                 Explore Optical Semantic Zoom, Lenses, Unfold, 2D Quadrants, and Ask &amp; Debate
-                instantly using built-in deterministic responses — zero account or API key required.
+                instantly using built-in sample responses — no account or API key needed.
               </p>
             </div>
           ) : (
@@ -262,9 +263,8 @@ export function ConnectAiModal({
                 <p class="web-provider-desc">
                   {externalId === 'gemini' ? (
                     <>
-                      Easiest way to try real AI in the browser: Google AI Studio offers a free
-                      personal API key with no credit card required (calls Google directly from your
-                      browser).{' '}
+                      Easiest way to try live AI in your browser: Google AI Studio offers a free
+                      personal API key with no credit card required.{' '}
                       <a href={meta.keyHelpUrl} target="_blank" rel="noopener noreferrer">
                         Create free Gemini key ↗
                       </a>
@@ -282,8 +282,8 @@ export function ConnectAiModal({
                 {externalId === 'openrouter' && (
                   <div class="web-or-helper">
                     <span>
-                      Already have an OpenRouter account? Sign in to import a scoped key, or set
-                      model to <code>openrouter/free</code> for free-tier models.
+                      Already use OpenRouter? Sign in to connect automatically, or enter{' '}
+                      <code>openrouter/free</code> as the model to try free models.
                     </span>
                     <button
                       type="button"
@@ -299,7 +299,7 @@ export function ConnectAiModal({
 
                 {externalId === 'openai-compatible' && (
                   <div class="web-field">
-                    <label htmlFor="web-ai-baseurl">Endpoint Base URL</label>
+                    <label htmlFor="web-ai-baseurl">Local server URL</label>
                     <input
                       id="web-ai-baseurl"
                       name="baseUrl"
@@ -312,7 +312,7 @@ export function ConnectAiModal({
                       onInput={e => setBaseUrl(e.currentTarget.value)}
                     />
                     <span class="web-field-hint">
-                      For Ollama in a browser, start Ollama with{' '}
+                      Using Ollama in a browser? Start it with{' '}
                       <code>OLLAMA_ORIGINS=https://semcanvas.com</code> (or <code>*</code>).
                     </span>
                   </div>
@@ -372,7 +372,7 @@ export function ConnectAiModal({
 
                 <div class="web-model-grid">
                   <div class="web-field">
-                    <label htmlFor="web-ai-smart">Primary reasoning model</label>
+                    <label htmlFor="web-ai-smart">Main AI model</label>
                     <input
                       id="web-ai-smart"
                       name="smartModel"

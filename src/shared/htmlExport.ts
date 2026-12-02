@@ -89,7 +89,7 @@ export function buildInteractiveHtml(opts: InteractiveHtmlExportOptions): string
   const schemeContent = preset.scheme === 'auto' ? 'light dark' : preset.scheme;
   const htmlThemeAttr = theme === 'auto' ? '' : ` data-theme="${escapeHtmlText(theme)}"`;
   const cleanTitle = (opts.title || '').trim().slice(0, 120) || 'Semantic Canvas';
-  const version = (opts.version || '0.2.6').trim();
+  const version = (opts.version || '0.2.7').trim();
 
   const meta: EmbeddedViewerMeta = {
     title: cleanTitle,
