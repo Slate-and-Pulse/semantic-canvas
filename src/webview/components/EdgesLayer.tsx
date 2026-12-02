@@ -32,6 +32,7 @@ export interface EdgesLayerProps {
   showGroupBoxes?: boolean;
   viewportBounds?: WorldBounds | null;
   hideLinks?: boolean;
+  focusOnlyLinks?: boolean;
   hoveredCardId: string | null;
   dropGroupId?: string | null;
   selectedIds: Set<string>;
@@ -53,6 +54,7 @@ export function EdgesLayer({
   showGroupBoxes = true,
   viewportBounds,
   hideLinks = false,
+  focusOnlyLinks = false,
   hoveredCardId,
   dropGroupId = null,
   selectedIds,
@@ -107,8 +109,9 @@ export function EdgesLayer({
           );
         })}
 
-      {/* Subtle sibling tray visually uniting cards from the same Unfold/Stress-Test */}
+      {/* Subtle sibling tray visually uniting cards from the same Unfold/Stress-Test (hidden on 2D/1D spatial grids) */}
       {!collapsed &&
+        showGroupBoxes &&
         [...siblingsByParent.entries()].map(([parentId, siblings]) => {
           if (siblings.length < 2) return null;
           let x0 = Infinity;
@@ -247,6 +250,7 @@ export function EdgesLayer({
             hoveredCardId === to.id ||
             selectedIds.has(from.id) ||
             selectedIds.has(to.id);
+          if (focusOnlyLinks && !active) return null;
           const cls = [
             'edge-curve',
             edge.style === 'dashed' ? 'edge-dashed' : '',
@@ -281,13 +285,13 @@ export function EdgesLayer({
                 class={active ? 'edge-port-active' : 'edge-port'}
                 cx={curve.x1}
                 cy={curve.y1}
-                r={active ? 3.5 : 2.5}
+                r={active ? 3 : 2}
               />
               <circle
                 class={active ? 'edge-port-active' : 'edge-port'}
                 cx={curve.x2}
                 cy={curve.y2}
-                r={active ? 3.5 : 2.5}
+                r={active ? 3 : 2}
               />
               {active && edge.label && !isEdgeHovered && (
                 <text class="edge-label" x={curve.mx} y={curve.my - 6} text-anchor="middle">

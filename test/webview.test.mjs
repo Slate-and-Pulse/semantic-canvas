@@ -1225,11 +1225,11 @@ const defaultConfig = {
   await page.click('[data-load-demo="tasks"]');
   await page.waitForTimeout(100);
   ok(
-    'loading Tasks demo populates 8 wide stacked task cards with dependency edges, lenses, and Effort x Impact Saved View',
+    'loading Tasks demo populates 9 wide stacked bakery task cards with dependency edges, lenses, and Effort x Impact Saved View',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
       return (
-        d.cards.length === 8 &&
+        d.cards.length === 9 &&
         d.groups.length === 2 &&
         d.edges.length >= 3 &&
         d.cards.every(c => Boolean(c.attributes?.accent) && (c.width || 0) >= 500) &&
@@ -1238,19 +1238,19 @@ const defaultConfig = {
     })
   );
 
-  // Switching to the Effort x Impact 2D Quadrant hides tangled group boxes / Distill pills & keeps all 8 cards visible when zoomed out
+  // Switching to the Effort x Impact 2D Quadrant hides tangled group boxes / Distill pills & keeps all 9 cards visible when zoomed out
   await page.click('[data-view-select="view-demo-effort-impact"]');
   await page.waitForTimeout(80);
   await page.evaluate(() => window.__SC__.setView({ S: 0.42, PX: 40, PY: 60 }));
   await page.waitForTimeout(80);
   ok(
-    '2D Quadrant view hides tangled group boxes and floating Distill pills while keeping all 8 cards visible when zoomed out',
+    '2D Quadrant view hides tangled group boxes and floating Distill pills while keeping all 9 cards visible when zoomed out',
     await page.evaluate(() => ({
       hasQuadrant: Boolean(document.querySelector('[data-quadrant-visual="1"]')),
       groupBoxes: document.querySelectorAll('#lk rect.gb').length,
       distillBtns: document.querySelectorAll('.group-distill-btn').length,
       visibleCards: document.querySelectorAll('.card').length,
-    })).then(r => r.hasQuadrant && r.groupBoxes === 0 && r.distillBtns === 0 && r.visibleCards === 8)
+    })).then(r => r.hasQuadrant && r.groupBoxes === 0 && r.distillBtns === 0 && r.visibleCards === 9)
   );
   await page.click('[data-view-select="view-default"]');
   await page.waitForTimeout(80);
@@ -1303,7 +1303,7 @@ const defaultConfig = {
   await page.click('[data-load-demo="architecture"]');
   await page.waitForTimeout(100);
   ok(
-    'loading AI Support Assistant demo populates 7 cards, unfolded Stress-Test tray, Human Handoff bridge, 6 lenses, goal, and 1D Quick Guardrail <-> Long-Term axis',
+    'loading Online Store App demo populates 7 cards, unfolded Stress-Test tray, Order Tracking bridge, 6 lenses, goal, and 1D Quick Launch <-> Long-Term Scale axis',
     await page.evaluate(() => {
       const d = window.__SC__.getDoc();
       const totalLenses = d.cards.reduce((sum, c) => sum + (c.lenses?.length || 0), 0);
@@ -1314,7 +1314,7 @@ const defaultConfig = {
         d.cards.some(c => c.kind === 'bridge') &&
         d.cards.filter(c => c.kind === 'unfold').length === 2 &&
         totalLenses >= 6 &&
-        Boolean(d.views?.some(v => v.kind === 'axis' && v.name.includes('Quick Guardrail')))
+        Boolean(d.views?.some(v => v.kind === 'axis' && v.name.includes('Quick Launch')))
       );
     })
   );

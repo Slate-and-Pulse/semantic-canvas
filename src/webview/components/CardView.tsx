@@ -4,7 +4,7 @@ import { ParsedUnfoldItem, splitSentences } from '../../shared/parsers';
 import { Card, LensPreset, SemanticAccent, UnfoldMode } from '../../shared/schema';
 import { Icon } from '../icons';
 import { DEFAULT_CARD_WIDTH } from '../layout';
-import { MarkdownView } from '../markdown';
+import { MarkdownView, toggleMarkdownTaskLine } from '../markdown';
 import { LensPicker } from './LensPicker';
 import { PreviewDrawer } from './PreviewDrawer';
 
@@ -53,6 +53,7 @@ export interface CardViewProps {
   pendingContinuation: PendingContinuation | null;
   branchChildCount: number;
   groupLabel: string | null;
+  hideGroupChip?: boolean;
   hasSemanticLinks: boolean;
   highlightedSentence: number | null;
   backLabel: string | null;
@@ -877,7 +878,7 @@ export function CardView(props: CardViewProps) {
                 {card.attributes.role}
               </i>
             )}
-            {props.groupLabel && !props.isArrangeMode && (
+            {props.groupLabel && !props.hideGroupChip && !props.isArrangeMode && (
               <i class="chip-action">
                 <span>{props.groupLabel}</span>
                 {!props.readOnly && (
@@ -999,12 +1000,64 @@ export function CardView(props: CardViewProps) {
 
           {!activeLens &&
             level === 2 &&
-            card.parts.map((part, idx) =>
-              props.readOnly ? (
-                <div key={part.id} class="viewer-part-prose selectable">
-                  <MarkdownView text={part.text} />
-                </div>
-              ) : (
+            card.parts.map((part, idx) => {
+              const showEditor =
+                !props.readOnly &&
+                !props.isArrangeMode &&
+                (editingPartIdx === idx || !part.text.trim());
+              if (!showEditor) {
+                return (
+                  <div
+                    key={part.id}
+                    class={`viewer-part-prose card-md-preview selectable${activePartIds.has(part.id) ? ' hl' : ''}`}
+                    data-card-prose={card.id}
+                    data-part-idx={idx}
+                    title={props.readOnly || props.isArrangeMode ? undefined : 'Click to edit note'}
+                    onPointerDown={e => {
+                      if (!props.readOnly && !props.isArrangeMode) e.stopPropagation();
+                    }}
+                    onClick={e => {
+                      if (props.readOnly || props.isArrangeMode) return;
+                      const target = e.target as HTMLElement | null;
+                      if (target?.closest('a, input, label.md-task-label, button')) return;
+                      const sel = window.getSelection()?.toString();
+                      if (sel && sel.length > 0) return;
+                      e.stopPropagation();
+                      setEditingPartIdx(idx);
+                      window.setTimeout(() => {
+                        const ta = elRef.current?.querySelector<HTMLTextAreaElement>(
+                          `textarea[data-card-id="${card.id}"][data-i="${idx}"]`
+                        );
+                        if (ta) {
+                          ta.focus();
+                          ta.selectionStart = ta.selectionEnd = ta.value.length;
+                        }
+                      }, 0);
+                    }}
+                  >
+                    {!props.readOnly && !props.isArrangeMode && (
+                      <span class="card-md-edit-hint" aria-hidden="true">
+                        <Icon name="edit" size={11} /> Edit
+                      </span>
+                    )}
+                    <MarkdownView
+                      text={part.text}
+                      onToggleTask={
+                        props.readOnly || props.isArrangeMode
+                          ? undefined
+                          : lineIdx => {
+                              const next = toggleMarkdownTaskLine(part.text, lineIdx);
+                              if (next !== part.text) {
+                                props.onPartTextChange(card.id, idx, next);
+                                props.onPartTextBlur(card.id);
+                              }
+                            }
+                      }
+                    />
+                  </div>
+                );
+              }
+              return (
                 <div key={part.id} class="edit-ta-wrap">
                   <textarea
                     data-i={idx}
@@ -1020,6 +1073,7 @@ export function CardView(props: CardViewProps) {
                     }}
                     onKeyDown={e => {
                       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        if (e.isComposing || e.keyCode === 229) return;
                         e.preventDefault();
                         e.currentTarget.blur();
                       }
@@ -1031,6 +1085,7 @@ export function CardView(props: CardViewProps) {
                   />
                   {!props.isArrangeMode && editingPartIdx === idx && (
                     <div class="edit-done-row">
+                      <span class="edit-md-hint">Markdown · Ctrl+Enter</span>
                       <button
                         type="button"
                         class="edit-done-btn"
@@ -1048,8 +1103,8 @@ export function CardView(props: CardViewProps) {
                     </div>
                   )}
                 </div>
-              )
-            )}
+              );
+            })}
 
           {/* Persisted Collapsible Child Branch toggle */}
           {props.branchChildCount > 0 && (

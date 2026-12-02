@@ -593,6 +593,203 @@ async function run() {
     await mobilePage.fill('#reader-sheet textarea[data-reader-part="0"]', 'Mobile note captured smoothly.');
     await mobilePage.click('[data-reader-close="1"]');
 
+    // v0.2.8: Mobile AboutModal must fit strictly within 390x844 viewport with Beta badge & feedback link
+    await mobilePage.click('#brand-btn');
+    await mobilePage.waitForSelector('#about-sheet', { timeout: 5000 });
+    const mobileAbout = await mobilePage.evaluate(() => {
+      const el = document.getElementById('about-sheet');
+      const r = el.getBoundingClientRect();
+      return {
+        x: r.x,
+        right: r.right,
+        y: r.y,
+        bottom: r.bottom,
+        overflowX: el.scrollWidth > el.clientWidth + 2,
+        hasBeta: Boolean(el.querySelector('[data-beta-badge="1"]')),
+        hasFeedback: Boolean(el.querySelector('#about-feedback-link')),
+      };
+    });
+    assert.ok(
+      mobileAbout.x >= 0 &&
+        mobileAbout.right <= 391 &&
+        mobileAbout.bottom <= 845 &&
+        !mobileAbout.overflowX &&
+        mobileAbout.hasBeta &&
+        mobileAbout.hasFeedback,
+      `Mobile AboutModal must fit 390x844 without horizontal overflow (got ${JSON.stringify(mobileAbout)})`
+    );
+    await mobilePage.click('[data-about-ok="1"]');
+
+    // v0.2.8: Mobile ArrangeBar & ViewTabsBar must fit cleanly with zero overlapping sections
+    const mobileViewTabs = await mobilePage.evaluate(() => {
+      const bar = document.getElementById('view-tabs');
+      if (!bar) return null;
+      const list = bar.querySelector('.view-tabs-list')?.getBoundingClientRect();
+      const overlay = bar.querySelector('.view-overlay-toggle')?.getBoundingClientRect();
+      return {
+        barRight: bar.getBoundingClientRect().right,
+        listRight: list?.right || 0,
+        overlayLeft: overlay?.left || 999,
+      };
+    });
+    if (mobileViewTabs) {
+      assert.ok(
+        mobileViewTabs.barRight <= 391 && mobileViewTabs.listRight <= mobileViewTabs.overlayLeft + 2,
+        `Mobile ViewTabsBar must not overlap or clip (got ${JSON.stringify(mobileViewTabs)})`
+      );
+    }
+
+    await mobilePage.click('.mode-switch button[data-mode="arrange"]');
+    await mobilePage.waitForSelector('#arrange-bar', { timeout: 5000 });
+    const mobileArrange = await mobilePage.evaluate(() => {
+      const bar = document.getElementById('arrange-bar').getBoundingClientRect();
+      const presets = document.querySelector('.arrange-presets').getBoundingClientRect();
+      const actions = document.querySelector('.arrange-actions').getBoundingClientRect();
+      const actionBtns = [...document.querySelectorAll('.arrange-actions button')].map(b =>
+        b.getBoundingClientRect()
+      );
+      let btnOverlap = false;
+      for (let i = 0; i < actionBtns.length; i += 1) {
+        for (let j = i + 1; j < actionBtns.length; j += 1) {
+          const a = actionBtns[i];
+          const b = actionBtns[j];
+          if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) {
+            btnOverlap = true;
+          }
+        }
+      }
+      return {
+        barLeft: bar.left,
+        barRight: bar.right,
+        presetsBottom: presets.bottom,
+        actionsTop: actions.top,
+        btnOverlap,
+      };
+    });
+    assert.ok(
+      mobileArrange.barLeft >= 0 &&
+        mobileArrange.barRight <= 391 &&
+        mobileArrange.presetsBottom <= mobileArrange.actionsTop + 1 &&
+        !mobileArrange.btnOverlap,
+      `Mobile ArrangeBar sections must not overlap or overflow 390px (got ${JSON.stringify(mobileArrange)})`
+    );
+    await mobilePage.click('#arrange-bar button[data-arr="cancel"]');
+    await mobilePage.waitForTimeout(100);
+
+    // v0.2.8: Multi-zoom overlap sweep on Demo 2 (groups + ungrouped Bridge + Stress-Test tray)
+    await mobilePage.click('#web-boards-btn');
+    await mobilePage.waitForSelector('#web-demos-btn', { timeout: 5000 });
+    await mobilePage.click('#web-demos-btn');
+    await mobilePage.waitForSelector('[data-load-demo="architecture"]', { timeout: 5000 });
+    await mobilePage.click('[data-load-demo="architecture"]');
+    await mobilePage.waitForTimeout(300);
+    for (const zoomS of [0.25, 0.42, 0.56, 0.68, 1.0, 1.65]) {
+      await mobilePage.evaluate(s => {
+        window.__SC__.setView({ S: s, PX: 120, PY: 140 });
+      }, zoomS);
+      await mobilePage.waitForTimeout(160);
+      const overlapReport = await mobilePage.evaluate(() => {
+        const rects = [];
+        for (const el of document.querySelectorAll('.gn')) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) rects.push({ kind: 'gn', id: el.textContent?.slice(0, 20), r });
+        }
+        for (const el of document.querySelectorAll('.card:not(.gh)')) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) rects.push({ kind: 'card', id: el.getAttribute('data-id'), r });
+        }
+        const pairs = [];
+        for (let i = 0; i < rects.length; i += 1) {
+          for (let j = i + 1; j < rects.length; j += 1) {
+            const a = rects[i].r;
+            const b = rects[j].r;
+            const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (ox > 4 && oy > 4) {
+              pairs.push(`${rects[i].kind}:${rects[i].id} x ${rects[j].kind}:${rects[j].id} (${Math.round(ox)}x${Math.round(oy)})`);
+            }
+          }
+        }
+        return pairs;
+      });
+      assert.deepEqual(
+        overlapReport,
+        [],
+        `Zero card/group overlaps expected at zoom ${zoomS}x (got: ${overlapReport.join(', ')})`
+      );
+    }
+
+    // v0.2.8 Desktop checks: 2D Grid whisper-quiet links + Markdown click-to-edit & Reader Write/Preview/Split
+    await page.click('#web-boards-btn');
+    await page.waitForSelector('#web-demos-btn', { timeout: 5000 });
+    await page.click('#web-demos-btn');
+    await page.waitForSelector('[data-load-demo="tasks"]', { timeout: 5000 });
+    await page.click('[data-load-demo="tasks"]');
+    await page.waitForTimeout(300);
+    // Switch to Effort x Impact 2D Quadrant view
+    await page.click('#view-tabs .view-tab:nth-child(2) .view-tab-btn');
+    await page.waitForTimeout(220);
+    // Clear selection by clicking empty background
+    await page.mouse.click(20, 400);
+    await page.waitForTimeout(120);
+    const gridCalm = await page.evaluate(() => ({
+      edgeCurvesAtRest: document.querySelectorAll('#lk path.edge-curve').length,
+      sibTrays: document.querySelectorAll('#lk rect.sib-tray').length,
+      groupChips: document.querySelectorAll('.card .chip-action').length,
+    }));
+    assert.equal(gridCalm.edgeCurvesAtRest, 0, '2D Quadrant should hide concept-map links at rest');
+    assert.equal(gridCalm.sibTrays, 0, '2D Quadrant should hide unfolded sibling trays');
+    assert.equal(gridCalm.groupChips, 0, '2D Quadrant should hide redundant card group chips');
+
+    // Hovering/selecting a linked card reveals its connected edges on 2D Quadrant
+    const firstCardId = await page.evaluate(() => window.__SC__.getDoc().edges[0]?.from);
+    if (firstCardId) {
+      await page.hover(`.card[data-id="${firstCardId}"]`);
+      await page.waitForTimeout(120);
+      const activeCurves = await page.evaluate(() => document.querySelectorAll('#lk path.edge-curve').length);
+      assert.ok(activeCurves >= 1, 'Hovering a linked card on 2D Quadrant should illuminate its connected edges');
+    }
+
+    // Zoom into Detail tier: cards show rendered Markdown checklists (not raw textareas) and toggle checkboxes live
+    await page.evaluate(() => {
+      const c = window.__SC__.getDoc().cards[0];
+      window.__SC__.setView({ S: 1.65, PX: 400 - c.x * 1.65, PY: 220 - c.y * 1.65 });
+    });
+    await page.waitForTimeout(180);
+    const detailCheck = await page.evaluate(() => ({
+      previews: document.querySelectorAll('.card-md-preview').length,
+      checkboxes: document.querySelectorAll('.card-md-preview .md-task-cb').length,
+      rawTextareas: document.querySelectorAll('.card textarea').length,
+    }));
+    assert.ok(detailCheck.previews >= 1 && detailCheck.checkboxes >= 1, 'Detail cards should render Markdown checklists');
+    assert.equal(detailCheck.rawTextareas, 0, 'Non-empty Detail cards should show clean Markdown preview at rest');
+
+    // Clicking Reader opens upgraded Note Editor with Preview / Write / Split tabs & formatting toolbar
+    const targetCardId = await page.evaluate(() => window.__SC__.getDoc().cards[0].id);
+    await page.click(`.card[data-id="${targetCardId}"] [data-a="read"]`);
+    await page.waitForSelector('#reader-sheet', { timeout: 5000 });
+    assert.ok(
+      (await page.locator('[data-reader-mode="write"]').count()) === 1 &&
+        (await page.locator('[data-reader-mode="preview"]').count()) === 1 &&
+        (await page.locator('[data-reader-mode="split"]').count()) === 1,
+      'Note Editor modal should expose Write, Preview, and Split mode tabs'
+    );
+    await page.click('[data-reader-mode="write"]');
+    await page.waitForSelector('.reader-fmt-bar [data-md-fmt="bold"]', { timeout: 3000 });
+    await page.click('[data-reader-mode="split"]');
+    await page.waitForSelector('.reader-body-split .reader-split-preview', { timeout: 3000 });
+    await page.click('[data-reader-close="1"]');
+
+    // v0.2.8: Web Import Source picker (#imb -> From URL / Paste text / Choose file)
+    await page.click('#imb');
+    await page.waitForSelector('#import-source-sheet', { timeout: 5000 });
+    await page.click('[data-import-tab="paste"]');
+    await page.fill('#import-paste-ta', '- [ ] First imported item\n- [ ] Second imported item');
+    await page.fill('#import-paste-source', 'https://example.com/checklist');
+    await page.click('[data-import-paste-go="1"]');
+    await page.waitForSelector('#import-sheet', { timeout: 5000 });
+    await page.click('#import-sheet .btn-ghost');
+
     assert.deepEqual(mobileErrors, [], `Unexpected mobile errors: ${mobileErrors.join('; ')}`);
     assert.deepEqual(errors, [], `Unexpected web app errors: ${errors.join('; ')}`);
 

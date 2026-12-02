@@ -80,6 +80,7 @@ import { FocusBreadcrumb } from './components/FocusBreadcrumb';
 import { GoalPopover } from './components/GoalPopover';
 import { HelpPopover } from './components/HelpPopover';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
+import { ImportSourceModal } from './components/ImportSourceModal';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
 import { Minimap } from './components/Minimap';
@@ -107,6 +108,8 @@ import {
   findFreeSpot,
   getCardRect,
   isGroupCollapsed,
+  resolveCollapsedNodesLayout,
+  resolveGroupBoxOverlaps,
   resolveVisualOverlaps,
   zoomLevel,
 } from './layout';
@@ -192,6 +195,7 @@ export function App() {
   const [arrangeDirty, setArrangeDirty] = useState(false);
   const [arrangeExitPromptOpen, setArrangeExitPromptOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [importSourceOpen, setImportSourceOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(false);
   const [queueState, setQueueState] = useState<{ running: QueueJobInfo[]; queued: QueueJobInfo[] }>({
     running: [],
@@ -787,9 +791,9 @@ export function App() {
       updateDoc(() => demoDoc);
       window.setTimeout(() => fitAll(demoDoc.cards), 40);
       const toastByScenario: Record<DemoScenarioId, string> = {
-        tasks: 'Loaded 8-task Sprint Backlog demo. Click “Effort × Impact” in the view bar to project tasks onto the 2D grid!',
-        architecture: 'Loaded System Design demo. Flip 4 Lenses on Outbox, drag the Stress-Test tray, or switch to “Tactical ↔ Structural”!',
-        campaign: 'Loaded Product Launch Funnel demo. Flip messaging & security Lenses or switch to “Reach × Confidence”!',
+        tasks: 'Loaded Opening a Neighborhood Bakery (9 tasks). Click “Effort × Impact” in the view bar to map tasks onto the 2D grid!',
+        architecture: 'Loaded Designing an Online Store App. Flip 4 Lenses on Catalog, drag the Stress-Test tray, or switch to “Quick Launch ↔ Long-Term Scale”!',
+        campaign: 'Loaded Retail Beverage Launch Plan. Flip Shelf Story & Pricing Lenses or switch to “Reach × Confidence”!',
       };
       toast(toastByScenario[scenarioId]);
     },
@@ -810,7 +814,12 @@ export function App() {
   }, [doc.cards, doc.views]);
 
   const activeViewId = activeSavedView?.id || DEFAULT_VIEW_ID;
-  const hideLinks = Boolean(activeSavedView?.hideLinks);
+  const [gridLinksVisible, setGridLinksVisible] = useState<Record<string, boolean>>({});
+  const isSpatialGridView = Boolean(quadrant || axis);
+  const hideLinks = isSpatialGridView
+    ? Boolean(activeSavedView?.hideLinks)
+    : Boolean(activeSavedView?.hideLinks);
+  const focusOnlyLinks = isSpatialGridView && !hideLinks && !gridLinksVisible[activeViewId];
   const overlayVisible = activeSavedView ? activeSavedView.showOverlay !== false : true;
 
   const suggestedArrangeViewName = useMemo(() => {
@@ -1154,6 +1163,24 @@ export function App() {
   }, [updateDoc]);
 
   const handleToggleHideLinks = useCallback(() => {
+    if (isSpatialGridView) {
+      const nextShowAll = !gridLinksVisible[activeViewId];
+      setGridLinksVisible(prev => ({ ...prev, [activeViewId]: nextShowAll }));
+      if (activeSavedView?.hideLinks) {
+        updateDoc(prev => {
+          const next = cloneDoc(prev);
+          const activeV = ensureCanvasViews(next);
+          activeV.hideLinks = undefined;
+          return next;
+        });
+      }
+      toast(
+        nextShowAll
+          ? 'All links shown on grid (press L for focus-only).'
+          : 'Grid links set to focus-only (hover or select a card to see its links).'
+      );
+      return;
+    }
     let nextHidden = false;
     updateDoc(prev => {
       const next = cloneDoc(prev);
@@ -1163,7 +1190,7 @@ export function App() {
       return next;
     });
     toast(nextHidden ? 'Links and bridges hidden (press L to show).' : 'Links and bridges shown.');
-  }, [toast, updateDoc]);
+  }, [activeSavedView?.hideLinks, activeViewId, gridLinksVisible, isSpatialGridView, toast, updateDoc]);
 
   useEffect(() => {
     const timer = window.setTimeout(lazyScan, 250);
@@ -2629,7 +2656,10 @@ export function App() {
     ? doc.cards.find(c => c.id === pendingMerge.targetId) || null
     : null;
 
-  // Non-destructive live de-overlap when cards expand on zoom-in (e.g. Detail tier) or open inline drawers
+  const layoutScaleBucket = Math.round(view.S * 20) / 20;
+
+  // Non-destructive live de-overlap when cards expand on zoom-in (e.g. Detail tier) or open inline drawers,
+  // plus group-aware header & container spacing across Abstract, Summary, and Detail zoom tiers.
   const displayCards = useMemo(() => {
     // Skip visual de-overlap during active drag (single or multi-selection) so cards glide smoothly
     const skip = new Set<string>();
@@ -2648,6 +2678,11 @@ export function App() {
     if (doc.cards.length > 60) {
       return doc.cards;
     }
+    const pillScale = clamp(1 / Math.max(layoutScaleBucket, 0.2), 0.85, 1.8);
+    const interGroupGap =
+      showGroupContainers && !effectiveCollapsed && doc.groups.length > 0
+        ? Math.round(52 + 42 * pillScale)
+        : 0;
     const baseCards =
       level === 0 && !quadrant && !axis && !draggingId && !dropTargetId && !pendingMerge
         ? compactAbstractVerticalGaps(
@@ -2655,28 +2690,66 @@ export function App() {
             hiddenCardIds,
             measuredHeightsRef.current,
             skip,
-            28
+            28,
+            440,
+            interGroupGap
           )
         : doc.cards;
-    return resolveVisualOverlaps(
+    const cardResolved = resolveVisualOverlaps(
       baseCards,
       hiddenCardIds,
       measuredHeightsRef.current,
       skip,
       24
     );
+    if (
+      showGroupContainers &&
+      !effectiveCollapsed &&
+      doc.groups.length > 0 &&
+      !draggingId &&
+      !dropTargetId &&
+      !pendingMerge
+    ) {
+      return resolveGroupBoxOverlaps(
+        cardResolved,
+        doc.groups,
+        hiddenCardIds,
+        measuredHeightsRef.current,
+        skip,
+        layoutScaleBucket,
+        26
+      );
+    }
+    return cardResolved;
   }, [
     axis,
     doc.cards,
+    doc.groups,
     draggingId,
     dropTargetId,
+    effectiveCollapsed,
     hiddenCardIds,
+    layoutScaleBucket,
     level,
     measureTick,
     pendingMerge,
     quadrant,
     selectedIds,
+    showGroupContainers,
   ]);
+
+  const collapsedNodesLayout = useMemo(() => {
+    if (!effectiveCollapsed || doc.groups.length === 0) {
+      return new Map<string, { cx: number; cy: number; scale: number }>();
+    }
+    return resolveCollapsedNodesLayout(
+      doc.groups,
+      displayCards,
+      hiddenCardIds,
+      layoutScaleBucket,
+      measuredHeightsRef.current
+    );
+  }, [displayCards, doc.groups, effectiveCollapsed, hiddenCardIds, layoutScaleBucket, measureTick]);
 
   const unfoldedTrays = useMemo(() => {
     const byId = new Map(displayCards.map(c => [c.id, c]));
@@ -2812,6 +2885,7 @@ export function App() {
             showGroupBoxes={showGroupContainers}
             viewportBounds={viewportBounds}
             hideLinks={hideLinks}
+            focusOnlyLinks={focusOnlyLinks}
             hoveredCardId={hoveredCardId}
             dropGroupId={dropGroupId}
             selectedIds={selectedIds}
@@ -2835,10 +2909,14 @@ export function App() {
               if (!bbox) return null;
               const pillScale = clamp(1 / view.S, 0.85, 1.8);
               const boxWidth = bbox.x1 - bbox.x0 + 44;
+              const isGroupActive =
+                editingGroupId === g.id ||
+                dropGroupId === g.id ||
+                visibleMembers.some(id => id === hoveredCardId || selectedIds.has(id));
               return (
                 <div
                   key={`ghd-${g.id}`}
-                  class="group-bar"
+                  class={isGroupActive ? 'group-bar group-active' : 'group-bar'}
                   style={{
                     left: `${bbox.x0 - 22}px`,
                     top: `${bbox.y0 - 26}px`,
@@ -2909,17 +2987,21 @@ export function App() {
               );
             })}
 
-          {/* Draggable header handle on Unfolded / Stress-Test sibling trays */}
+          {/* Draggable header handle on Unfolded / Stress-Test sibling trays (hidden on 2D/1D grids) */}
           {!effectiveCollapsed &&
+            showGroupContainers &&
             unfoldedTrays.map(tray => {
               const pillScale = clamp(1 / view.S, 0.85, 1.8);
               const trayWidth = tray.x1 - tray.x0 + 28;
               const trayLabel = `${tray.isStressTest ? 'Stress-Test' : 'Unfolded'}: ${tray.parentTitle}`;
               const siblingIds = tray.siblings.map(s => s.id);
+              const isTrayActive = siblingIds.some(
+                id => id === hoveredCardId || selectedIds.has(id)
+              );
               return (
                 <div
                   key={`tray-hd-${tray.parentId}`}
-                  class="group-bar sib-tray-bar"
+                  class={isTrayActive ? 'group-bar sib-tray-bar group-active' : 'group-bar sib-tray-bar'}
                   style={{
                     left: `${tray.x0 - 14}px`,
                     top: `${tray.y0 - 18}px`,
@@ -2964,14 +3046,18 @@ export function App() {
             doc.groups.map(g => {
               const bbox = computeGroupBBox(g, displayCards, measuredHeightsRef.current);
               if (!bbox) return null;
+              const layoutPos = collapsedNodesLayout.get(g.id);
+              const cx = layoutPos ? layoutPos.cx : (bbox.x0 + bbox.x1) / 2;
+              const cy = layoutPos ? layoutPos.cy : (bbox.y0 + bbox.y1) / 2;
+              const gnScale = layoutPos ? layoutPos.scale : clamp(0.75 / Math.max(view.S, 0.15), 1, 2.35);
               return (
                 <div
                   key={g.id}
                   class="gn"
                   style={{
-                    left: `${(bbox.x0 + bbox.x1) / 2}px`,
-                    top: `${(bbox.y0 + bbox.y1) / 2}px`,
-                    transform: `translate(-50%, -50%) scale(${clamp(0.9 / view.S, 1, 4).toFixed(3)})`,
+                    left: `${cx}px`,
+                    top: `${cy}px`,
+                    transform: `translate(-50%, -50%) scale(${gnScale.toFixed(3)})`,
                   }}
                   onPointerDown={e => handleGroupPointerDown(e as unknown as PointerEvent, g, true)}
                 >
@@ -3055,6 +3141,7 @@ export function App() {
               pendingContinuation={pendingContinuations[card.id] || null}
               branchChildCount={branchChildCounts.get(card.id) || 0}
               groupLabel={card.groupId ? groupLabelById.get(card.groupId) || null : null}
+              hideGroupChip={!showGroupContainers}
               hasSemanticLinks={linkedCardIds.has(card.id)}
               highlightedSentence={highlightedSents[card.id] ?? null}
               backLabel={backLabelById.get(card.id) ?? null}
@@ -3237,7 +3324,12 @@ export function App() {
       {doc.cards.length === 0 && !isReadOnly && (
         <div id="empty">
           {logoUrl && <img class="empty-logo" src={logoUrl} alt="Semantic Canvas logo" />}
-          <h2>Semantic Canvas</h2>
+          <h2 class="empty-title-row">
+            <span>Semantic Canvas</span>
+            <span class="beta-pill" data-beta-badge="1">
+              Beta
+            </span>
+          </h2>
           <p class="empty-lead">
             {isWebHost
               ? 'Zoom out for AI-generated concepts, zoom in to write full notes. Runs 100% locally in your browser or local .semcanvas files — no account, no cloud database.'
@@ -3265,7 +3357,13 @@ export function App() {
               id="e2"
               type="button"
               title="Turn Markdown, lists, articles, or text files into cards"
-              onClick={() => postToHost({ type: 'import' })}
+              onClick={() => {
+                if (isWebHost) {
+                  setImportSourceOpen(true);
+                } else {
+                  postToHost({ type: 'import' });
+                }
+              }}
             >
               Import sources…
             </button>
@@ -3298,7 +3396,7 @@ export function App() {
         logoUrl={logoUrl}
         mode={mode}
         isEmptyCanvas={isEmptyCanvas}
-        hideLinks={hideLinks}
+        hideLinks={hideLinks || focusOnlyLinks}
         hasUnsaved={hasUnsaved}
         hasLayoutUndo={hasLayoutHistory(doc)}
         goalText={doc.goal || ''}
@@ -3327,7 +3425,13 @@ export function App() {
         onToggleHideLinks={handleToggleHideLinks}
         onToggleSpotlight={() => setSpotlightOpen(o => !o)}
         onAddNote={() => addBlankNote()}
-        onImport={() => postToHost({ type: 'import' })}
+        onImport={() => {
+          if (isWebHost) {
+            setImportSourceOpen(true);
+          } else {
+            postToHost({ type: 'import' });
+          }
+        }}
         onNextTip={() => setTipIndex(i => (i + 1) % 5)}
         onHideTips={() => setHintHidden(true)}
         onCancelJob={cancelLlmJob}
@@ -3603,6 +3707,43 @@ export function App() {
         />
       )}
 
+      {importSourceOpen && (
+        <ImportSourceModal
+          onImportUrl={url => {
+            setImportSourceOpen(false);
+            postToHost({ type: 'importUrl', url });
+          }}
+          onImportPastedText={(text, sourceTitleOrUrl) => {
+            setImportSourceOpen(false);
+            const isUrl = /^https?:\/\//i.test(sourceTitleOrUrl);
+            const title =
+              sourceTitleOrUrl && !isUrl
+                ? sourceTitleOrUrl
+                : isUrl
+                  ? (() => {
+                      try {
+                        return new URL(sourceTitleOrUrl).hostname.replace(/^www\./, '');
+                      } catch {
+                        return 'Pasted Source';
+                      }
+                    })()
+                  : 'Pasted Notes';
+            const parsed = parseDocumentIntoSections(text, title);
+            const src: CardSource | null = isUrl
+              ? { type: 'url', uri: sourceTitleOrUrl, title }
+              : sourceTitleOrUrl
+                ? { type: 'clipboard', uri: `pasted://${title}`, title }
+                : null;
+            setPendingImport({ parsed, src });
+          }}
+          onChooseFile={() => {
+            setImportSourceOpen(false);
+            postToHost({ type: 'import' });
+          }}
+          onCancel={() => setImportSourceOpen(false)}
+        />
+      )}
+
       {pendingImport && (
         <ImportSheet
           parsed={pendingImport.parsed}
@@ -3693,6 +3834,7 @@ export function App() {
         <AboutModal
           logoUrl={logoUrl}
           hostConfig={hostConfig}
+          onInstallPwa={isWebHost ? () => handleWebAction('installPwa') : undefined}
           onClose={() => setAboutOpen(false)}
         />
       )}

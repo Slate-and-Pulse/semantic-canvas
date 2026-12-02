@@ -1,7 +1,23 @@
 import { ComponentChildren, h } from 'preact';
 
 const INLINE_RE =
-  /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|_[^_\n]+_|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\))/g;
+  /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\))/g;
+
+const TASK_LINE_RE = /^(\s*[-*+]\s+)\[([ xX])\](\s+.*)$/;
+
+/**
+ * Pure helper: toggles a Markdown task checkbox (`- [ ]` <-> `- [x]`) on the
+ * specified 0-based line index, preserving indentation and bullet style.
+ */
+export function toggleMarkdownTaskLine(text: string, lineIndex: number): string {
+  const lines = (text || '').replace(/\r\n/g, '\n').split('\n');
+  if (lineIndex < 0 || lineIndex >= lines.length) return text;
+  const m = lines[lineIndex].match(TASK_LINE_RE);
+  if (!m) return text;
+  const nextMark = m[2].toLowerCase() === 'x' ? ' ' : 'x';
+  lines[lineIndex] = `${m[1]}[${nextMark}]${m[3]}`;
+  return lines.join('\n');
+}
 
 export function renderInlineMarkdown(
   text: string,
@@ -25,6 +41,8 @@ export function renderInlineMarkdown(
       (token.startsWith('__') && token.endsWith('__'))
     ) {
       out.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('~~') && token.endsWith('~~')) {
+      out.push(<del key={key++}>{token.slice(2, -2)}</del>);
     } else if (
       (token.startsWith('*') && token.endsWith('*')) ||
       (token.startsWith('_') && token.endsWith('_'))
@@ -39,6 +57,7 @@ export function renderInlineMarkdown(
           href={href}
           onClick={e => {
             e.preventDefault();
+            e.stopPropagation();
             if (onOpenLink) onOpenLink(href);
           }}
         >
@@ -61,14 +80,15 @@ export interface MarkdownViewProps {
   text: string;
   className?: string;
   onOpenLink?: (url: string) => void;
+  onToggleTask?: (lineIndex: number) => void;
 }
 
 /**
  * Zero-dependency, XSS-safe Markdown renderer (pure Preact VNodes, no innerHTML).
- * Supports headings, fenced code blocks, bullet/numbered lists, blockquotes,
- * bold, italic, inline code, and safe http(s) links.
+ * Supports headings, fenced code blocks, horizontal rules, interactive task checklists,
+ * bullet/numbered lists, blockquotes, bold, italic, strikethrough, inline code, and safe http(s) links.
  */
-export function MarkdownView({ text, className, onOpenLink }: MarkdownViewProps) {
+export function MarkdownView({ text, className, onOpenLink, onToggleTask }: MarkdownViewProps) {
   const lines = (text || '').replace(/\r\n/g, '\n').split('\n');
   const blocks: ComponentChildren[] = [];
   let i = 0;
@@ -100,6 +120,13 @@ export function MarkdownView({ text, className, onOpenLink }: MarkdownViewProps)
       continue;
     }
 
+    // Horizontal rule
+    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+      blocks.push(<hr key={key++} class="md-hr" />);
+      i += 1;
+      continue;
+    }
+
     // Heading
     const heading = line.match(/^(#{1,4})\s+(.+)$/);
     if (heading) {
@@ -127,15 +154,47 @@ export function MarkdownView({ text, className, onOpenLink }: MarkdownViewProps)
       continue;
     }
 
-    // Unordered list
+    // Unordered list (including Markdown task checklists `- [ ]` / `- [x]`)
     if (/^\s*[-*+]\s+/.test(line)) {
       const items: ComponentChildren[] = [];
+      let hasTasks = false;
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        const itemText = lines[i].replace(/^\s*[-*+]\s+/, '');
-        items.push(<li key={items.length}>{renderInlineMarkdown(itemText, onOpenLink)}</li>);
+        const lineIdx = i;
+        const taskMatch = lines[i].match(TASK_LINE_RE);
+        if (taskMatch) {
+          hasTasks = true;
+          const checked = taskMatch[2].toLowerCase() === 'x';
+          const itemText = taskMatch[3].trim();
+          items.push(
+            <li key={items.length} class={`md-task-item${checked ? ' done' : ''}`}>
+              <label
+                class="md-task-label"
+                onPointerDown={e => e.stopPropagation()}
+                onClick={e => e.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  class="md-task-cb"
+                  checked={checked}
+                  disabled={!onToggleTask}
+                  data-task-line={lineIdx}
+                  onChange={() => onToggleTask?.(lineIdx)}
+                />
+                <span class="md-task-text">{renderInlineMarkdown(itemText, onOpenLink)}</span>
+              </label>
+            </li>
+          );
+        } else {
+          const itemText = lines[i].replace(/^\s*[-*+]\s+/, '');
+          items.push(<li key={items.length}>{renderInlineMarkdown(itemText, onOpenLink)}</li>);
+        }
         i += 1;
       }
-      blocks.push(<ul key={key++} class="md-list">{items}</ul>);
+      blocks.push(
+        <ul key={key++} class={hasTasks ? 'md-list md-task-list' : 'md-list'}>
+          {items}
+        </ul>
+      );
       continue;
     }
 
@@ -156,7 +215,7 @@ export function MarkdownView({ text, className, onOpenLink }: MarkdownViewProps)
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !/^\s*(```|#{1,4}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/.test(lines[i])
+      !/^\s*(```|#{1,4}\s+|>\s?|[-*+]\s+|\d+[.)]\s+|(?:---+|\*\*\*+|___+)\s*$)/.test(lines[i])
     ) {
       paraLines.push(lines[i]);
       i += 1;

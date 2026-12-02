@@ -438,17 +438,17 @@ async function recordListImportAndQuadrants(browser, tmpRoot) {
   await rec.hold(6);
 
   // Trigger Markdown checklist import via host message (same as pasting/importing a .md checklist)
-  const mdList = `# Q3 Product Roadmap
+  const mdList = `# Opening a Neighborhood Bakery
 
-## Launch Must-Haves
-- [ ] Speed up mobile checkout on Android
-- [ ] Prevent duplicate billing charges on traffic spikes
-- [x] Upgrade account sign-out across devices
+## Before Opening Day
+- [x] Finalize 8 daily sourdough & pastry staples
+- [ ] Pass health inspection & business permits
+- [ ] Lock in local flour, butter & coffee suppliers
 
-## Growth & Adoption
-- [ ] Simplify first-time setup guide
-- [ ] Record 20-second product launch clips
-- [x] Improve Light & Dark readability
+## Launch & First Customers
+- [x] Set up counter tap-to-pay checkout
+- [ ] Design sidewalk sign & stamped pastry boxes
+- [ ] Host friends & neighbors soft opening
 `;
 
   await page.evaluate(text => {
@@ -456,8 +456,8 @@ async function recordListImportAndQuadrants(browser, tmpRoot) {
       {
         type: 'importText',
         text,
-        name: 'q3-roadmap.md',
-        src: { type: 'file', uri: 'q3-roadmap.md', title: 'q3-roadmap.md' },
+        name: 'bakery-opening.md',
+        src: { type: 'file', uri: 'bakery-opening.md', title: 'bakery-opening.md' },
       },
       '*'
     );

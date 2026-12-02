@@ -1,8 +1,8 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Card } from '../../shared/schema';
 import { Icon } from '../icons';
-import { MarkdownView } from '../markdown';
+import { MarkdownView, toggleMarkdownTaskLine } from '../markdown';
 
 export interface ReaderModalProps {
   card: Card;
@@ -19,9 +19,61 @@ export interface ReaderModalProps {
   onClose: () => void;
 }
 
+type EditorViewMode = 'write' | 'preview' | 'split';
+type FormatKind = 'heading' | 'bold' | 'italic' | 'bullet' | 'task' | 'quote' | 'code';
+
 const MIN_FONT = 14;
 const MAX_FONT = 26;
 const DEFAULT_FONT = 18;
+
+function applyMarkdownFormatToText(
+  text: string,
+  start: number,
+  end: number,
+  kind: FormatKind
+): { next: string; selStart: number; selEnd: number } {
+  const before = text.slice(0, start);
+  const selected = text.slice(start, end);
+  const after = text.slice(end);
+
+  if (kind === 'bold' || kind === 'italic' || kind === 'code') {
+    const marker = kind === 'bold' ? '**' : kind === 'italic' ? '*' : '`';
+    const placeholder = kind === 'bold' ? 'bold text' : kind === 'italic' ? 'italic text' : 'code';
+    const body = selected || placeholder;
+    const next = `${before}${marker}${body}${marker}${after}`;
+    return {
+      next,
+      selStart: start + marker.length,
+      selEnd: start + marker.length + body.length,
+    };
+  }
+
+  const prefix =
+    kind === 'heading'
+      ? '## '
+      : kind === 'bullet'
+        ? '- '
+        : kind === 'task'
+          ? '- [ ] '
+          : '> ';
+
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const linePrefix = text.slice(lineStart, start);
+  const blockEndOffset = after.indexOf('\n');
+  const blockEnd = blockEndOffset === -1 ? text.length : end + blockEndOffset;
+  const block = text.slice(lineStart, blockEnd);
+  const lines = block.split('\n');
+  const formatted = lines
+    .map(line => (line.startsWith(prefix) ? line.slice(prefix.length) : `${prefix}${line}`))
+    .join('\n');
+  const next = `${text.slice(0, lineStart)}${formatted}${text.slice(blockEnd)}`;
+  const delta = formatted.length - block.length;
+  return {
+    next,
+    selStart: Math.max(lineStart, start + (linePrefix.length === 0 ? prefix.length : 0)),
+    selEnd: Math.max(lineStart, end + delta),
+  };
+}
 
 export function ReaderModal({
   card,
@@ -37,15 +89,32 @@ export function ReaderModal({
   onPartTextBlur,
   onClose,
 }: ReaderModalProps) {
+  const isBlankNote = !card.parts.some(p => p.text.trim().length > 0);
   const [fontSize, setFontSize] = useState<number>(DEFAULT_FONT);
   const [titleDraft, setTitleDraft] = useState<string>(card.title || '');
+  const [viewMode, setViewMode] = useState<EditorViewMode>(() =>
+    readOnly ? 'preview' : isBlankNote ? 'write' : 'preview'
+  );
+  const [activePartIdx, setActivePartIdx] = useState<number>(0);
+  const textareaRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
+
+  useEffect(() => {
+    setTitleDraft(card.title || '');
+  }, [card.id, card.title]);
 
   const lenses = card.lenses || [];
   const clampedIdx = Math.max(0, Math.min(activeLensIndex, lenses.length));
   const activeLens = clampedIdx > 0 ? lenses[clampedIdx - 1] : null;
+  const canEdit = !readOnly && !activeLens;
+  const effectiveMode: EditorViewMode = canEdit ? viewMode : 'preview';
 
   const title = activeLens ? activeLens.title : card.title || 'Note';
   const summary = activeLens ? activeLens.summary : card.summary;
+
+  const combinedBody = activeLens
+    ? activeLens.body || ''
+    : card.parts.map(p => p.text).join('\n\n');
+  const wordCount = combinedBody.trim() ? combinedBody.trim().split(/\s+/).length : 0;
 
   const fullCopyText = activeLens
     ? [
@@ -66,6 +135,25 @@ export function ReaderModal({
         .filter(Boolean)
         .join('\n\n');
 
+  const handleFormat = (kind: FormatKind) => {
+    if (!canEdit) return;
+    const idx = Math.min(activePartIdx, Math.max(0, card.parts.length - 1));
+    const part = card.parts[idx];
+    if (!part) return;
+    const ta = textareaRefs.current[idx];
+    const start = ta ? ta.selectionStart : part.text.length;
+    const end = ta ? ta.selectionEnd : part.text.length;
+    const { next, selStart, selEnd } = applyMarkdownFormatToText(part.text, start, end, kind);
+    onPartTextChange(card.id, idx, next);
+    window.setTimeout(() => {
+      const target = textareaRefs.current[idx];
+      if (target) {
+        target.focus();
+        target.setSelectionRange(selStart, selEnd);
+      }
+    }, 0);
+  };
+
   return (
     <div
       class="sheet-backdrop"
@@ -76,10 +164,10 @@ export function ReaderModal({
       }}
     >
       <div
-        class="reader-sheet"
+        class={`reader-sheet${effectiveMode === 'split' ? ' reader-split' : ''}`}
         id="reader-sheet"
         role="dialog"
-        aria-label="Comfortable reader"
+        aria-label="Note editor and reader"
         style={{ '--reader-fs': `${fontSize}px` } as Record<string, string>}
       >
         <div class="reader-hd">
@@ -91,7 +179,7 @@ export function ReaderModal({
                 class="reader-title-input"
                 data-reader-title="1"
                 value={titleDraft}
-                placeholder="Card title"
+                placeholder="Note title…"
                 onInput={e => setTitleDraft(e.currentTarget.value)}
                 onBlur={() => onTitleCommit(card.id, titleDraft)}
                 onKeyDown={e => {
@@ -117,6 +205,49 @@ export function ReaderModal({
             )}
           </div>
           <div class="reader-hd-actions">
+            {canEdit && (
+              <div class="reader-mode-switch" role="tablist" aria-label="Editor view mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === 'write'}
+                  data-reader-mode="write"
+                  class={effectiveMode === 'write' ? 'active' : undefined}
+                  onPointerDown={e => e.preventDefault()}
+                  onClick={() => {
+                    setViewMode('write');
+                    window.setTimeout(() => textareaRefs.current[activePartIdx]?.focus(), 0);
+                  }}
+                >
+                  Write
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === 'preview'}
+                  data-reader-mode="preview"
+                  class={effectiveMode === 'preview' ? 'active' : undefined}
+                  onPointerDown={e => e.preventDefault()}
+                  onClick={() => {
+                    onPartTextBlur(card.id);
+                    setViewMode('preview');
+                  }}
+                >
+                  Preview
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveMode === 'split'}
+                  data-reader-mode="split"
+                  class={`reader-split-btn${effectiveMode === 'split' ? ' active' : ''}`}
+                  onPointerDown={e => e.preventDefault()}
+                  onClick={() => setViewMode('split')}
+                >
+                  Split
+                </button>
+              </div>
+            )}
             <div class="reader-font-ctl" aria-label="Reading text size">
               <button
                 type="button"
@@ -138,7 +269,7 @@ export function ReaderModal({
                 A+
               </button>
             </div>
-            {!activeLens && !readOnly && (
+            {canEdit && (
               <>
                 <button
                   type="button"
@@ -177,7 +308,11 @@ export function ReaderModal({
               class="reader-close"
               data-reader-close="1"
               aria-label="Close reader (Esc)"
-              onClick={onClose}
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => {
+                if (canEdit) onPartTextBlur(card.id);
+                onClose();
+              }}
             >
               <Icon name="x" size={16} />
             </button>
@@ -210,42 +345,214 @@ export function ReaderModal({
           </div>
         )}
 
-        <div class="reader-body">
-          {summary && <blockquote class="reader-summary">{summary}</blockquote>}
+        {canEdit && (effectiveMode === 'write' || effectiveMode === 'split') && (
+          <div class="reader-fmt-bar" role="toolbar" aria-label="Markdown formatting">
+            <button
+              type="button"
+              data-md-fmt="heading"
+              title="Heading (## )"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('heading')}
+            >
+              H2
+            </button>
+            <button
+              type="button"
+              data-md-fmt="bold"
+              title="Bold (**text**)"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('bold')}
+            >
+              <strong>B</strong>
+            </button>
+            <button
+              type="button"
+              data-md-fmt="italic"
+              title="Italic (*text*)"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('italic')}
+            >
+              <em>I</em>
+            </button>
+            <button
+              type="button"
+              data-md-fmt="bullet"
+              title="Bullet list (- )"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('bullet')}
+            >
+              • List
+            </button>
+            <button
+              type="button"
+              data-md-fmt="task"
+              title="Checklist item (- [ ] )"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('task')}
+            >
+              ☑ Task
+            </button>
+            <button
+              type="button"
+              data-md-fmt="quote"
+              title="Quote (> )"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('quote')}
+            >
+              “ Quote
+            </button>
+            <button
+              type="button"
+              data-md-fmt="code"
+              title="Inline code (`code`)"
+              onPointerDown={e => e.preventDefault()}
+              onClick={() => handleFormat('code')}
+            >
+              {'</>'}
+            </button>
+          </div>
+        )}
 
+        <div class={`reader-body${effectiveMode === 'split' ? ' reader-body-split' : ''}`}>
           {activeLens ? (
-            <div class="reader-prose">
-              <MarkdownView text={activeLens.body} />
-              {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
-                <ul class="reader-points">
-                  {activeLens.keyPoints.map((pt, i) => (
-                    <li key={i}>{pt}</li>
+            <div class="reader-prose-col">
+              {summary && <blockquote class="reader-summary">{summary}</blockquote>}
+              <div class="reader-prose">
+                <MarkdownView text={activeLens.body} />
+                {activeLens.keyPoints && activeLens.keyPoints.length > 0 && (
+                  <ul class="reader-points">
+                    {activeLens.keyPoints.map((pt, i) => (
+                      <li key={i}>{pt}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          ) : effectiveMode === 'preview' ? (
+            <div class="reader-prose-col">
+              {summary && <blockquote class="reader-summary">{summary}</blockquote>}
+              {card.parts.some(p => p.text.trim()) ? (
+                <div class="reader-prose" data-reader-preview="1">
+                  {card.parts.map((part, idx) => (
+                    <MarkdownView
+                      key={part.id}
+                      text={part.text}
+                      onToggleTask={
+                        canEdit
+                          ? lineIdx => {
+                              const next = toggleMarkdownTaskLine(part.text, lineIdx);
+                              if (next !== part.text) {
+                                onPartTextChange(card.id, idx, next);
+                                onPartTextBlur(card.id);
+                              }
+                            }
+                          : undefined
+                      }
+                    />
                   ))}
-                </ul>
+                </div>
+              ) : (
+                <div class="reader-empty-preview">
+                  <p>This note is empty.</p>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      class="btn-primary"
+                      onClick={() => setViewMode('write')}
+                    >
+                      Start writing
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          ) : readOnly ? (
-            <div class="reader-prose">
-              {card.parts.map(part => (
-                <MarkdownView key={part.id} text={part.text} />
-              ))}
-            </div>
+          ) : effectiveMode === 'split' ? (
+            <>
+              <div class="reader-split-pane reader-split-write">
+                <div class="reader-parts">
+                  {card.parts.map((part, idx) => (
+                    <textarea
+                      key={part.id}
+                      ref={el => {
+                        textareaRefs.current[idx] = el;
+                      }}
+                      class="reader-textarea"
+                      data-reader-part={idx}
+                      placeholder="Write your idea… Markdown supported (**bold**, - [ ] checklist)"
+                      rows={Math.max(8, Math.min(24, Math.ceil(part.text.length / 56) + 2))}
+                      value={part.text}
+                      onFocus={() => setActivePartIdx(idx)}
+                      onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
+                      onBlur={() => onPartTextBlur(card.id)}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div class="reader-split-pane reader-split-preview" data-reader-preview="1">
+                {summary && <blockquote class="reader-summary">{summary}</blockquote>}
+                <div class="reader-prose">
+                  {card.parts.map((part, idx) =>
+                    part.text.trim() ? (
+                      <MarkdownView
+                        key={part.id}
+                        text={part.text}
+                        onToggleTask={lineIdx => {
+                          const next = toggleMarkdownTaskLine(part.text, lineIdx);
+                          if (next !== part.text) {
+                            onPartTextChange(card.id, idx, next);
+                            onPartTextBlur(card.id);
+                          }
+                        }}
+                      />
+                    ) : (
+                      <p key={part.id} class="reader-preview-placeholder">
+                        Live preview appears here as you write…
+                      </p>
+                    )
+                  )}
+                </div>
+              </div>
+            </>
           ) : (
-            <div class="reader-parts">
-              {card.parts.map((part, idx) => (
-                <textarea
-                  key={part.id}
-                  class="reader-textarea"
-                  data-reader-part={idx}
-                  placeholder="Write your idea…"
-                  rows={Math.max(4, Math.min(18, Math.ceil(part.text.length / 64) + 1))}
-                  value={part.text}
-                  onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
-                  onBlur={() => onPartTextBlur(card.id)}
-                />
-              ))}
+            <div class="reader-prose-col">
+              {summary && <blockquote class="reader-summary">{summary}</blockquote>}
+              <div class="reader-parts">
+                {card.parts.map((part, idx) => (
+                  <textarea
+                    key={part.id}
+                    ref={el => {
+                      textareaRefs.current[idx] = el;
+                    }}
+                    class="reader-textarea"
+                    data-reader-part={idx}
+                    placeholder="Write your idea… Markdown supported (**bold**, - [ ] checklist)"
+                    rows={Math.max(6, Math.min(20, Math.ceil(part.text.length / 64) + 2))}
+                    value={part.text}
+                    onFocus={() => setActivePartIdx(idx)}
+                    onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
+                    onKeyDown={e => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        if (e.isComposing || e.keyCode === 229) return;
+                        e.preventDefault();
+                        onPartTextBlur(card.id);
+                        onClose();
+                      }
+                    }}
+                    onBlur={() => onPartTextBlur(card.id)}
+                  />
+                ))}
+              </div>
             </div>
           )}
+        </div>
+
+        <div class="reader-footer">
+          <span class="reader-wc">
+            {wordCount} {wordCount === 1 ? 'word' : 'words'}
+          </span>
+          <span class="reader-footer-hint">
+            {canEdit ? 'Markdown supported · Ctrl+Enter or Esc when done' : 'Esc to close'}
+          </span>
         </div>
       </div>
     </div>

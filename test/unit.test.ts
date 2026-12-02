@@ -95,14 +95,18 @@ import { parseDocumentIntoSections } from '../src/webview/importParser';
 import {
   compactAbstractVerticalGaps,
   computeBezierEdge,
+  computeGroupBBox,
   computeQuadrantLayout,
   computeSiblingColumnLayout,
   findFreeSpot,
   nextGroupCollapsed,
   nextZoomLevel,
   overlapsAny,
+  resolveCollapsedNodesLayout,
+  resolveGroupBoxOverlaps,
   resolveVisualOverlaps,
 } from '../src/webview/layout';
+import { toggleMarkdownTaskLine } from '../src/webview/markdown';
 import { LocalSearchIndex } from '../src/webview/searchIndex';
 import { SpatialGridIndex, edgeIntersectsViewport } from '../src/webview/spatialIndex';
 import { findDirectionalNeighbor } from '../src/webview/spatialNav';
@@ -1412,5 +1416,84 @@ describe('v0.2.7 Public URL Viewer (?src=), Plain-Language Demos & Showcase File
     assert.ok(fs.existsSync(showcasePath), 'examples/ai-support-assistant.semcanvas should exist');
     const showcaseParsed = parseCanvasDocument(fs.readFileSync(showcasePath, 'utf8'));
     assert.equal(showcaseParsed.ok, true, 'Showcase .semcanvas file should be valid Schema v2');
+  });
+});
+
+describe('v0.2.8 Editorial Calm, Markdown Checklists & Zoom-Safe Group Overlaps', () => {
+  it('toggles Markdown task checklist lines safely while preserving formatting and non-task lines', () => {
+    const sample = '# Plan\n- [ ] Ship visual polish\n  - [x] Fix mobile About\n- Plain bullet';
+    const toggled1 = toggleMarkdownTaskLine(sample, 1);
+    assert.equal(
+      toggled1,
+      '# Plan\n- [x] Ship visual polish\n  - [x] Fix mobile About\n- Plain bullet'
+    );
+    const toggled2 = toggleMarkdownTaskLine(toggled1, 2);
+    assert.equal(
+      toggled2,
+      '# Plan\n- [x] Ship visual polish\n  - [ ] Fix mobile About\n- Plain bullet'
+    );
+    // Non-task or out-of-range lines remain untouched
+    assert.equal(toggleMarkdownTaskLine(sample, 0), sample);
+    assert.equal(toggleMarkdownTaskLine(sample, 3), sample);
+    assert.equal(toggleMarkdownTaskLine(sample, 99), sample);
+  });
+
+  it('reserves inter-group header clearance during Abstract vertical compaction and separates overlapping group boxes', () => {
+    const a1 = createCard({ id: 'a1', x: 0, y: 0, width: 440, title: 'A1', groupId: 'g1', parts: [createPart('A1')] });
+    const a2 = createCard({ id: 'a2', x: 0, y: 360, width: 440, title: 'A2', groupId: 'g1', parts: [createPart('A2')] });
+    const b1 = createCard({ id: 'b1', x: 0, y: 740, width: 440, title: 'B1', groupId: 'g2', parts: [createPart('B1')] });
+    const heights = new Map<string, number>([
+      ['a1', 90],
+      ['a2', 90],
+      ['b1', 90],
+    ]);
+    const groups = [
+      { id: 'g1', label: 'Group A', cardIds: ['a1', 'a2'], kind: 'theme' as const, overview: '', source: null },
+      { id: 'g2', label: 'Group B', cardIds: ['b1'], kind: 'theme' as const, overview: '', source: null },
+    ];
+
+    const compacted = compactAbstractVerticalGaps([a1, a2, b1], new Set(), heights, undefined, 28, 440, 128);
+    const ca2 = compacted.find(c => c.id === 'a2')!;
+    const cb1 = compacted.find(c => c.id === 'b1')!;
+    // Intra-group gap compacts to 28px
+    assert.equal(ca2.y - (a1.y + 90), 28);
+    // Inter-group gap preserves >= 128px for group borders & floating header
+    assert.ok(cb1.y - (ca2.y + 90) >= 128, `Expected inter-group gap >= 128, got ${cb1.y - (ca2.y + 90)}`);
+
+    // Even when two groups start overlapping closely, resolveGroupBoxOverlaps separates them cleanly
+    const tightB1 = createCard({ id: 'b1', x: 0, y: 200, width: 440, title: 'B1', groupId: 'g2', parts: [createPart('B1')] });
+    const resolved = resolveGroupBoxOverlaps([a1, a2, tightB1], groups, new Set(), heights, undefined, 0.56, 26);
+    const boxA = computeGroupBBox(groups[0], resolved, heights)!;
+    const boxB = computeGroupBBox(groups[1], resolved, heights)!;
+    assert.ok(
+      boxB.y0 - 24 - 72 >= boxA.y1 + 24,
+      `Group B header must clear Group A box (boxA.y1=${boxA.y1}, boxB.y0=${boxB.y0})`
+    );
+  });
+
+  it('separates collapsed group nodes from each other and from ungrouped cards at low mobile Fit zoom', () => {
+    const demo = buildDemoCanvas('architecture');
+    const hiddenIds = new Set<string>();
+    for (const g of demo.groups) {
+      for (const cid of g.cardIds) hiddenIds.add(cid);
+    }
+    const layout = resolveCollapsedNodesLayout(demo.groups, demo.cards, hiddenIds, 0.25);
+    assert.equal(layout.size, demo.groups.length);
+
+    const rects: Array<{ id: string; x0: number; y0: number; x1: number; y1: number }> = [];
+    for (const g of demo.groups) {
+      const pos = layout.get(g.id)!;
+      const w = 220 * pos.scale;
+      const h = 140 * pos.scale;
+      rects.push({ id: g.id, x0: pos.cx - w / 2, y0: pos.cy - h / 2, x1: pos.cx + w / 2, y1: pos.cy + h / 2 });
+    }
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i];
+        const b = rects[j];
+        const overlaps = a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+        assert.equal(overlaps, false, `Collapsed groups ${a.id} and ${b.id} must not overlap at 0.25x zoom`);
+      }
+    }
   });
 });

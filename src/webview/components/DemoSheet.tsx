@@ -31,10 +31,17 @@ export function DemoSheet({
       <div class="demo-sheet" id="demo-sheet" role="dialog" aria-label="Interactive starter demos">
         <div class="import-sheet-hd">
           <div>
-            <h3>
-              {isWelcomePrompt
-                ? 'Welcome to Semantic Canvas — Choose a Starter Demo'
-                : 'Explore Semantic Canvas with a Demo'}
+            <h3 class="demo-title-row">
+              <span>
+                {isWelcomePrompt
+                  ? 'Welcome to Semantic Canvas — Choose a Starter Demo'
+                  : 'Explore Semantic Canvas with a Demo'}
+              </span>
+              {isWelcomePrompt && (
+                <span class="beta-pill" data-beta-badge="1">
+                  Beta
+                </span>
+              )}
             </h3>
             <small>
               {isWelcomePrompt

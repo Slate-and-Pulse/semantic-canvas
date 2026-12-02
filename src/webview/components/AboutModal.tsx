@@ -6,14 +6,21 @@ import { CANVAS_SHORTCUTS } from '../shortcuts';
 export interface AboutModalProps {
   logoUrl: string;
   hostConfig: HostConfigState;
+  onInstallPwa?: () => void;
   onClose: () => void;
 }
 
 declare const __APP_VERSION__: string | undefined;
 
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.7';
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.8';
 
-export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
+export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: AboutModalProps) {
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const isWeb = hostConfig.hostKind === 'web';
+
   return (
     <div
       class="sheet-backdrop"
@@ -30,11 +37,14 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
             <div class="about-title-row">
               <h2>Semantic Canvas</h2>
               <span class="about-ver">v{APP_VERSION}</span>
+              <span class="beta-pill" data-beta-badge="1">
+                Beta
+              </span>
             </div>
             <p>
-              A spatial thinking canvas built to sharpen understanding and AI collaboration — zoom
-              across AI-generated abstraction levels, pressure-test ideas in place with grounded
-              lenses, and co-edit Git-versioned boards with AI agents.
+              A spatial thinking canvas built to sharpen understanding and two-way AI collaboration
+              — zoom across AI-generated abstraction levels, pressure-test ideas in place with
+              grounded lenses, and co-edit Git-versioned boards with AI agents.
             </p>
           </div>
           <button
@@ -48,6 +58,11 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
           </button>
         </div>
 
+        <div class="about-beta-note">
+          <strong>Active Beta:</strong> Semantic Canvas is in active development and may have rough
+          edges — bug reports, UX notes, and ideas are very welcome.
+        </div>
+
         <div class="about-grid">
           <section class="about-section">
             <h4>Active Engine</h4>
@@ -56,22 +71,44 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
                 ? hostConfig.isDemo
                   ? 'Built-in Demo Mode (works offline)'
                   : hostConfig.modelLabel
-                : 'No model selected — open the Canvas Menu (⋯) to pick GitHub Copilot, connect an API key or Ollama, or use Demo mode.'}
+                : 'No model selected — start free with a personal Google Gemini key in your browser, GitHub Copilot in VS Code, local Ollama, or Demo mode.'}
             </p>
           </section>
 
           <section class="about-section">
-            <h4>Privacy &amp; Format</h4>
+            <h4>Privacy &amp; Local Storage</h4>
             <p>
-              No account or cloud database — boards stay locally on your device or in portable{' '}
-              <code>.semcanvas</code> files with zero tracking. Your notes go straight to your
-              chosen AI model and never touch our servers.
+              Everything is stored locally on your device — nothing is shared unless you decide to
+              share a <code>.semcanvas</code> file or exported HTML. Your notes go straight to your
+              chosen AI model with zero tracking.
             </p>
           </section>
         </div>
 
-        <section class="about-section">
-          <h4>Keyboard Shortcuts</h4>
+        {isWeb && (
+          <section class="about-section about-install-row">
+            <div>
+              <h4>Run Locally as an App</h4>
+              <p>
+                Install Semantic Canvas from your browser to run it offline as a standalone local
+                app — or use the VS Code extension for GitHub Copilot and Git-versioned boards.
+              </p>
+            </div>
+            {hostConfig.canInstallPwa && onInstallPwa && (
+              <button
+                type="button"
+                class="btn-ghost about-install-btn"
+                data-about-install="1"
+                onClick={onInstallPwa}
+              >
+                <Icon name="save" size={13} /> Install local app
+              </button>
+            )}
+          </section>
+        )}
+
+        <details class="about-section about-sc-details" open={!isTouchDevice}>
+          <summary>Keyboard Shortcuts</summary>
           <div class="about-shortcuts">
             {CANVAS_SHORTCUTS.map(({ keys, description }) => (
               <div key={keys} class="about-sc-row">
@@ -80,7 +117,7 @@ export function AboutModal({ logoUrl, hostConfig, onClose }: AboutModalProps) {
               </div>
             ))}
           </div>
-        </section>
+        </details>
 
         <div class="import-sheet-footer">
           <a

@@ -61,6 +61,11 @@ interface WindowWithFsApi extends Window {
   showSaveFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandleLike>;
 }
 
+interface BeforeInstallPromptEventLike extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 export interface WebShellUiState {
   connectAiOpen: boolean;
   boardsOpen: boolean;
@@ -70,6 +75,7 @@ export interface WebShellUiState {
   activeBoardId: string | null;
   activeBoardName: string;
   fileBacked: boolean;
+  canInstallPwa: boolean;
   pkceStatusMessage: string | null;
 }
 
@@ -175,6 +181,7 @@ export class WebHostController {
   private readonly runningJobs = new Map<number, PendingLlmJob>();
 
   private viewerAssetCache: { css: string; js: string; logoDataUri: string } | null = null;
+  private deferredInstallPrompt: BeforeInstallPromptEventLike | null = null;
 
   private uiState: WebShellUiState = {
     connectAiOpen: false,
@@ -185,6 +192,7 @@ export class WebHostController {
     activeBoardId: null,
     activeBoardName: 'Untitled Board',
     fileBacked: false,
+    canInstallPwa: false,
     pkceStatusMessage: null,
   };
 
@@ -201,6 +209,21 @@ export class WebHostController {
       getState: () => loadWebViewState(this.activeBoard?.id),
       setState: state => saveWebViewState(state, this.activeBoard?.id),
     };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        this.deferredInstallPrompt = e as BeforeInstallPromptEventLike;
+        this.updateUiState({ canInstallPwa: true });
+        this.broadcastConfig();
+      });
+      window.addEventListener('appinstalled', () => {
+        this.deferredInstallPrompt = null;
+        this.updateUiState({ canInstallPwa: false });
+        this.broadcastConfig();
+        this.emit({ type: 'notify', message: 'Semantic Canvas installed locally on your device.' });
+      });
+    }
   }
 
   onUiStateChange(listener: (state: WebShellUiState) => void): () => void {
@@ -260,6 +283,7 @@ export class WebHostController {
         boardTitle: this.remoteView.title,
         fileBacked: false,
         remoteSourceUrl: this.remoteView.sourceUrl,
+        canInstallPwa: Boolean(this.deferredInstallPrompt),
       };
     }
 
@@ -299,6 +323,7 @@ export class WebHostController {
       readOnly: false,
       boardTitle: this.activeBoard?.name || 'Untitled Board',
       fileBacked: Boolean(this.activeFileHandle),
+      canInstallPwa: Boolean(this.deferredInstallPrompt),
     };
   }
 
@@ -758,24 +783,59 @@ export class WebHostController {
   }
 
   private async handleImportUrl(rawUrl: string): Promise<void> {
-    const url = rawUrl.trim();
-    if (!/^https?:\/\//i.test(url)) return;
+    const trimmed = rawUrl.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return;
+    // Automatically resolve GitHub file pages (`github.com/.../blob/...`) to raw text URLs
+    const normalized = normalizeRemoteCanvasUrl(trimmed);
+    const fetchUrl = normalized.ok ? normalized.fetchUrl : trimmed;
+    const displayTitle = normalized.ok ? normalized.suggestedTitle : trimmed;
+
     try {
-      const res = await fetch(url);
+      const res = await fetch(fetchUrl);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      let text = await res.text();
       if (!text.trim()) throw new Error('Empty response');
+
+      let pageTitle = displayTitle;
+      if (contentType.includes('text/html') || /^\s*<(?:!doctype\s+html|html)\b/i.test(text)) {
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        const hTitle = doc.querySelector('title')?.textContent?.trim();
+        if (hTitle) pageTitle = hTitle;
+        for (const el of doc.querySelectorAll('script, style, noscript, nav, footer, header, aside')) {
+          el.remove();
+        }
+        const root = doc.querySelector('article, main') || doc.body;
+        const blocks: string[] = [];
+        for (const node of root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, pre')) {
+          const t = (node.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!t) continue;
+          const tag = node.tagName.toLowerCase();
+          if (tag === 'h1') blocks.push(`# ${t}`);
+          else if (tag === 'h2') blocks.push(`## ${t}`);
+          else if (tag === 'h3' || tag === 'h4') blocks.push(`### ${t}`);
+          else if (tag === 'li') blocks.push(`- ${t}`);
+          else if (tag === 'blockquote') blocks.push(`> ${t}`);
+          else blocks.push(t);
+        }
+        if (blocks.length > 0) {
+          text = blocks.join('\n\n');
+        } else {
+          text = (root.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+        }
+      }
+
       this.emit({
         type: 'importText',
         text,
-        name: url,
-        src: { type: 'url', uri: url, title: url },
+        name: pageTitle,
+        src: { type: 'url', uri: trimmed, title: pageTitle },
       });
     } catch {
       this.emit({
         type: 'notify',
         message:
-          'This website blocks direct browser fetching (CORS). Copy the article text and press Ctrl/Cmd+V on the canvas to import it.',
+          'This website blocks direct browser fetching (CORS). Open Import → Paste text (or press Ctrl/Cmd+V) and attach the URL as the source link.',
       });
     }
   }
@@ -855,6 +915,35 @@ export class WebHostController {
     if (action === 'cloneRemoteBoard') {
       await this.cloneRemoteBoardToLocal();
       return;
+    }
+    if (action === 'installPwa') {
+      await this.triggerPwaInstall();
+      return;
+    }
+  }
+
+  async triggerPwaInstall(): Promise<void> {
+    if (!this.deferredInstallPrompt) {
+      this.emit({
+        type: 'notify',
+        message: 'Use your browser menu ("Install app" or "Add to Home Screen") to install locally.',
+      });
+      return;
+    }
+    const promptEvt = this.deferredInstallPrompt;
+    try {
+      await promptEvt.prompt();
+      const choice = await promptEvt.userChoice;
+      if (choice.outcome === 'accepted') {
+        this.deferredInstallPrompt = null;
+        this.updateUiState({ canInstallPwa: false });
+        this.broadcastConfig();
+      }
+    } catch {
+      this.emit({
+        type: 'notify',
+        message: 'Use your browser menu ("Install app" or "Add to Home Screen") to install locally.',
+      });
     }
   }
 

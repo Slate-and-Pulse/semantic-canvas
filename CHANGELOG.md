@@ -2,6 +2,34 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.8] - 2026-12-02
+
+Editorial-calm visual hierarchy (quieter groups, subtle links, clutter-free 2D grids), upgraded click-to-edit Markdown & Note Editor/Preview, mobile UI & zoom-level overlap fixes, Web Import Source picker (URL / Paste / File), Network-First PWA auto-updates, 3 universal starter demos, and `Beta` status signal.
+
+### Added
+- **Upgraded Note Editor & Markdown Preview (`src/webview/markdown.tsx`, `src/webview/components/CardView.tsx`, `src/webview/components/ReaderModal.tsx`)**:
+  - Added interactive Markdown task checklists (`- [ ]` / `- [x]`), horizontal rules (`---`), and strikethrough (`~~text~~`) in the zero-dependency, XSS-safe renderer.
+  - Detail-zoom cards now render formatted Markdown (with live-toggleable checkboxes) at rest and enter inline editing smoothly on click or `Enter`.
+  - Upgraded the Note Editor / Reader modal with **Write | Preview | Split** mode switching, a minimal zero-dependency Markdown formatting toolbar (`H2`, `B`, `I`, `List`, `Task`, `Quote`, `Code`), comfortable `66ch` reading measure, word-count footer, and blur-safe Close/mode buttons.
+- **Web Import Source Picker (`src/webview/components/ImportSourceModal.tsx`, `src/web/webHost.ts`)**:
+  - Clicking **Import** (`↓`) or **Import sources…** on the Web App now opens a 3-tab picker (**From URL**, **Paste text**, and **Choose file**).
+  - Supports pasting text or Markdown checklists on desktop & mobile with an optional clickable source URL attached to cards, auto-converts GitHub `blob` URLs to raw text, and safely extracts readable Markdown from HTML responses via `DOMParser`.
+- **Native Local App Install & Network-First PWA Auto-Updates (`src/web/sw.js`, `src/web/webMain.tsx`, `src/web/webHost.ts`, `esbuild.config.mjs`)**:
+  - Captures `beforeinstallprompt` / `appinstalled` to expose an in-app **Install local app** action in `BoardsModal`, `AboutModal`, and the Canvas Menu (`⋯`).
+  - Switched `sw.js` from stale-while-revalidate to **Network-First** with instant offline fallback, version-stamped shell assets (`?v=0.2.8`), added foreground update checks + a subtle **"New version ready · Reload"** banner, and automatically clears dev Service Workers on `localhost`.
+- **Active `Beta` Signal**: Added subtle `Beta` pills welcoming bug reports & ideas in `AboutModal`, the Web top-bar brand icon, Canvas Menu feedback row, Welcome/Empty canvas, and `README.md`.
+
+### Changed & Fixed
+- **Editorial Calm — Subtle Groups, Quiet Links & Clean 2D Grids (`src/webview/canvas.css`, `src/webview/components/EdgesLayer.tsx`, `src/webview/App.tsx`)**:
+  - Softened group containers to whisper-quiet neutral frames with understated typographic labels and hover/focus-revealed `Distill → Card` / `Make group` actions.
+  - Quieted resting edges (`0.14` opacity, `1.25px`, hidden resting port dots); on **2D Quadrants & 1D Axes**, links stay hidden at rest and illuminate only for the hovered or selected card (`L` toggles all).
+  - Suppressed unfolded sibling trays and redundant group chips on 2D/1D views, replaced tinted quadrant washes with hairline neutral crosshairs, and switched card color accents to crisp surfaces with a `3px` left accent strip.
+- **Mobile UI & Zoom-Level Overlap Fixes (`src/webview/layout.ts`, `src/webview/components/ArrangeBar.tsx`, `src/webview/components/AboutModal.tsx`, `src/webview/canvas.css`)**:
+  - Fixed mobile `AboutModal` overflow (`100dvh`, single-column grid, collapsible touch-friendly shortcuts), restructured mobile `ArrangeBar` into a scrollable presets strip + non-overlapping action row with centered `accent-popover`, and fixed `ViewTabsBar` horizontal scrolling.
+  - Eliminated group & card overlaps across zoom tiers (`0.25x`–`1.65x`) by adding `resolveCollapsedNodesLayout()` (bounded `.gn` scaling + separation from ungrouped cards), group-aware `compactAbstractVerticalGaps()`, and `resolveGroupBoxOverlaps()`.
+  - Scoped card textarea border resets to `.card textarea` so modal textareas render clean 4-sided borders, and aligned `<a>` link rows identically to `<button>` rows inside `#canvas-menu`.
+- **3 Universally Relatable Starter Demos (`src/webview/demos.ts`)**: Replaced starter boards with **Opening a Neighborhood Bakery** (9 interactive checklists + *Effort × Impact* 2D Matrix), **Designing an Online Store App** (software & product modules, Stress-Test tray, Order Tracking bridge, 6 Lenses, *Quick Launch ↔ Long-Term Scale* 1D Axis — zero AI), and **Launching a New Beverage in Retail Stores** (3-tier retail launch strategy, In-Store Tasting bridge, 5 Lenses, *Reach × Confidence* 2D Grid).
+
 ## [0.2.7] - 2026-12-02
 
 Broad-audience plain-language polish, universally understandable starter demos, **Public URL Viewer (`?src=<url>`)** with 1-click **Open Editable Copy**, silky-smooth mobile touch ergonomics, and refreshed workflow demo GIFs.

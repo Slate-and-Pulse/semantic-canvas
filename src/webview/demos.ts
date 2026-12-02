@@ -27,53 +27,53 @@ export interface DemoScenarioMeta {
 export const DEMO_SCENARIOS: DemoScenarioMeta[] = [
   {
     id: 'tasks',
-    title: 'Q3 Product Roadmap & 2D Matrix',
-    badge: '8 Priorities · 2D Grid',
+    title: 'Opening a Neighborhood Bakery',
+    badge: '9 Tasks · 2D Matrix',
     description:
-      '8 product and launch priorities stacked in two clean columns with concrete checklists, priority colors, dependency links, and a 1-click Effort × Impact 2D Matrix view.',
+      '9 practical pre-opening tasks organized into two clean columns with interactive checklists, priority colors, dependency links, and a 1-click Effort × Impact 2D Matrix view.',
     trySteps: [
-      'Click the “Effort × Impact” Saved View tab to project all 8 stacked items onto a 2D priority matrix',
-      'Zoom into Detail tier to inspect multi-line Markdown checklists on each priority card',
-      'Flip the Lenses on “Speed Up Mobile Checkout” or “Simplify First-Time Setup”',
-      'Switch to Arrange Mode to re-score on Certainty × Risk or export a brief via Synthesize',
+      'Click the “Effort × Impact” Saved View tab to map all 9 tasks onto a clean 2D priority grid',
+      'Zoom into Detail tier (or open a card) to check off interactive Markdown checklists',
+      'Flip the Lenses on “Finalize Signature Bread & Pastry Menu” or “Set Up Counter POS & Card Payments”',
+      'Switch to Arrange Mode to test a new axis or export a 1-page plan via Synthesize',
     ],
   },
   {
     id: 'architecture',
-    title: 'Launching an AI Support Assistant',
-    badge: 'Product & System Design',
+    title: 'Designing an Online Store App',
+    badge: 'Software & Product',
     description:
-      'A high-level decision map balancing AI answer quality, customer trust, and cost risk — complete with an unfolded Stress-Test tray, a Human Handoff bridge, 6 Lenses, and a 1D spectrum view.',
+      'A clear blueprint of an online shopping app covering catalog, checkout, payments, accounts, and order tracking — with an unfolded Stress-Test tray, a Bridge card, 6 Lenses, and a 1D scale axis.',
     trySteps: [
-      'Zoom smoothly between high-level Abstract titles, one-sentence Summaries, and full Detail notes',
-      'Press Tab on “Answer Only from Approved Help Docs” to flip through 4 Lenses (Reviewer, Practitioner, Systems, 9yo)',
+      'Zoom smoothly between Abstract module titles, one-sentence Summaries, and full Detail notes',
+      'Press Tab on “Product Catalog & Fast Search” to flip through 4 Lenses (Reviewer, Practitioner, Systems, 9yo)',
       'Drag the Stress-Test failure tray on the right by its header or click Make group / Fold',
-      'Click the “Quick Guardrail ↔ Long-Term” Saved View tab to view each decision along a 1D timeline',
+      'Click the “Quick Launch ↔ Long-Term Scale” Saved View tab to view every module along a 1D timeline',
     ],
   },
   {
     id: 'campaign',
-    title: 'New Product Launch Plan',
-    badge: 'Marketing & Launch',
+    title: 'Launching a New Beverage in Retail Stores',
+    badge: 'Retail Marketing',
     description:
-      'A 3-tier launch map connecting core story and target audience through a Try-Before-You-Buy playground into launch channels, buyer trust FAQs, 5 Lenses, and a Reach × Confidence grid.',
+      'A 3-tier retail launch strategy connecting shelf story and target shoppers through weekend in-store tastings into local grocers, cooler placement, pricing margins, 5 Lenses, and a Reach × Confidence grid.',
     trySteps: [
-      'Flip the 3 Lenses on “Core Story: One Clear Before & After” (Outside Reader, Contrarian, Curious 9-Year-Old)',
-      'Check the 2 Lenses on “Security & Privacy One-Pager” to sharpen answers for business buyers',
-      'Switch to the “Reach × Confidence” Saved View tab to rank launch bets without disturbing the funnel map',
-      'Click Synthesize → Executive Brief to generate a stakeholder-ready launch memo in Markdown',
+      'Flip the 3 Lenses on “Shelf Story: Crisp, Low-Sugar Citrus Drink” (Outside Reader, Contrarian, Curious 9-Year-Old)',
+      'Check the 2 Lenses on “Retail Margin, Slotting Fees & Price Point” to pressure-test store economics',
+      'Switch to the “Reach × Confidence” Saved View tab to rank retail bets without changing your strategy map',
+      'Click Synthesize → Executive Brief to turn the whole launch map into a clean Markdown brief',
     ],
   },
 ];
 
 export function buildDemoCanvas(scenarioId: DemoScenarioId, canvasId?: string): CanvasDocument {
   if (scenarioId === 'architecture') {
-    return buildAiAssistantDemo(canvasId);
+    return buildOnlineStoreDemo(canvasId);
   }
   if (scenarioId === 'campaign') {
-    return buildLaunchPlanDemo(canvasId);
+    return buildRetailLaunchDemo(canvasId);
   }
-  return buildRoadmapDemo(canvasId);
+  return buildBakeryTasksDemo(canvasId);
 }
 
 function buildQuadrantSavedView(
@@ -132,29 +132,30 @@ function buildAxisSavedView(
 }
 
 /**
- * Demo 1: Q3 Product Roadmap & 2D Matrix
- * Visual silhouette: 8 wide cards (520px) stacked vertically in 2 clean priority columns,
- * paired with a 1-click "Effort × Impact" 2D Quadrant Saved View.
+ * Demo 1: Opening a Neighborhood Bakery (9-Task Checklist & 2D Priority Matrix)
+ * Visual silhouette: 9 wide cards (520px) stacked cleanly in 2 columns (5 + 4),
+ * featuring interactive Markdown checklists, priority accents, dependency links, 3 Lenses,
+ * and a 1-click "Effort × Impact" 2D Quadrant Saved View.
  */
-function buildRoadmapDemo(canvasId?: string): CanvasDocument {
-  const gMustHavesId = generateId('g');
-  const gGrowthId = generateId('g');
+function buildBakeryTasksDemo(canvasId?: string): CanvasDocument {
+  const gPrepId = generateId('g');
+  const gLaunchId = generateId('g');
 
-  // Column 1: Launch Must-Haves (4 wide cards stacked vertically)
+  // Column 1: Before Opening Day (5 cards)
   const t1 = createCard({
     id: generateId('c'),
     x: 40,
     y: 40,
     width: 520,
-    groupId: gMustHavesId,
-    title: 'Speed Up Mobile Checkout',
+    groupId: gPrepId,
+    title: 'Finalize Signature Bread & Pastry Menu',
     summary:
-      'Shoppers on mid-range Android phones wait nearly 3 seconds on the payment screen, causing a 14% drop-off.',
+      'Keep the opening menu focused on 8 daily staples so early morning bakes stay fast, fresh, and repeatable.',
     status: 'ready',
     attributes: { accent: 'rose', role: 'Must-Have' },
     parts: [
       createPart(
-        'Mobile checkout abandonment jumped **14% on Android** after our last update, mostly on older and mid-range phones.\n\n- Measure real tap-to-response delays on everyday Android phones\n- Load address lookup and tax previews only when the shopper reaches that step\n- Delay non-essential tracking scripts until the payment form is ready\n- **Launch bar:** Under `0.6 seconds` response time across 500 real test checkouts'
+        'Starting with 30 different pastries sounds exciting, but small kitchens get overwhelmed before 7 AM and waste expensive ingredients.\n\n- [x] Pick 3 core sourdough & sandwich loaves for daily baking\n- [x] Test 5 high-margin pastries (croissant, cinnamon roll, seasonal tart)\n- [ ] Calculate exact ingredient cost and retail price per item\n- [ ] Write clear allergen cards (gluten, dairy, nuts) for the counter'
       ),
     ],
     lenses: [
@@ -164,13 +165,13 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
         label: 'Seasoned Practitioner',
         prompt:
           'Test this idea against reality: identify operational friction, hidden constraints, edge cases, resource bottlenecks, and the most likely ways it breaks in actual execution.',
-        title: 'Check the Payment Widget Delay First',
+        title: 'Match Every Pastry to Your Oven Schedule',
         summary:
-          'Optimizing our own page will not save 2 seconds if the external payment form itself is what freezes the screen.',
-        body: 'Before rebuilding the checkout screen, record a real-phone timing breakdown showing how much of the 2.8-second freeze comes from our own code versus the embedded card-payment box. If the payment provider loads slowly, warming that connection earlier saves days of engineering effort.',
+          'Two items that need wildly different oven temperatures at 5:30 AM will bottleneck your whole morning bake.',
+        body: 'Map every menu item onto a single oven timeline from 4:00 AM to 7:00 AM. Group items that share the same dough base or bake temperature so one small oven rack never delays opening the front door.',
         keyPoints: [
-          'Separate our own page delay from the third-party payment widget',
-          'Roll out to 10% of Android shoppers first and watch completed-order rate',
+          'Reuse 2–3 base doughs across multiple pastries to cut prep time',
+          'Keep one baked-to-order afternoon item so shelves stay fresh after noon',
         ],
       },
       {
@@ -178,14 +179,14 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
         presetId: 'strict-editor',
         label: 'Strict Editor',
         prompt:
-          'Strip away hedging, filler, ambiguity, and repetition down to the sharpest core claim.',
-        title: 'Cut Android Checkout Wait Under 0.6s',
+          'Strip away hedging, filler, ambiguity, and repetition down to the sharpest core claim. Call out vague statements, missing definitions, or underspecified criteria directly.',
+        title: 'Define Your Exact Profit Margin Target',
         summary:
-          'Release blocker: mobile checkout stalls nearly 3 seconds and loses 14% of buyers; ship only once wait time drops under 0.6s.',
-        body: 'Single pass/fail bar: payment form responds in under 0.6 seconds on mid-range Android phones with zero drop in successful card approvals across 500 live checkouts.',
+          'Listing "calculate ingredient cost" is not enough — set a hard rule that ingredients stay under 25% of retail price.',
+        body: 'Butter and specialty flour prices swing seasonally. Write a clear rule now: every menu item must hold at least a 70% gross margin after packaging, or it becomes a weekend special instead of a daily staple.',
         keyPoints: [
-          'Naming real test phones prevents desktop-only sign-off',
-          'One clear speed target ends debate during launch review',
+          'Set a concrete food-cost ceiling (e.g. <= 25–28% of shelf price)',
+          'Review waste counts every Sunday for the first 4 weeks',
         ],
       },
     ],
@@ -194,17 +195,17 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
   const t2 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 290,
+    y: 410,
     width: 520,
-    groupId: gMustHavesId,
-    title: 'Prevent Duplicate Billing Charges',
+    groupId: gPrepId,
+    title: 'Pass Health Inspection & Business Permits',
     summary:
-      'Traffic spikes caused payment updates to retry and leave some customer plans out of sync.',
+      'Food-safety licensing, fire ventilation checks, and food-handler certificates can delay opening by weeks if started late.',
     status: 'ready',
     attributes: { accent: 'rose', role: 'Must-Have' },
     parts: [
       createPart(
-        'Plan upgrades failed silently during our last partner promotion when burst traffic overwhelmed our billing updates.\n\n- Run a **5× peak traffic test** against the subscription upgrade flow\n- Track a unique receipt ID on every billing event so repeats are ignored safely\n- Alert the on-call team in Slack immediately if any payment notice fails after retries'
+        'City permits and health inspections have fixed wait times you cannot rush during opening week.\n\n- [x] Submit retail food business permit application\n- [ ] Schedule pre-opening kitchen sanitation & grease-trap inspection\n- [ ] Verify hand-washing sink, cold storage thermometers, and allergen binder\n- [ ] Collect food-handler certificates for every staff member'
       ),
     ],
   });
@@ -212,17 +213,17 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
   const t3 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 520,
+    y: 780,
     width: 520,
-    groupId: gMustHavesId,
-    title: 'Upgrade Account Session Security',
+    groupId: gPrepId,
+    title: 'Lease Space & Install Commercial Ovens',
     summary:
-      'Old 30-day login sessions stay active on other devices even after a user or admin resets a password.',
+      'Verify power and gas lines, dough-prep counter flow, and front-window pastry display before signing off on contractors.',
     status: 'ready',
-    attributes: { accent: 'amber', role: 'Security' },
+    attributes: { accent: 'rose', role: 'Must-Have' },
     parts: [
       createPart(
-        'Business customers expect signing out or changing a password to lock every open browser tab right away.\n\n- Switch from 30-day static logins to short-lived sessions that refresh quietly\n- Verify instant sign-out across laptops, phones, and open tabs\n- Keep a one-click rollback switch in the release checklist in case legacy accounts hit friction'
+        'Heavy deck ovens, spiral mixers, and proofing cabinets require specific electrical and ventilation hookups.\n\n- [x] Confirm 3-phase power and hood exhaust specs with landlord\n- [ ] Install commercial oven, dough mixer, and walk-in cooler\n- [ ] Run a 48-hour heat & refrigeration test before stocking ingredients\n- [ ] Arrange front counter so customers see fresh loaves from the sidewalk'
       ),
     ],
   });
@@ -230,36 +231,54 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
   const t4 = createCard({
     id: generateId('c'),
     x: 40,
-    y: 750,
+    y: 1150,
     width: 520,
-    groupId: gMustHavesId,
-    title: 'Automate Nightly Recovery Drills',
+    groupId: gPrepId,
+    title: 'Lock In Flour, Butter & Coffee Suppliers',
     summary:
-      'Backups run every day, but we have not tested a full restore since adding the new billing history tables.',
+      'Set up wholesale deliveries with one primary local mill plus a backup vendor so a missed truck never empties morning shelves.',
     status: 'ready',
-    attributes: { accent: 'amber', role: 'Reliability' },
+    attributes: { accent: 'amber', role: 'Supply' },
     parts: [
       createPart(
-        'Unverified backups are only assumptions until you actually restore them under pressure.\n\n- Schedule an automated nightly restore into a separate test environment\n- Check that customer records and billing history match cleanly after restore\n- Alert the team automatically if full recovery ever takes longer than `15 minutes`'
+        'Consistent butter fat percentage and flour protein make or break croissants and sourdough.\n\n- [x] Request sample sacks from two regional flour mills\n- [ ] Lock in wholesale pricing and Tuesday/Friday delivery windows\n- [ ] Confirm backup supplier for butter, eggs, milk, and paper bags\n- [ ] Choose one local coffee roaster for espresso and drip service'
       ),
     ],
   });
 
-  // Column 2: Growth & Adoption (4 wide cards stacked vertically)
   const t5 = createCard({
+    id: generateId('c'),
+    x: 40,
+    y: 1520,
+    width: 520,
+    groupId: gPrepId,
+    title: 'Hire & Train Opening Morning Team',
+    summary:
+      'Pair one experienced head baker with two welcoming counter staff and run two full 5 AM dress-rehearsal mornings.',
+    status: 'ready',
+    attributes: { accent: 'amber', role: 'Team' },
+    parts: [
+      createPart(
+        'Warm, fast counter service turns first-time visitors into daily regulars who stop by before work.\n\n- [ ] Hire 1 morning baker and 2 front-counter baristas/cashiers\n- [ ] Practice espresso rush and pastry boxing speed in two dry runs\n- [ ] Write a 1-page opening and closing cleaning checklist'
+      ),
+    ],
+  });
+
+  // Column 2: Launch & First Customers (4 cards)
+  const t6 = createCard({
     id: generateId('c'),
     x: 680,
     y: 40,
     width: 520,
-    groupId: gGrowthId,
-    title: 'Simplify First-Time Setup',
+    groupId: gLaunchId,
+    title: 'Set Up Counter POS & Card Payments',
     summary:
-      'Replace the blank starting screen with a 3-step guided setup so new users reach their first win in under 2 minutes.',
+      'Fast tap-to-pay checkout, clear price tags, and simple pre-order pickup tickets keep the 8 AM commuter line moving.',
     status: 'ready',
     attributes: { accent: 'teal', role: 'Quick Win' },
     parts: [
       createPart(
-        'User sessions show **48% of new signups** leave an empty workspace before creating anything useful.\n\n- Offer 3 one-click starter templates right on the welcome screen\n- Walk newcomers through importing one real note and exporting a clean summary\n- Hide the checklist automatically as soon as they finish their first export'
+        'Long checkout waits make commuters walk past the door tomorrow morning.\n\n- [x] Order countertop tap-to-pay card terminal and receipt printer\n- [ ] Load all 8 menu items, coffee sizes, and tax rates into buttons\n- [ ] Test offline card mode in case shop Wi-Fi drops during rush hour\n- [ ] Add simple punch card or digital 10th-coffee-free loyalty perk'
       ),
     ],
     lenses: [
@@ -268,51 +287,33 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
         presetId: 'future-historian',
         label: 'Future Historian',
         prompt:
-          'Evaluate this idea from 5 to 10 years in the future. Separate durable structural substance that will still matter from short-term noise.',
-        title: 'First-Minute Clarity Multiplies Every Future Campaign',
+          'Evaluate this idea from 5 to 10 years in the future. Separate durable structural substance that will still matter from short-term noise, hype, or temporary constraints.',
+        title: 'Sales Data by Hour Becomes Your Secret Baking Guide',
         summary:
-          'Confusing onboarding quietly taxes every future marketing dollar; making the first 2 minutes click pays off permanently.',
-        body: 'Launch posts fade within a week, whereas doubling first-day completion permanently raises the return on organic search, word-of-mouth shares, and partner promotions for years to come.',
+          'Six months from now, hourly checkout logs will tell you exactly how many croissants to bake on rainy Tuesdays vs sunny Saturdays.',
+        body: 'Choosing a simple POS that exports clean hourly item sales pays off for years: it removes guesswork from morning bake quantities, cuts end-of-day food waste in half, and reveals which seasonal specials deserve a permanent spot.',
         keyPoints: [
-          'Highest compounding payoff item on the entire Q3 roadmap',
-          'Prioritize ahead of cosmetic visual tweaks',
+          'Track sell-out times per pastry from week one',
+          'Use hourly sales patterns to tune weekday vs weekend batch sizes',
         ],
       },
-    ],
-  });
-
-  const t6 = createCard({
-    id: generateId('c'),
-    x: 680,
-    y: 290,
-    width: 520,
-    groupId: gGrowthId,
-    title: 'Record 20-Second Product Clips',
-    summary:
-      'Capture three short, clear clips showing real workflow wins for release notes and launch posts.',
-    status: 'ready',
-    attributes: { accent: 'teal', role: 'Quick Win' },
-    parts: [
-      createPart(
-        'Busy readers scan visuals before reading release notes. Prepare three focused clips under 20 seconds each:\n\n- Clip 1: Turning a messy bullet list into a 2D priority matrix\n- Clip 2: Zooming smoothly from high-level overview down to full notes\n- Clip 3: Exporting a polished executive summary with one click'
-      ),
     ],
   });
 
   const t7 = createCard({
     id: generateId('c'),
     x: 680,
-    y: 520,
+    y: 410,
     width: 520,
-    groupId: gGrowthId,
-    title: 'Add One-Click Team Invites',
+    groupId: gLaunchId,
+    title: 'Design Storefront Sign & Pastry Boxes',
     summary:
-      'Let project owners invite teammates via a shareable link with Viewer or Editor access instead of manual admin setup.',
+      'A readable sidewalk chalkboard sign and stamped kraft boxes turn every customer walking down the street into word-of-mouth.',
     status: 'ready',
-    attributes: { accent: 'blue', role: 'Expansion' },
+    attributes: { accent: 'teal', role: 'Quick Win' },
     parts: [
       createPart(
-        'Early customer teams want a fast way to bring product owners and stakeholders in to review plans without granting billing controls.\n\n- Add a copyable invite link that expires automatically after 7 days\n- Let owners pick **Editor** or **Read-Only Reviewer** right in the invite box\n- Track invite acceptance weekly to measure organic team spread'
+        'Most neighborhood bakery customers discover you simply by walking or driving past.\n\n- [x] Order custom rubber stamp for recyclable paper bags and cake boxes\n- [ ] Paint clear window lettering showing opening hours ("Fresh Bread 7 AM")\n- [ ] Place a sturdy sidewalk A-frame board highlighting today’s bake'
       ),
     ],
   });
@@ -320,36 +321,56 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
   const t8 = createCard({
     id: generateId('c'),
     x: 680,
-    y: 750,
+    y: 780,
     width: 520,
-    groupId: gGrowthId,
-    title: 'Improve Light & Dark Readability',
+    groupId: gLaunchId,
+    title: 'Host Friends & Neighbors Soft Opening',
     summary:
-      'Check text contrast, card borders, and keyboard highlights across Light, Warm Editorial, and Dark themes.',
+      'Run two half-price preview mornings for nearby shops and neighbors to catch kitchen bottlenecks before Grand Opening Day.',
     status: 'ready',
-    attributes: { accent: 'blue', role: 'Polish' },
+    attributes: { accent: 'blue', role: 'Launch' },
     parts: [
       createPart(
-        'Make sure every card badge, menu border, and keyboard focus outline stays crisp and comfortable to read in bright offices and dim rooms alike.\n\n- Deepen tag colors on light paper backgrounds so labels never wash out\n- Verify clean high-contrast outlines for keyboard-only navigation'
+        'A calm soft opening lets your team practice real orders without the pressure of a crowded Saturday launch line.\n\n- [ ] Drop sample pastry boxes at 10 neighboring offices and salons\n- [ ] Invite friends, family, and nearby residents for Saturday 8–11 AM preview\n- [ ] Note which items sell out first and where the counter queue slows down'
       ),
     ],
   });
 
+  const t9 = createCard({
+    id: generateId('c'),
+    x: 680,
+    y: 1150,
+    width: 520,
+    groupId: gLaunchId,
+    title: 'Set Up Google Maps & Opening-Week Offers',
+    summary:
+      'Claim your Google Maps pin with bright pastry photos, accurate hours, and an opening-week free coffee offer to draw locals in.',
+    status: 'ready',
+    attributes: { accent: 'blue', role: 'Launch' },
+    parts: [
+      createPart(
+        'When locals search "fresh bakery near me" on Saturday morning, your map listing is your digital storefront.\n\n- [ ] Claim and verify Google Maps & Apple Maps business listings\n- [ ] Upload 8 natural-light photos of fresh loaves, croissants, and storefront\n- [ ] Print 200 neighborhood flyers offering a free drip coffee with any pastry'
+      ),
+    ],
+  });
+
+  const cards = [t1, t2, t3, t4, t5, t6, t7, t8, t9];
+
   const groups: Group[] = [
     {
-      id: gMustHavesId,
-      label: 'Launch Must-Haves',
+      id: gPrepId,
+      label: 'Before Opening Day',
       kind: 'theme',
-      overview: 'Speed, billing accuracy, security, and recovery work required before opening public signups.',
-      cardIds: [t1.id, t2.id, t3.id, t4.id],
+      overview: 'Menu, permits, ovens, suppliers, and morning team readiness.',
+      cardIds: [t1.id, t2.id, t3.id, t4.id, t5.id],
       source: null,
     },
     {
-      id: gGrowthId,
-      label: 'Growth & Adoption',
+      id: gLaunchId,
+      label: 'Launch & First Customers',
       kind: 'theme',
-      overview: 'High-leverage first-time setup wins, short visual clips, and team sharing polish.',
-      cardIds: [t5.id, t6.id, t7.id, t8.id],
+      overview: 'Fast checkout, storefront visibility, soft opening, and local discovery.',
+      cardIds: [t6.id, t7.id, t8.id, t9.id],
       source: null,
     },
   ];
@@ -358,86 +379,99 @@ function buildRoadmapDemo(canvasId?: string): CanvasDocument {
     {
       id: generateId('e'),
       from: t1.id,
-      to: t5.id,
+      to: t4.id,
       kind: 'manual',
       style: 'solid',
-      label: 'protects first-visit conversion',
-    },
-    {
-      id: generateId('e'),
-      from: t2.id,
-      to: t6.id,
-      kind: 'manual',
-      style: 'solid',
-      label: 'must clear before launch post',
+      label: 'sets ingredients',
     },
     {
       id: generateId('e'),
       from: t3.id,
-      to: t7.id,
+      to: t2.id,
       kind: 'manual',
       style: 'solid',
-      label: 'unlocks safe team sharing',
+      label: 'inspected by',
+    },
+    {
+      id: generateId('e'),
+      from: t5.id,
+      to: t8.id,
+      kind: 'manual',
+      style: 'solid',
+      label: 'rehearses at',
+    },
+    {
+      id: generateId('e'),
+      from: t7.id,
+      to: t9.id,
+      kind: 'manual',
+      style: 'dashed',
+      label: 'boosts walk-ins',
     },
   ];
 
-  const cards = [t1, t2, t3, t4, t5, t6, t7, t8];
-  const defaultView = buildDefaultViewFromCards(cards, 'Roadmap List');
-  const quadrantView = buildQuadrantSavedView(
+  const defaultView = buildDefaultViewFromCards(cards, 'Task List');
+  const effortImpactView = buildQuadrantSavedView(
     'view-demo-effort-impact',
     'Effort × Impact',
     cards,
-    { xLow: 'Low Effort', xHigh: 'High Effort', yLow: 'Low Impact', yHigh: 'High Impact' },
+    {
+      xLow: 'Low Effort',
+      xHigh: 'High Effort',
+      yLow: 'Low Impact',
+      yHigh: 'High Impact',
+    },
     [
-      { cardId: t5.id, x: 0.22, y: 0.92 }, // Quick Win: huge impact, low effort
-      { cardId: t6.id, x: 0.18, y: 0.74 }, // Quick Win
-      { cardId: t2.id, x: 0.36, y: 0.86 }, // Critical billing reliability
-      { cardId: t1.id, x: 0.72, y: 0.95 }, // Major mobile checkout blocker
-      { cardId: t3.id, x: 0.84, y: 0.72 }, // High effort security upgrade
-      { cardId: t7.id, x: 0.62, y: 0.58 }, // Medium-high effort growth bet
-      { cardId: t4.id, x: 0.52, y: 0.44 }, // Operational reliability
-      { cardId: t8.id, x: 0.28, y: 0.32 }, // Low effort polish
+      { cardId: t6.id, x: 0.14, y: 0.88 }, // Quick Win: POS
+      { cardId: t9.id, x: 0.18, y: 0.78 }, // Quick Win: Google Maps
+      { cardId: t7.id, x: 0.28, y: 0.82 }, // Quick Win: Sign & Boxes
+      { cardId: t1.id, x: 0.42, y: 0.94 }, // High Impact: Signature Menu
+      { cardId: t8.id, x: 0.36, y: 0.64 }, // Moderate: Soft Opening
+      { cardId: t4.id, x: 0.56, y: 0.76 }, // Moderate-High: Suppliers
+      { cardId: t2.id, x: 0.76, y: 0.92 }, // Heavy Must-Have: Permits
+      { cardId: t3.id, x: 0.9, y: 0.95 }, // Heavy Must-Have: Lease & Ovens
+      { cardId: t5.id, x: 0.72, y: 0.82 }, // Team hiring & training
     ]
   );
 
   return {
     schemaVersion: SCHEMA_VERSION,
     canvasId: canvasId || generateId('cv'),
-    goal: 'Prioritize 8 Q3 roadmap items so we clear checkout and billing blockers first, then ship the highest-leverage adoption wins.',
+    goal: 'Open our neighborhood bakery smoothly on budget, with consistent morning bakes and a warm opening week.',
     cards,
     groups,
     edges,
-    views: [defaultView, quadrantView],
+    views: [defaultView, effortImpactView],
     activeViewId: DEFAULT_VIEW_ID,
     history: [],
   };
 }
 
 /**
- * Demo 2: Launching an AI Support Assistant (Product & System Design)
- * Visual silhouette: Asymmetric multi-tier decision flow with rich multi-paragraph prose,
- * an unfolded Stress-Test sibling tray on the right, a central Human Handoff bridge, 6 Lenses,
- * and a 1D Semantic Axis Saved View ("Quick Guardrail ↔ Long-Term").
+ * Demo 2: Designing an Online Store App (Software Development — Zero AI, 100% Universal Modules)
+ * Visual silhouette: Asymmetric multi-tier module & trade-off map with rich multi-paragraph prose,
+ * an unfolded Stress-Test sibling tray on the right, a central Order Tracking bridge, 6 Lenses,
+ * and a 1D Semantic Axis Saved View ("Quick Launch ↔ Long-Term Scale").
  */
-function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
-  const gCoreId = generateId('g');
-  const gSafetyId = generateId('g');
+function buildOnlineStoreDemo(canvasId?: string): CanvasDocument {
+  const gStorefrontId = generateId('g');
+  const gOrdersId = generateId('g');
 
-  // Top-left group: Core Design & Accuracy (2 wide deep-prose cards side by side)
+  // Top-left group: Customer Storefront (2 wide deep-prose cards side by side)
   const a1 = createCard({
     id: generateId('c'),
     x: 40,
     y: 40,
     width: 480,
-    groupId: gCoreId,
-    title: 'Answer Only from Approved Help Docs',
+    groupId: gStorefrontId,
+    title: 'Product Catalog & Fast Search',
     summary:
-      'Ground every AI reply strictly in our live Help Center with clickable citations so the assistant never invents policies.',
+      'Keep browsing instant with accurate size/price filters and live stock badges so shoppers never click into sold-out items.',
     status: 'ready',
-    attributes: { accent: 'teal', role: 'Core Design' },
+    attributes: { accent: 'teal', role: 'Storefront' },
     parts: [
       createPart(
-        'Letting a general AI model answer customer questions from memory creates an immediate **trust hazard**: it will politely invent refund windows, plan limits, or product features that do not exist.\n\nInstead, restrict the assistant to retrieve passages only from our **published Help Center and pricing pages**, and attach a clickable source link beneath every claim so customers and support agents can verify answers in one click.\n\n- Target median reply speed under `2 seconds` from question to first sentence\n- Refresh the search index within `10 minutes` whenever a help article is edited\n- Track citation click-through and "Solved my issue" feedback per article'
+        'Most shoppers decide within **10 seconds** whether an online store feels trustworthy and easy to use. Slow category pages, blurry images, or filters that show out-of-stock sizes cause immediate bounce.\n\nKeep the catalog module fast and simple: cache product descriptions and photos near users, index key filter attributes (size, color, price, rating), and show honest live stock badges right on the search grid.\n\n- Target page load under `1 second` on standard mobile connections\n- Support typo-tolerant search and clear empty-state suggestions\n- Hide completely sold-out variants by default unless shoppers opt in'
       ),
     ],
     lenses: [
@@ -447,13 +481,13 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
         label: 'Skeptical Reviewer',
         prompt:
           'Adopt the analytical habit of a skeptical domain expert reviewing a claim. Flag weak evidence, unstated assumptions, logical leaps, and the strongest objection.',
-        title: 'Outdated Help Articles Still Produce Wrong Answers',
+        title: 'Cached Pages Can Still Show Stale Prices or Stock',
         summary:
-          'Citing our Help Center stops pure hallucination, but every stale or contradictory policy article now gets broadcast at scale.',
-        body: 'Support teams often know informally that a pricing rule changed last month even when the public article has not been updated yet. Before launching the assistant, audit the top 50 support articles for outdated numbers and assign clear article owners.',
+          'Aggressive caching makes browsing fast, but showing a discount that expired an hour ago creates instant checkout frustration.',
+        body: 'Separate slow-changing content (photos, sizing charts, descriptions) from fast-changing fields (exact price and live inventory). Cache the heavy page layout aggressively, and refresh stock and price badges dynamically in a lightweight check.',
         keyPoints: [
-          'AI amplifies existing documentation gaps immediately',
-          'Audit top 50 help articles before turning the assistant on for all customers',
+          'Split static product media from live price & stock lookups',
+          'Never let a shopper add a stale promotional price that jumps at checkout',
         ],
       },
       {
@@ -462,13 +496,13 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
         label: 'Seasoned Practitioner',
         prompt:
           'Test this idea against reality: identify operational friction, hidden constraints, edge cases, and resource bottlenecks.',
-        title: 'Keep Sync Fast or Agents Lose Trust on Day One',
+        title: 'Bad Product Data Breaks Even Great Search',
         summary:
-          'If a support lead fixes a wrong policy doc and the bot keeps repeating the old answer for 24 hours, the team will shut it off.',
-        body: 'Overnight batch refreshes fail during fast-moving promotions or service incidents. Wire a simple "Update AI Index" trigger whenever an article is published so corrections go live within minutes, not tomorrow morning.',
+          'If half the catalog labels sizes as "Medium" and the other half uses "M", filters miss half your inventory.',
+        body: 'Before tuning search algorithms, give merchandisers strict dropdown templates for categories, colors, and sizes when uploading new items. Clean structured attributes solve 80% of search complaints without complex engineering.',
         keyPoints: [
-          'Trigger index refresh automatically on article publish',
-          'Give support leads a one-click way to pin temporary outage notices',
+          'Enforce consistent size/color taxonomy at product upload time',
+          'Review the top 20 "zero-results" search terms every week',
         ],
       },
       {
@@ -477,13 +511,13 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
         label: 'Systems Thinker',
         prompt:
           'Zoom out to trace dependencies, feedback loops, incentives, and unintended second-order effects 6 to 12 months downstream.',
-        title: 'Documentation Quality Becomes Support Quality',
+        title: 'Catalog Accuracy Directly Cuts Return Rates',
         summary:
-          'Within six months, every unanswered AI question becomes a live roadmap of what is confusing in the product or docs.',
-        body: 'Instead of treating the assistant as a ticket-deflection wall, feed its weekly "could not answer confidently" log directly to Product and Documentation leads. Fixing the top 5 recurring confusions permanently reduces both AI load and human tickets.',
+          'Clear sizing guides, real fabric photos, and honest customer reviews save far more money in shipping returns than ads generate.',
+        body: 'Every missing measurement or misleading studio photo shifts cost downstream to customer support and return shipping. Treating clear product detail pages as a return-prevention system compounds profit as order volume grows.',
         keyPoints: [
-          'Turn unanswered assistant queries into a weekly product-clarity report',
-          'Reward support teams for improving root docs, not just closing chats',
+          'Measure return rate per product page, not just click-through rate',
+          'Surface "runs small / true to size" summaries right beside the Buy button',
         ],
       },
       {
@@ -492,13 +526,13 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
         label: 'Curious 9-Year-Old',
         prompt:
           'Adopt the analytical habit of a relentlessly curious 9-year-old asking "why does that have to be true?" repeatedly.',
-        title: 'Do Customers Want Chat, or Just Better Search?',
+        title: 'Do Small Stores Even Need Complex Search?',
         summary:
-          'If 70% of questions are "Where is my invoice?", an instant search bar with direct buttons beats a back-and-forth chat.',
-        body: 'A chat window adds typing friction and waiting time when someone just wants a billing link or password reset. Test whether smart search suggestions with direct action buttons solve the top 10 questions faster — and reserve the AI chat for multi-step troubleshooting.',
+          'If a store only sells 40 products, clear visual collections and 3 simple filters beat a giant search engine.',
+        body: 'Search bars matter enormously once a store passes hundreds of items, but early on, clear visual categories and curated bundles ("Best Sellers", "Under $50") get shoppers to the right item faster with far less code to maintain.',
         keyPoints: [
-          'Measure whether direct quick-links outperform chat for simple requests',
-          'Use AI where combining multiple rules actually saves the customer time',
+          'Start with clean categories and simple filters before custom search tuning',
+          'Upgrade search complexity only when catalog size actually demands it',
         ],
       },
     ],
@@ -509,15 +543,15 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
     x: 580,
     y: 40,
     width: 440,
-    groupId: gCoreId,
-    title: 'Confidence Bar & Strict Refusal Rule',
+    groupId: gStorefrontId,
+    title: 'Shopping Cart & 2-Step Checkout',
     summary:
-      'When confidence is low — especially on refunds, cancellations, or billing disputes — refuse to guess and escalate cleanly.',
+      'Support guest checkout, transparent shipping totals upfront, and Apple/Google Pay so shoppers finish buying in under 30 seconds.',
     status: 'ready',
-    attributes: { accent: 'blue', role: 'Safety Rule' },
+    attributes: { accent: 'blue', role: 'Core Flow' },
     parts: [
       createPart(
-        'A confident wrong answer damages customer loyalty far more than saying "Let me connect you with a specialist."\n\nRequire a **high confidence match** before generating a direct answer. For high-stakes topics (billing disputes, account deletion, security reports, or legal questions), skip automated advice and route directly to a human specialist with the relevant help links attached.'
+        'Every forced account-creation screen or surprise shipping fee causes shoppers to abandon a full cart.\n\nKeep checkout to **two calm steps**: shipping address + payment method. Allow guest checkout by default, show exact delivery cost and estimated arrival date before the final button, and auto-fill addresses cleanly on phones.'
       ),
     ],
   });
@@ -530,15 +564,15 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
     y: 40,
     width: 340,
     groupId: null,
-    title: 'Wrong Refund Promise Goes Viral',
+    title: 'Flash Sale Oversells Last Item',
     summary:
-      'If a customer coaxes the assistant into promising an unauthorized refund, the company still wears the public backlash.',
+      'When 50 shoppers click Buy on the final item at the same second, naive stock checks confirm orders the warehouse cannot ship.',
     status: 'ready',
     attributes: { accent: 'rose', role: 'Failure Mode' },
     unfoldMeta: { parentCardId: a1.id, mode: 'stress_test' },
     parts: [
       createPart(
-        'Users routinely test support bots with clever prompts trying to extract free credits or discounts. Keep all refunds, plan changes, and exceptions strictly behind human approval — never let the assistant commit to financial terms.'
+        'High-traffic drops expose race conditions immediately. Place a short 10-minute stock hold when checkout starts and deduct inventory atomically when payment succeeds so two buyers never win the exact same last unit.'
       ),
     ],
   });
@@ -550,15 +584,15 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
     y: 270,
     width: 340,
     groupId: null,
-    title: 'Outage Traffic Multiplies AI Costs',
+    title: 'Slow Signal Causes Double Charge',
     summary:
-      'During a service outage, support volume can jump 10× in an hour and burn the monthly AI budget answering the same question.',
+      'If a buyer taps "Pay Now" twice on weak mobile reception, retries can charge their card twice unless each order carries one unique payment key.',
     status: 'ready',
-    attributes: { accent: 'amber', role: 'Cost Risk' },
+    attributes: { accent: 'amber', role: 'Edge Case' },
     unfoldMeta: { parentCardId: a1.id, mode: 'stress_test' },
     parts: [
       createPart(
-        'Add a cached "Active Incident Banner" switch at the top of the widget and a daily AI spend cap so a major outage serves an instant free status update instead of thousands of redundant AI calls.'
+        'Disable the Pay button on first tap AND attach one unique order payment key on the server so repeated network retries safely return the original receipt instead of creating a second charge.'
       ),
     ],
   });
@@ -571,14 +605,14 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
     y: 420,
     width: 480,
     groupId: null,
-    title: 'Seamless Human Handoff with Context',
+    title: 'Order Tracking & Proactive Updates',
     summary:
-      'Pass a crisp 3-bullet summary, customer tier, and steps already tried straight into the human agent queue on escalation.',
+      'Connect checkout with warehouse fulfillment via clear order status milestones and instant shipping alerts so shoppers stay informed.',
     status: 'ready',
     attributes: { accent: 'purple', role: 'Bridge' },
     parts: [
       createPart(
-        'The #1 reason people hate support bots is getting transferred to a human and having to **repeat their entire story from scratch**.\n\nModel every escalation as a clean handoff:\n\n`Customer Question -> Tried Steps -> 3-Bullet Agent Brief`\n\nWhen the assistant escalates, the support agent opens the ticket with the customer plan, order ID, and exact failed step already summarized — cutting human resolution time in half.'
+        'The #1 source of customer support tickets for any online store is simply: **"Where is my order?"**\n\nModel the post-purchase flow as one clear shared status timeline:\n\n`Order Confirmed -> Packed -> Shipped (Live Link) -> Delivered`\n\nWhenever the warehouse scans a label or a carrier reports a delay, notify the customer automatically by email or SMS so support stays focused on real issues.'
       ),
     ],
     lenses: [
@@ -588,13 +622,13 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
         label: 'Thoughtful Contrarian',
         prompt:
           'Step outside the framing and build the strongest, most charitable case for the opposite conclusion.',
-        title: 'Let VIP & Frustrated Customers Skip the Bot',
+        title: 'Too Many Notifications Feel Like Spam',
         summary:
-          'Making top-tier accounts or visibly angry users pass through an AI filter first risks losing renewals over a $0.05 chat.',
-        body: 'Even a great handoff still feels like an obstacle when a customer is already frustrated or paying for priority support. Offer an immediate "Talk to a person" button for enterprise accounts and anyone who clicks "Not helpful" once.',
+          'Sending six emails and four text messages for a $25 t-shirt annoys buyers into unsubscribing before their next purchase.',
+        body: 'Keep automatic alerts strictly to the three moments customers actually care about: order confirmation, shipped with tracking link, and out-for-delivery (or unexpected delay). Skip noisy "warehouse picked your box" pings.',
         keyPoints: [
-          'Never trap paying priority customers inside an automated loop',
-          'Keep a visible human-escape hatch after a single unhelpful reply',
+          'Limit alerts to 3 high-value milestones plus real delays',
+          'Put a clean self-serve return link right on the order status page',
         ],
       },
       {
@@ -603,33 +637,33 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
         label: 'Patient Teacher',
         prompt:
           'Translate dense or abstract notes into an intuitive mental model or concrete example.',
-        title: 'Think of It Like a Hospital Triage Nurse',
+        title: 'Like a Pizza Tracker That Builds Quiet Trust',
         summary:
-          'The assistant gathers clear symptoms and handles routine care, then hands a neat chart straight to the doctor.',
-        body: 'A great support assistant works like a triage desk: simple questions get answered on the spot, and complex cases arrive at the human specialist with the background, account details, and tried steps already written neatly at the top of the chart.',
+          'Seeing clear progress from kitchen to doorstep turns anxious waiting into calm confidence.',
+        body: 'Shoppers do not mind waiting 3 days for delivery when they know exactly what is happening. One simple status page with an honest arrival window prevents worry and makes customers feel cared for after they have already paid.',
         keyPoints: [
-          'Patients never have to repeat their history twice',
-          'Specialists spend time solving, not re-asking basic questions',
+          'Honest delivery dates beat optimistic promises that slip',
+          'One clean tracking link works without forcing a password login',
         ],
       },
     ],
   });
 
-  // Bottom-right Group: Safety, Privacy & Fallback (2 cards)
+  // Bottom-right Group: Orders, Payments & Reliability (2 cards)
   const a3 = createCard({
     id: generateId('c'),
     x: 580,
     y: 540,
     width: 440,
-    groupId: gSafetyId,
-    title: 'Customer Privacy & Data Boundaries',
+    groupId: gOrdersId,
+    title: 'Payments, Taxes & Easy Refunds',
     summary:
-      'Mask sensitive account details before calling AI models and verify zero-training guarantees for business customers.',
+      'Delegate card handling to a trusted payment processor, calculate regional sales tax cleanly, and support 1-click partial refunds.',
     status: 'ready',
-    attributes: { accent: 'rose', role: 'Trust Risk' },
+    attributes: { accent: 'rose', role: 'Billing' },
     parts: [
       createPart(
-        'Customers routinely paste credit card digits, phone numbers, or private account links directly into support chat.\n\nAutomatically strip payment numbers and passwords before any text leaves our server, confirm **zero model-training retention** with our AI provider, and let enterprise admins opt out of AI support in workspace settings.'
+        'Never store raw credit card numbers in your own database. Embed a hosted payment form (such as Stripe or Adyen), log every refund cleanly against the original order line items, and automate daily payout reconciliation for accounting.'
       ),
     ],
   });
@@ -639,39 +673,35 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
     x: 1080,
     y: 540,
     width: 400,
-    groupId: gSafetyId,
-    title: 'Instant Fallback to Guided Search',
+    groupId: gOrdersId,
+    title: 'Accounts, Receipts & Inventory Sync',
     summary:
-      'If the AI provider slows past 3 seconds or goes down, switch quietly to fast Help Center search and direct ticket submission.',
+      'Keep saved addresses and order history convenient for returning shoppers while syncing warehouse counts reliably in the background.',
     status: 'ready',
-    attributes: { accent: 'amber', role: 'Mitigation' },
+    attributes: { accent: 'amber', role: 'Reliability' },
     parts: [
       createPart(
-        'External AI outages should never break customer support. If response latency passes `3 seconds` or error rates spike above 5%, fail over automatically to instant keyword search plus our standard contact form until service recovers.'
+        'Let returning buyers reorder past items in two clicks, support instant sign-out across devices after a password reset, and fall back gracefully to "ships in 2–3 days" if the warehouse inventory feed briefly lags.'
       ),
     ],
   });
 
-  aBridge.bridgeMeta = {
-    fromCardId: a1.id,
-    toCardId: a3.id,
-    relation: 'protects customer trust',
-  };
+  const cards = [a1, a2, aStress1, aStress2, aBridge, a3, a4];
 
   const groups: Group[] = [
     {
-      id: gCoreId,
-      label: 'Core Design & Accuracy',
+      id: gStorefrontId,
+      label: 'Customer Storefront',
       kind: 'theme',
-      overview: 'Grounding replies strictly in live Help Center articles with clear refusal rules.',
+      overview: 'Fast product discovery, accurate sizing/stock badges, and friction-free 2-step checkout.',
       cardIds: [a1.id, a2.id],
       source: null,
     },
     {
-      id: gSafetyId,
-      label: 'Privacy, Cost & Fallback',
+      id: gOrdersId,
+      label: 'Orders, Payments & Reliability',
       kind: 'theme',
-      overview: 'Protecting sensitive customer data and keeping support online during AI slowdowns.',
+      overview: 'Safe hosted payments, clean refund logs, user accounts, and resilient inventory sync.',
       cardIds: [a3.id, a4.id],
       source: null,
     },
@@ -682,102 +712,102 @@ function buildAiAssistantDemo(canvasId?: string): CanvasDocument {
       id: generateId('e'),
       from: a1.id,
       to: aStress1.id,
-      kind: 'stress_test',
-      style: 'dashed',
+      kind: 'unfold',
       label: 'stress-test',
+      style: 'dashed',
     },
     {
       id: generateId('e'),
       from: a1.id,
       to: aStress2.id,
-      kind: 'stress_test',
-      style: 'dashed',
+      kind: 'unfold',
       label: 'stress-test',
+      style: 'dashed',
     },
     {
       id: generateId('e'),
       from: a1.id,
       to: aBridge.id,
       kind: 'bridge',
-      style: 'dashed',
-      label: 'passes summary & links',
-    },
-    {
-      id: generateId('e'),
-      from: aBridge.id,
-      to: a3.id,
-      kind: 'bridge',
-      style: 'dashed',
-      label: 'keeps data redacted',
+      style: 'solid',
+      label: 'connects',
     },
     {
       id: generateId('e'),
       from: a2.id,
-      to: a4.id,
+      to: a3.id,
       kind: 'manual',
       style: 'solid',
-      label: 'routes safely on timeout',
+      label: 'charges via',
+    },
+    {
+      id: generateId('e'),
+      from: aBridge.id,
+      to: a4.id,
+      kind: 'bridge',
+      style: 'solid',
+      label: 'updates',
     },
   ];
 
-  const cards = [a1, a2, aStress1, aStress2, aBridge, a3, a4];
-  const defaultView = buildDefaultViewFromCards(cards, 'Decision Map');
-  const spectrumView = buildAxisSavedView(
+  const defaultView = buildDefaultViewFromCards(cards, 'App Architecture');
+  const scaleAxisView = buildAxisSavedView(
     'view-demo-tactical-structural',
-    'Quick Guardrail ↔ Long-Term',
+    'Quick Launch ↔ Long-Term Scale',
     cards,
-    'Quick Guardrail (Ship Week 1)',
-    'Long-Term Architecture Bet',
+    'Quick Launch (Day 1)',
+    'Long-Term Scale',
     [
-      { cardId: a4.id, value: 0.12 },
-      { cardId: aStress2.id, value: 0.24 },
-      { cardId: a2.id, value: 0.4 },
-      { cardId: aStress1.id, value: 0.56 },
-      { cardId: a1.id, value: 0.72 },
-      { cardId: aBridge.id, value: 0.85 },
-      { cardId: a3.id, value: 0.96 },
+      { cardId: a2.id, value: 0.1 },
+      { cardId: a3.id, value: 0.24 },
+      { cardId: aStress2.id, value: 0.4 },
+      { cardId: aBridge.id, value: 0.56 },
+      { cardId: a1.id, value: 0.7 },
+      { cardId: aStress1.id, value: 0.84 },
+      { cardId: a4.id, value: 0.94 },
     ]
   );
 
   return {
     schemaVersion: SCHEMA_VERSION,
     canvasId: canvasId || generateId('cv'),
-    goal: 'Launch an AI customer support assistant that resolves 40% of routine questions accurately without risking wrong policy promises, privacy leaks, or runaway costs.',
+    goal: 'Design a fast, reliable online store app that ships cleanly for v1 without overselling inventory or creating payment bugs.',
     cards,
     groups,
     edges,
-    views: [defaultView, spectrumView],
+    views: [defaultView, scaleAxisView],
     activeViewId: DEFAULT_VIEW_ID,
     history: [],
   };
 }
 
 /**
- * Demo 3: New Product Launch Plan (Marketing & Product)
- * Visual silhouette: 3-tier top-down Launch Funnel (Top: Story & Audience -> Middle: Try-Before-You-Buy Bridge ->
- * Bottom: 2 side-by-side execution groups covering Launch Channels & Buyer Trust / Goals),
+ * Demo 3: Launching a New Beverage in Retail Stores (Retail Marketing Strategy)
+ * Visual silhouette: 3-tier top-down Retail Launch Map (Top: Brand Story & Shopper ->
+ * Middle: Weekend In-Store Tastings Bridge -> Bottom: 2 side-by-side execution groups covering
+ * Retail Channels & Shelf Placement, and Pricing Margins & Reorder Goals),
  * with 5 Lenses and a "Reach × Confidence" 2D Quadrant Saved View.
  */
-function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
+function buildRetailLaunchDemo(canvasId?: string): CanvasDocument {
   const gStoryId = generateId('g');
   const gChannelsId = generateId('g');
-  const gTrustId = generateId('g');
+  const gEconomicsId = generateId('g');
 
-  // Top Tier: Core Story & Audience (2 wide cards spanning the top of the funnel)
+  // Top Tier: Brand Story & Target Shopper
   const m1 = createCard({
     id: generateId('c'),
     x: 240,
     y: 40,
     width: 520,
     groupId: gStoryId,
-    title: 'Core Story: One Clear Before & After',
+    title: 'Shelf Story: Crisp, Low-Sugar Citrus Drink',
     summary:
-      'Skip generic AI buzzwords and lead with one concrete shift: turning scattered meeting notes into a 5-minute leadership brief.',
+      'Shoppers scan a grocery cooler in 3 seconds — lead with one unmistakable promise ("Real Pressed Citrus · Half the Sugar") instead of crowded health claims.',
     status: 'ready',
-    attributes: { accent: 'teal', role: 'Core Story' },
+    attributes: { accent: 'teal', role: 'Brand Story' },
     parts: [
       createPart(
-        'Buyers tune out vague "next-generation AI workspace" headlines. Anchor our homepage, launch video, and partner pitch on one **clear before-and-after shift**:\n\n- **Before:** 12-page docs nobody reads plus messy sticky notes disconnected from real decisions\n- **After:** One shared visual plan where leadership sees the big picture at a glance and zooms in whenever someone asks for the fine print'
+        'Crowded beverage labels lose shoppers behind a fogged cooler door. Anchor our can front, shelf talkers, and local ads on **one clear everyday promise**:\n\n- **The Problem:** Most cold grab-and-go drinks are either syrupy sweet sodas or bland sparkling water\n- **Our Promise:** Bright real-juice citrus refreshment with only 4g of sugar and crisp fizz — something you genuinely look forward to at 2 PM'
       ),
     ],
     lenses: [
@@ -787,13 +817,13 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
         label: 'Outside Reader',
         prompt:
           'Read as an intelligent person from another discipline. Flag insider jargon, missing context, and steps that only make sense if the reader already agrees.',
-        title: 'Show One Familiar Deliverable in 5 Seconds',
+        title: 'Flavor Always Beats Health Claims at the Cooler',
         summary:
-          'A busy product lead or director does not wake up wanting a new canvas — they want to finish Friday’s roadmap review in 15 minutes.',
-        body: 'Replace abstract capability claims above the fold with one recognizable outcome: "Paste a messy 30-item quarterly plan, see what matters most on an Effort × Impact grid, and export a 1-page summary in 60 seconds."',
+          'Nobody reaches for a drink a second time just because it has less sugar — make the fruit flavor sound mouth-watering first.',
+        body: 'Test the front of the can from six feet away: shoppers should immediately read the flavor ("Blood Orange & Yuzu") and crave the taste. Keep "Only 4g Sugar" as a reassuring secondary badge right underneath.',
         keyPoints: [
-          'Lead with a familiar artifact (quarterly plan, launch brief, decision map)',
-          'Let visitors try a live sample before asking for an email or signup',
+          'Lead with unmistakable flavor appeal from 6 feet away',
+          'Use "Low Sugar" as permission to buy, not the whole personality',
         ],
       },
       {
@@ -802,13 +832,13 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
         label: 'Thoughtful Contrarian',
         prompt:
           'Step outside the framing and build the strongest, most charitable case for the opposite conclusion.',
-        title: 'Teams Stay for Shareable Outputs, Not Visual Novelty',
+        title: 'Store Buyers Care About Turnover, Not Brand Poetry',
         summary:
-          'If finished plans cannot drop cleanly into Slack, email, or team docs, visual polish alone will not drive week-2 habit.',
-        body: 'Many clever planning apps get bookmarked on launch day and forgotten by Friday because companies run on docs and meetings. Make sharing and clean export — not just the visual editor — co-star during launch week.',
+          'Retailers have 100 drinks pitching them every week — they only keep brands that prove fast weekly sales per shelf.',
+        body: 'A great shelf story helps once you are in the cooler, but getting shelf space requires proving you pull shoppers in. Pair your brand pitch with concrete local tasting dates and co-funded intro discounts for store managers.',
         keyPoints: [
-          'Highlight 1-click executive summary & interactive link sharing in the hero',
-          'Track repeat exports in week 2 instead of launch-day pageviews',
+          'Lead supermarket buyer meetings with proof of weekly store sell-through',
+          'Show a clear 60-day plan for how you will drive foot traffic to their cooler',
         ],
       },
       {
@@ -817,13 +847,13 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
         label: 'Curious 9-Year-Old',
         prompt:
           'Adopt the analytical habit of a relentlessly curious 9-year-old asking "why does that have to be true?" repeatedly.',
-        title: 'Why Would Anyone Leave Google Docs?',
+        title: 'Why Would Someone Pick This Over Their Usual Drink?',
         summary:
-          'People only switch away from linear docs when a decision has too many moving parts to hold in their head at once.',
-        body: 'Focus every launch example on high-stakes, multi-factor decisions — quarterly planning, product launches, trade-off reviews — rather than simple daily meeting notes where plain bullet lists already win.',
+          'Habit is hard to break unless a shopper tastes it cold or sees a friend drinking it.',
+        body: 'Most people buy the exact same lunchtime drink on autopilot. Getting the first sip into someone’s hand — via free samples, lunch combos at local delis, or eye-catching color — is what breaks autopilot.',
         keyPoints: [
-          'Target messy multi-factor decisions, not basic note-taking',
-          'Show a real trade-off getting untangled on screen in seconds',
+          'Focus launch spend on getting cold first sips, not billboard awareness',
+          'Partner with neighborhood sandwich shops for a lunch-plus-can combo',
         ],
       },
     ],
@@ -835,19 +865,19 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
     y: 40,
     width: 460,
     groupId: gStoryId,
-    title: 'Who Feels the Pain Most',
+    title: 'Target Shopper & Everyday Moment',
     summary:
-      'Focus first on product leads, engineering managers, and strategy owners pulling messy inputs together before weekly reviews.',
+      'Busy commuters, office workers, and gym-goers buying a midday single can before ever committing to a 4-pack.',
     status: 'ready',
     attributes: { accent: 'blue', role: 'Audience' },
     parts: [
       createPart(
-        'Our strongest early advocates hit the exact same wall every week: turning 30 customer calls, chat debates, and rough specs into one clear story before leadership meets.\n\n- **Decision window:** Judges a new tool in under `3 minutes`\n- **Natural spread:** Shares a finished plan with 5–15 teammates immediately'
+        'Win one clear daily habit first: the **midday lunch & post-workout cooler stop**.\n\n- **First purchase:** A single chilled can beside sandwiches or salads\n- **Repeat purchase:** Grabbing a 4-pack during the weekend grocery run once they already love the flavor'
       ),
     ],
   });
 
-  // Middle Tier: Central Conversion Bridge
+  // Middle Tier: Conversion Bridge
   const mBridge = createCard({
     id: generateId('c'),
     kind: 'bridge',
@@ -855,33 +885,33 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
     y: 340,
     width: 480,
     groupId: null,
-    title: 'Try-Before-You-Buy Playground',
+    title: 'Weekend In-Store Tastings & Trial Loop',
     summary:
-      'An instant no-signup sample on the homepage plus shareable interactive briefs turn every finished board into organic word of mouth.',
+      'Hand shoppers a cold 2oz sample right beside the cooler with a "$1 off your first 4-pack" neck tag to turn tasters into repeat buyers.',
     status: 'ready',
-    attributes: { accent: 'purple', role: 'Growth Loop' },
+    attributes: { accent: 'purple', role: 'Trial Loop' },
     parts: [
       createPart(
-        'Replace "Book a Sales Demo" forms with an instant interactive sample right on the homepage so visitors can zoom, switch priority grids, and test perspectives in 5 seconds.\n\nEvery shared read-only brief includes a subtle **“Try this template”** link so executives and teammates discover the app naturally.'
+        'In retail food and drink, **tasting beats digital ads every time**.\n\nRun energetic 4-hour Saturday tasting tables in our top 15 stores during launch month:\n\n1. Pour an ice-cold sample right near the grab-and-go section\n2. Hand out a simple "$1 off" peel-off sticker on every 4-pack\n3. Ask every taster which flavor they preferred to guide our next batch'
       ),
     ],
   });
 
-  // Bottom-Left Group: Launch Channels (2 cards)
+  // Bottom Left Group: Retail Channels & Shelf Presence
   const m3 = createCard({
     id: generateId('c'),
     x: 40,
     y: 620,
     width: 360,
     groupId: gChannelsId,
-    title: 'Community & Partner Launch Wave',
+    title: 'Local Grocers First, Then Chains',
     summary:
-      'Sequence a problem-first launch story with early customer walkthroughs and three trusted industry newsletters.',
+      'Win 25 independent neighborhood markets and cafes first to prove weekly sales velocity before pitching big supermarkets.',
     status: 'ready',
     attributes: { accent: 'teal', role: 'Channel' },
     parts: [
       createPart(
-        '- **Day 1:** Publish a crisp problem-first launch post linking straight to the live no-signup playground\n- **Day 3:** Share real workflow templates with product, design, and engineering communities\n- **Day 5:** Follow up with 3 trusted newsletters read by team leads and founders'
+        'Independent markets move fast, love supporting fresh local brands, and let us learn directly from store owners. Once 25 neighborhood stores reorder steadily for 8 weeks, bring those real sales-per-store numbers to regional grocery chains.'
       ),
     ],
   });
@@ -892,33 +922,33 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
     y: 620,
     width: 360,
     groupId: gChannelsId,
-    title: '20-Second Silent Demo Clips',
+    title: 'Eye-Level Cooler & Bold Can Design',
     summary:
-      'Ship short, crisp clips designed for silent autoplay on LinkedIn and X showing real before-and-after payoff.',
+      'Bright color-blocked cans stand out behind glass doors; negotiate eye-level single-can placement near grab-and-go lunches.',
     status: 'ready',
-    attributes: { accent: 'teal', role: 'Content' },
+    attributes: { accent: 'teal', role: 'Shelf Appeal' },
     parts: [
       createPart(
-        'Social feeds reward instant visual payoff with sound off:\n\n- **0–4s:** Paste a chaotic 15-bullet project list onto the board\n- **4–12s:** Switch to an Effort × Impact priority grid and test a critical perspective\n- **12–18s:** Zoom into details and export a clean one-page summary'
+        'Bottom-shelf warm aisles kill new beverage launches. Prioritize **cold single-can coolers** near checkout and deli counters, and group 3 flavor facings side by side so the bold colors form an unmistakable visual block.'
       ),
     ],
   });
 
-  // Bottom-Right Group: Buyer Trust & Success Goals (2 cards)
+  // Bottom Right Group: Pricing, Margins & Reorder Goals
   const m5 = createCard({
     id: generateId('c'),
     x: 900,
     y: 620,
     width: 380,
-    groupId: gTrustId,
-    title: 'Security & Privacy One-Pager',
+    groupId: gEconomicsId,
+    title: 'Retail Margin, Slotting & Price Point',
     summary:
-      'Pre-empt IT and budget pushback with a clear 3-bullet privacy summary champions can paste straight into approval requests.',
+      'Account for 35–45% retailer margins, distributor fees, and promo discounts so a $2.99 shelf price still stays profitable.',
     status: 'ready',
-    attributes: { accent: 'amber', role: 'Buyer Trust' },
+    attributes: { accent: 'amber', role: 'Pricing' },
     parts: [
       createPart(
-        'Internal champions often get stalled by IT review when a new tool requires cloud sync or sends company notes through an unknown middleman server.\n\nLead our FAQ and homepage with **files saved locally**, **zero tracking**, and **direct connection to your company’s approved AI provider**.'
+        'New retail brands often underprice cans and run out of cash as soon as sales take off. Build the full price waterfall upfront — canning, shipping, distributor cut, retailer margin, and 2-for-$5 weekend promos — before printing price sheets.'
       ),
     ],
     lenses: [
@@ -928,13 +958,13 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
         label: 'Strict Editor',
         prompt:
           'Strip away hedging, filler, ambiguity, and repetition down to the sharpest core claim.',
-        title: 'Three-Line Security Answer for IT Review',
+        title: 'Write Down Your Minimum Profitable Wholesale Price',
         summary:
-          'Your notes never touch our servers: files stay local, tracking is zero, and AI requests go straight to your approved provider.',
-        body: 'Give buyers a copy-paste 3-bullet privacy summary they can drop straight into an IT review form: (1) portable local files, (2) zero tracking or cloud storage required, (3) works with your existing approved AI account.',
+          'Never agree to a supermarket promotional discount without checking whether each case still covers production and delivery.',
+        body: 'Put a hard floor on your wholesale sheet: know your exact landed cost per can, minimum distributor margin, and how many discounted intro promos you can afford per quarter without bleeding cash.',
         keyPoints: [
-          'A copy-paste IT summary removes days of approval drag',
-          'Put privacy guarantees right up front instead of hiding them in the footer',
+          'Lock in exact per-can cost including freight and damaged-case buffer',
+          'Cap promotional discounts to fixed 2-week windows instead of permanent markdowns',
         ],
       },
       {
@@ -943,13 +973,13 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
         label: 'Outside Reader',
         prompt:
           'Read as an intelligent person from another discipline. Flag insider jargon and missing context.',
-        title: 'Explain Privacy Without Technical Acronyms',
+        title: 'Test Whether $2.99 Feels Worth It Next to Rivals',
         summary:
-          'Product and marketing leaders do not care about technical acronyms — tell them plainly where their files and AI keys live.',
-        body: 'Phrases like "zero-proxy client-side key architecture" lose non-technical buyers immediately. Say simply: "Your files stay on your computer, and your AI key stays private in your browser."',
+          'Walk into three real supermarkets and stand in front of the cooler — compare your price right next to the cans shoppers already buy.',
+        body: 'Pricing in a spreadsheet misses the shelf reality. If neighboring sparkling waters sit at $1.79 and craft sodas sit at $2.79, shoppers will judge whether your can looks noticeably fresher and more special for $2.99.',
         keyPoints: [
-          'Use plain everyday language on landing pages and buyer guides',
-          'Keep deeper technical specifications neatly separated in a dedicated security page',
+          'Benchmark directly against the 3 closest drinks in the same cooler door',
+          'Offer a better per-can value on 4-packs to reward repeat fans',
         ],
       },
     ],
@@ -960,47 +990,43 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
     x: 1320,
     y: 620,
     width: 360,
-    groupId: gTrustId,
-    title: 'Week-2 Usage & Retention Goals',
+    groupId: gEconomicsId,
+    title: '90-Day Repeat Sales & Reorder Goals',
     summary:
-      'Measure real team value through completed summaries and repeat weekly use instead of raw launch-day signups.',
+      'Store count means nothing if cans sit unsold — track weekly cans sold per store and aim for >65% store reorder rate within 45 days.',
     status: 'ready',
-    attributes: { accent: 'blue', role: 'Goals' },
+    attributes: { accent: 'blue', role: 'Metrics' },
     parts: [
       createPart(
-        'Agree on clear launch success targets before Day 1:\n\n- **Playground engagement:** Over `40%` of homepage visitors zoom or switch views\n- **First real output:** Over `25%` of new users export a summary or priority grid\n- **Repeat habit:** Track how many teams come back for a second planning session in week 2'
+        'Measure real shopper pull rather than vanity press mentions:\n\n- **Weekly velocity:** Target 18+ cans sold per store per week\n- **Store reorders:** >65% of initial 25 markets reorder within 45 days\n- **Tasting lift:** Track 4-pack coupon redemptions and post-tasting week-2 sales'
       ),
     ],
   });
 
-  mBridge.bridgeMeta = {
-    fromCardId: m1.id,
-    toCardId: m3.id,
-    relation: 'turns interest into live trial',
-  };
+  const cards = [m1, m2, mBridge, m3, m4, m5, m6];
 
   const groups: Group[] = [
     {
       id: gStoryId,
-      label: 'Core Story & Audience',
+      label: 'Brand Story & Shopper',
       kind: 'theme',
-      overview: 'The clear before-and-after value story and the exact weekly review moments of early buyers.',
+      overview: '3-second cooler promise and target midday grab-and-go shopper.',
       cardIds: [m1.id, m2.id],
       source: null,
     },
     {
       id: gChannelsId,
-      label: 'Launch Channels',
+      label: 'Retail Channels & Shelf',
       kind: 'theme',
-      overview: 'Community launch sequencing, trusted newsletters, and 20-second silent visual clips.',
+      overview: 'Local market beachhead and eye-level cold placement.',
       cardIds: [m3.id, m4.id],
       source: null,
     },
     {
-      id: gTrustId,
-      label: 'Buyer Trust & Goals',
+      id: gEconomicsId,
+      label: 'Pricing & Reorder Goals',
       kind: 'theme',
-      overview: 'Removing IT privacy friction early and tracking genuine week-2 repeat usage.',
+      overview: 'Healthy retail margins and weekly per-store sell-through targets.',
       cardIds: [m5.id, m6.id],
       source: null,
     },
@@ -1012,69 +1038,73 @@ function buildLaunchPlanDemo(canvasId?: string): CanvasDocument {
       from: m1.id,
       to: mBridge.id,
       kind: 'bridge',
-      style: 'dashed',
-      label: 'proves the promise live',
+      style: 'solid',
+      label: 'tested live via',
+    },
+    {
+      id: generateId('e'),
+      from: m2.id,
+      to: mBridge.id,
+      kind: 'bridge',
+      style: 'solid',
+      label: 'samples at',
     },
     {
       id: generateId('e'),
       from: mBridge.id,
       to: m3.id,
-      kind: 'bridge',
-      style: 'dashed',
-      label: 'anchors launch post link',
+      kind: 'manual',
+      style: 'solid',
+      label: 'proves demand in',
     },
     {
       id: generateId('e'),
       from: mBridge.id,
-      to: m4.id,
-      kind: 'manual',
-      style: 'solid',
-      label: 'drives short demo clips',
-    },
-    {
-      id: generateId('e'),
-      from: m2.id,
       to: m5.id,
       kind: 'manual',
-      style: 'solid',
-      label: 'unblocks IT approval',
+      style: 'dashed',
+      label: 'funded inside',
     },
     {
       id: generateId('e'),
-      from: m5.id,
+      from: m3.id,
       to: m6.id,
       kind: 'manual',
       style: 'solid',
-      label: 'lifts team adoption',
+      label: 'measured by',
     },
   ];
 
-  const cards = [m1, m2, mBridge, m3, m4, m5, m6];
-  const defaultView = buildDefaultViewFromCards(cards, 'Launch Funnel');
-  const betView = buildQuadrantSavedView(
+  const defaultView = buildDefaultViewFromCards(cards, 'Retail Launch Map');
+  const reachConfidenceView = buildQuadrantSavedView(
     'view-demo-reach-confidence',
     'Reach × Confidence',
     cards,
-    { xLow: 'Niche Reach', xHigh: 'Broad Reach', yLow: 'Lower Confidence', yHigh: 'High Confidence' },
+    {
+      xLow: 'Narrow Reach',
+      xHigh: 'Wide Reach',
+      yLow: 'Lower Confidence',
+      yHigh: 'High Confidence',
+    },
     [
-      { cardId: mBridge.id, x: 0.86, y: 0.92 },
-      { cardId: m1.id, x: 0.76, y: 0.84 },
-      { cardId: m3.id, x: 0.9, y: 0.64 },
-      { cardId: m4.id, x: 0.72, y: 0.54 },
-      { cardId: m2.id, x: 0.3, y: 0.86 },
-      { cardId: m5.id, x: 0.44, y: 0.74 },
-      { cardId: m6.id, x: 0.24, y: 0.48 },
+      { cardId: mBridge.id, x: 0.72, y: 0.92 },
+      { cardId: m1.id, x: 0.82, y: 0.84 },
+      { cardId: m4.id, x: 0.88, y: 0.76 },
+      { cardId: m3.id, x: 0.42, y: 0.88 },
+      { cardId: m2.id, x: 0.34, y: 0.82 },
+      { cardId: m5.id, x: 0.56, y: 0.68 },
+      { cardId: m6.id, x: 0.24, y: 0.52 },
     ]
   );
 
   return {
     schemaVersion: SCHEMA_VERSION,
     canvasId: canvasId || generateId('cv'),
-    goal: 'Plan a 4-week product launch that turns individual early adopters into team-wide adoption through hands-on proof instead of paid ads.',
+    goal: 'Launch our new sparkling citrus beverage into 25 local grocers with strong repeat weekly sales before pitching regional chains.',
     cards,
     groups,
     edges,
-    views: [defaultView, betView],
+    views: [defaultView, reachConfidenceView],
     activeViewId: DEFAULT_VIEW_ID,
     history: [],
   };
