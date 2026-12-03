@@ -2442,7 +2442,7 @@ textarea {
   flex-direction: column;
   gap: 9px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
-  z-index: 1150;
+  z-index: 1250;
 }
 
 .goal-desc {
@@ -4174,7 +4174,7 @@ textarea {
   flex-direction: column;
   gap: 10px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
-  z-index: 1150;
+  z-index: 1250;
   overscroll-behavior: contain;
 }
 
