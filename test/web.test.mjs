@@ -785,12 +785,7 @@ async function run() {
     await page.waitForSelector('#import-source-sheet', { timeout: 5000 });
     // v0.2.9: Pressing Escape closes ImportSourceModal cleanly
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(60);
-    assert.equal(
-      await page.locator('#import-source-sheet').count(),
-      0,
-      'Escape should close ImportSourceModal'
-    );
+    await page.waitForSelector('#import-source-sheet', { state: 'detached', timeout: 3000 });
     await page.click('#imb');
     await page.waitForSelector('#import-source-sheet', { timeout: 5000 });
     await page.click('[data-import-tab="paste"]');

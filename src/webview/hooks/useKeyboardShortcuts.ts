@@ -1,4 +1,4 @@
-import { Dispatch, StateUpdater, useEffect, useState } from 'preact/hooks';
+import { Dispatch, StateUpdater, useEffect, useRef, useState } from 'preact/hooks';
 import { RefObject } from 'preact';
 import { localFallbackAbstract } from '../../shared/parsers';
 import {
@@ -169,6 +169,8 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
   } = opts;
 
   const [shiftHeld, setShiftHeld] = useState(false);
+  const latestRef = useRef(opts);
+  latestRef.current = opts;
 
   // Track Shift modifier outside text inputs for live Shift-drag / multi-select HUD
   useEffect(() => {
@@ -254,79 +256,80 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
       }
 
       if (e.key === 'Escape') {
-        if (paletteOpen) {
+        const cur = latestRef.current;
+        if (cur.paletteOpen) {
           setPaletteOpen(false);
           return;
         }
-        if (visualGuideOpen) {
+        if (cur.visualGuideOpen) {
           setVisualGuideOpen(false);
           return;
         }
-        if (aboutOpen) {
+        if (cur.aboutOpen) {
           setAboutOpen(false);
           return;
         }
-        if (demoSheetOpen) {
+        if (cur.demoSheetOpen) {
           setDemoSheetOpen(false);
           return;
         }
-        if (importSourceOpen) {
+        if (cur.importSourceOpen) {
           setImportSourceOpen(false);
           return;
         }
-        if (helpOpen) {
+        if (cur.helpOpen) {
           setHelpOpen(false);
           return;
         }
-        if (goalOpen) {
+        if (cur.goalOpen) {
           setGoalOpen(false);
           return;
         }
-        if (customAxisOpen) {
+        if (cur.customAxisOpen) {
           setCustomAxisOpen(false);
           return;
         }
-        if (quadrantSheetOpen) {
+        if (cur.quadrantSheetOpen) {
           setQuadrantSheetOpen(false);
           return;
         }
-        if (spotlightOpen) {
+        if (cur.spotlightOpen) {
           setSpotlightOpen(false);
           setSpotlightQuery('');
           setSpotlightMode('local');
           setSemanticMatches(new Map());
           return;
         }
-        if (readerCardId) {
+        if (cur.readerCardId) {
           setReaderCardId(null);
           return;
         }
-        if (threadAnchorCount > 0) {
+        if (cur.threadAnchorCount > 0) {
           setThreadAnchorIds([]);
           setThreadWholeCanvas(false);
           return;
         }
-        if (clearConfirmOpen) {
+        if (cur.clearConfirmOpen) {
           setClearConfirmOpen(false);
           return;
         }
-        if (exportSheetOpen) {
+        if (cur.exportSheetOpen) {
           setExportSheetOpen(false);
           return;
         }
-        if (pendingImport) {
+        if (cur.pendingImport) {
           setPendingImport(null);
           return;
         }
-        if (pendingMerge) {
+        if (cur.pendingMerge) {
           setPendingMerge(null);
           return;
         }
-        if (Object.keys(pendingPreviews).length > 0) {
+        if (Object.keys(cur.pendingPreviews).length > 0) {
           setPendingPreviews({});
           return;
         }
-        if (selLensOpen) {
+        if (cur.selLensOpen) {
           setSelLensOpen(false);
           return;
         }
@@ -335,7 +338,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
           return;
         }
         if (modeRef.current === 'arrange') {
-          if (arrangeExitPromptOpen) {
+          if (cur.arrangeExitPromptOpen) {
             setArrangeExitPromptOpen(false);
           } else {
             requestExitArrangeMode();

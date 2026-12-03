@@ -60,6 +60,13 @@ export function ImportSourceModal({
         e.stopPropagation();
         if (e.target === e.currentTarget) onCancel();
       }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
     >
       <div
         class="import-sheet import-source-sheet"
@@ -222,7 +229,7 @@ export function ImportSourceModal({
           <div class="import-source-body">
             <p class="import-source-hint">
               Pick a local <code>.md</code>, <code>.txt</code>, or <code>.html</code> file to turn
-              into cards — or choose a <code>.semcanvas</code> board file to open it. You can also
+              into cards, or choose a <code>.semcanvas</code> board file to open it. You can also
               drag and drop files directly onto the canvas.
             </p>
             <div class="import-sheet-footer">
