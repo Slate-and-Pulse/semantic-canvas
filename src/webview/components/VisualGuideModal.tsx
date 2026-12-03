@@ -314,31 +314,31 @@ function MergeGroupSvg() {
       ))}
 
       {/* Output synthesized card */}
-      <path d="M 392 121 L 422 121" class="vg-arrow" />
-      <ArrowHead x={426} y={121} dir="right" />
+      <path d="M 392 121 L 416 121" class="vg-arrow" />
+      <ArrowHead x={420} y={121} dir="right" />
 
-      <rect x="430" y="38" width="228" height="166" rx="10" class="vg-card-bg" />
-      <rect x="430" y="38" width="5" height="166" rx="2" class="vg-fill-purple" />
-      <text x="448" y="64" class="vg-title">
+      <rect x="424" y="38" width="236" height="166" rx="10" class="vg-card-bg" />
+      <rect x="424" y="38" width="5" height="166" rx="2" class="vg-fill-purple" />
+      <text x="442" y="64" class="vg-title">
         Hybrid Token Pattern
       </text>
-      <rect x="448" y="74" width="68" height="19" rx="4" class="vg-pill" />
-      <text x="482" y="87" text-anchor="middle" class="vg-mini">
+      <rect x="442" y="74" width="68" height="19" rx="4" class="vg-pill" />
+      <text x="476" y="87" text-anchor="middle" class="vg-mini">
         synthesis
       </text>
-      <rect x="522" y="74" width="56" height="19" rx="4" class="vg-pill" />
-      <text x="550" y="87" text-anchor="middle" class="vg-mini">
+      <rect x="516" y="74" width="56" height="19" rx="4" class="vg-pill" />
+      <text x="544" y="87" text-anchor="middle" class="vg-mini">
         2 parts
       </text>
-      <text x="448" y="116" class="vg-body">
+      <text x="442" y="116" class="vg-body">
         Short-lived JWTs paired with
       </text>
-      <text x="448" y="132" class="vg-body">
+      <text x="442" y="132" class="vg-body">
         a compact revocation list.
       </text>
-      <rect x="448" y="152" width="196" height="32" rx="6" class="vg-strip" />
-      <text x="546" y="172" text-anchor="middle" class="vg-mini-acc">
-        Non-destructive · Unmerge anytime
+      <rect x="438" y="152" width="210" height="32" rx="6" class="vg-strip" />
+      <text x="543" y="172" text-anchor="middle" class="vg-mini-acc">
+        Reversible · Unmerge anytime
       </text>
     </svg>
   );
