@@ -136,9 +136,20 @@ export function CardView(props: CardViewProps) {
     props.spotlightReason,
   ]);
 
+  const prevEditingTitleRef = useRef(props.isEditingTitle);
+  if (props.isEditingTitle && !prevEditingTitleRef.current) {
+    titleCancelledRef.current = false;
+  }
+  prevEditingTitleRef.current = props.isEditingTitle;
+
+  const prevEditingSummaryRef = useRef(props.isEditingSummary);
+  if (props.isEditingSummary && !prevEditingSummaryRef.current) {
+    summaryCancelledRef.current = false;
+  }
+  prevEditingSummaryRef.current = props.isEditingSummary;
+
   useEffect(() => {
-    if (props.isEditingTitle && titleInputRef.current) {
-      titleCancelledRef.current = false;
+    if (props.isEditingTitle && titleInputRef.current && !titleCancelledRef.current) {
       const inp = titleInputRef.current;
       inp.focus();
       inp.select();
@@ -146,8 +157,7 @@ export function CardView(props: CardViewProps) {
   }, [props.isEditingTitle]);
 
   useEffect(() => {
-    if (props.isEditingSummary && summaryTaRef.current) {
-      summaryCancelledRef.current = false;
+    if (props.isEditingSummary && summaryTaRef.current && !summaryCancelledRef.current) {
       const ta = summaryTaRef.current;
       ta.focus();
       ta.selectionStart = ta.value.length;
