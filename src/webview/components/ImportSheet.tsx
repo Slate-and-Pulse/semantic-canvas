@@ -57,8 +57,14 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
   const chosenListItems = parsed.listItems.filter((_, i) => selectedListIdx.has(i));
 
   return (
-    <div class="sheet-backdrop" onPointerDown={e => e.stopPropagation()}>
-      <div class="import-sheet" id="import-sheet" role="dialog" aria-label="Import document">
+    <div
+      class="sheet-backdrop"
+      onPointerDown={e => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div class="import-sheet" id="import-sheet" role="dialog" aria-modal="true" aria-label="Import document">
         <div class="import-sheet-hd">
           <div>
             <h3>Import “{parsed.title}”</h3>
@@ -100,7 +106,7 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
               <Icon name="sparkle" size={14} /> Distill Concepts
             </span>
             <small>
-              AI extracts 4–7 titled conceptual notes for clean navigation
+              AI extracts 4–7 titled conceptual cards for clean navigation
               {!parsed.isPrimarilyList ? ' (recommended)' : ''}.
             </small>
           </button>
@@ -124,9 +130,9 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             onClick={() => setStrategy('single')}
           >
             <span>
-              <Icon name="doc" size={14} /> Single Note
+              <Icon name="doc" size={14} /> Single Card
             </span>
-            <small>Place as one document note you can Lens or Unfold on demand.</small>
+            <small>Place as one document card you can Lens or Unfold on demand.</small>
           </button>
         </div>
 
@@ -215,12 +221,12 @@ export function ImportSheet({ parsed, busy, onConfirm, onCancel }: ImportSheetPr
             {busy
               ? 'Distilling…'
               : strategy === 'list'
-                ? `Import ${chosenListItems.length} ${chosenListItems.length === 1 ? 'Item' : 'Items'} as Notes`
+                ? `Import ${chosenListItems.length} ${chosenListItems.length === 1 ? 'Item' : 'Items'} as Cards`
                 : strategy === 'distill'
-                  ? 'Distill into Concept Notes'
+                  ? 'Distill into Concept Cards'
                   : strategy === 'outline'
                     ? `Import ${chosenSections.length} ${chosenSections.length === 1 ? 'section' : 'sections'}`
-                    : 'Import as 1 Note'}
+                    : 'Import as 1 Card'}
           </button>
         </div>
       </div>

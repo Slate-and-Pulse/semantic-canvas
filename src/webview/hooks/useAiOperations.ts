@@ -64,9 +64,11 @@ import { CameraState } from '../camera';
 import {
   MergeSuggestion,
   PendingMerge,
+  ToastAction,
   buildCanvasContextForCards,
   buildCardsSignature,
   formatLlmError,
+  isMissingModelError,
   serializeForSynthesis,
 } from '../canvasHelpers';
 import { PendingContinuation, PendingPreview } from '../components/CardView';
@@ -106,7 +108,7 @@ export interface UseAiOperationsOptions {
     updater: (prev: CanvasDocument) => CanvasDocument,
     opts?: { persist?: boolean }
   ) => void;
-  toast: (message: string) => void;
+  toast: (message: string, action?: ToastAction) => void;
   triggerGlide: (ids: string[]) => void;
   fitAll: (targetCards?: Card[]) => void;
   setSelectedIds: Dispatch<StateUpdater<Set<string>>>;
@@ -185,6 +187,23 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
   );
 
   /* ---------------- Core LLM Reasoning ---------------- */
+  const reportLlmError = useCallback(
+    (err: unknown) => {
+      const kind = hostConfigRef.current?.hostKind;
+      const msg = formatLlmError(err, kind);
+      if (isMissingModelError(err)) {
+        toast(msg, {
+          label: kind === 'web' ? 'Connect AI' : 'Select model',
+          onClick: () =>
+            postToHost({ type: kind === 'web' ? 'configureProvider' : 'pickModel' }),
+        });
+      } else {
+        toast(msg);
+      }
+    },
+    [hostConfigRef, toast]
+  );
+
   const thinkCard = useCallback(
     async (cardId: string, force = false) => {
       const curDoc = docRef.current;
@@ -275,7 +294,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         }
       } catch (err) {
         if (revMapRef.current.get(cardId) !== rev) return;
-        toast(formatLlmError(err));
+        reportLlmError(err);
         const fb = localFallbackAbstract(card.parts);
         updateDoc(prev => {
           const next = cloneDoc(prev);
@@ -382,17 +401,26 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         const { promise } = requestLlm(prompt, 'smart');
         const raw = await promise;
         const md = unwrapMarkdown(raw);
+        const isWeb = hostConfigRef.current?.hostKind === 'web';
         if (destination === 'file') {
           const slug = format.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           postToHost({ type: 'saveMarkdown', content: md, suggestedName: `${slug}.md` });
-          toast('Choose where to save your synthesized Markdown file.');
+          toast(
+            isWeb
+              ? 'Downloading synthesized Markdown file…'
+              : 'Choose where to save your synthesized Markdown file.'
+          );
         } else {
           postToHost({ type: 'openMarkdown', content: md });
-          toast('Opened synthesized Markdown in a new editor tab.');
+          toast(
+            isWeb
+              ? 'Synthesized Markdown ready to preview.'
+              : 'Opened synthesized Markdown in a new editor tab.'
+          );
         }
         setExportSheetOpen(false);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       } finally {
         setExportBusy(false);
       }
@@ -497,7 +525,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         setRecentSpawnIds([bridgeCard.id]);
         toast(`Bridged with “${parsed.title}”.`);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       }
     },
     [docRef, measuredHeightsRef, setRecentSpawnIds, setSelectedIds, toast, updateDoc]
@@ -596,7 +624,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         });
         toast(`Distilled “${curGroup.label}” into 1 card. Click Expand group to restore.`);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       } finally {
         setDistillingGroupId(null);
       }
@@ -633,7 +661,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         toast('No semantic matches found for that query.');
       }
     } catch (err) {
-      toast(formatLlmError(err));
+      reportLlmError(err);
     } finally {
       setSpotlightBusy(false);
     }
@@ -678,7 +706,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
       );
       toast(`Found ${found.length} ${found.length === 1 ? 'tension' : 'tensions'} across cards.`);
     } catch (err) {
-      toast(formatLlmError(err));
+      reportLlmError(err);
     }
   }, [collapsedBranchHiddenIdsRef, docRef, setOrgMenuOpen, setSuggestions, toast]);
 
@@ -758,7 +786,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
           });
           setActiveLensIdx(prev => ({ ...prev, [cardId]: targetSlideIndex }));
         } catch (err) {
-          toast(formatLlmError(err));
+          reportLlmError(err);
         } finally {
           setBusyCards(prev => {
             const copy = { ...prev };
@@ -865,7 +893,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         if (!docRef.current?.cards.some(c => c.id === cardId)) return;
         setPendingPreviews(prev => ({ ...prev, [cardId]: { mode: modeArg, items } }));
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       } finally {
         setBusyCards(prev => {
           const copy = { ...prev };
@@ -977,7 +1005,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         if (!docRef.current?.cards.some(c => c.id === cardId)) return;
         setPendingContinuations(prev => ({ ...prev, [cardId]: parsed }));
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       } finally {
         setBusyCards(prev => {
           const copy = { ...prev };
@@ -1094,7 +1122,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         };
         setThreadTurns(prev => [...prev, assistantTurn]);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       } finally {
         setThreadBusy(false);
       }
@@ -1280,7 +1308,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
           return next;
         });
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
         const fallbackUri = svgToDataUri(fallbackGlyphSvg(card.title || card.id));
         updateDoc(prev => {
           const next = cloneDoc(prev);
@@ -1526,7 +1554,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         if (isPreviewOnly) setArrangeDirty(true);
         window.setTimeout(() => fitAll(docRef.current?.cards), 40);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       }
     },
     [
@@ -1668,7 +1696,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         else toast('2D Quadrant applied. Undo arrangement reverts it.');
         window.setTimeout(() => fitAll(docRef.current?.cards), 40);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       }
     },
     [
@@ -1766,7 +1794,7 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         if (isPreviewOnly) setArrangeDirty(true);
         else toast(`Applied ${cleanCrit} color accents.`);
       } catch (err) {
-        toast(formatLlmError(err));
+        reportLlmError(err);
       }
     },
     [collapsedBranchHiddenIds, docRef, setActiveAccentCriterion, setArrangeDirty, toast, updateDoc]

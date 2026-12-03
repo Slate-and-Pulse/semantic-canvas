@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Card } from '../../shared/schema';
 import { Icon } from '../icons';
 import { MarkdownView, toggleMarkdownTaskLine } from '../markdown';
+import { fmtMod } from '../shortcuts';
 
 export interface ReaderModalProps {
   card: Card;
@@ -89,26 +90,61 @@ export function ReaderModal({
   onPartTextBlur,
   onClose,
 }: ReaderModalProps) {
-  const isBlankNote = !card.parts.some(p => p.text.trim().length > 0);
+  const isBlankCard = !card.parts.some(p => p.text.trim().length > 0);
   const [fontSize, setFontSize] = useState<number>(DEFAULT_FONT);
   const [titleDraft, setTitleDraft] = useState<string>(card.title || '');
   const [viewMode, setViewMode] = useState<EditorViewMode>(() =>
-    readOnly ? 'preview' : isBlankNote ? 'write' : 'preview'
+    readOnly ? 'preview' : isBlankCard ? 'write' : 'preview'
   );
   const [activePartIdx, setActivePartIdx] = useState<number>(0);
   const textareaRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
+  const titleDraftRef = useRef(titleDraft);
+  titleDraftRef.current = titleDraft;
+  const committedTitleRef = useRef(card.title || '');
+  const partDirtyRef = useRef(false);
+  const closedCleanlyRef = useRef(false);
 
   useEffect(() => {
     setTitleDraft(card.title || '');
+    committedTitleRef.current = card.title || '';
   }, [card.id, card.title]);
 
   const lenses = card.lenses || [];
   const clampedIdx = Math.max(0, Math.min(activeLensIndex, lenses.length));
   const activeLens = clampedIdx > 0 ? lenses[clampedIdx - 1] : null;
   const canEdit = !readOnly && !activeLens;
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
   const effectiveMode: EditorViewMode = canEdit ? viewMode : 'preview';
 
-  const title = activeLens ? activeLens.title : card.title || 'Note';
+  const commitPendingEdits = () => {
+    if (!canEditRef.current) return;
+    if (titleDraftRef.current !== committedTitleRef.current) {
+      committedTitleRef.current = titleDraftRef.current;
+      onTitleCommit(card.id, titleDraftRef.current);
+    }
+    if (partDirtyRef.current) {
+      partDirtyRef.current = false;
+      onPartTextBlur(card.id);
+    }
+  };
+
+  // Ensure Esc or external unmounts never silently drop dirty title or prose edits
+  useEffect(() => {
+    return () => {
+      if (!closedCleanlyRef.current) {
+        commitPendingEdits();
+      }
+    };
+  }, [card.id]);
+
+  const handleClose = () => {
+    closedCleanlyRef.current = true;
+    commitPendingEdits();
+    onClose();
+  };
+
+  const title = activeLens ? activeLens.title : card.title || 'Card';
   const summary = activeLens ? activeLens.summary : card.summary;
 
   const combinedBody = activeLens
@@ -144,6 +180,7 @@ export function ReaderModal({
     const start = ta ? ta.selectionStart : part.text.length;
     const end = ta ? ta.selectionEnd : part.text.length;
     const { next, selStart, selEnd } = applyMarkdownFormatToText(part.text, start, end, kind);
+    partDirtyRef.current = true;
     onPartTextChange(card.id, idx, next);
     window.setTimeout(() => {
       const target = textareaRefs.current[idx];
@@ -154,20 +191,53 @@ export function ReaderModal({
     }, 0);
   };
 
+  const handleTextareaKeyDown = (e: KeyboardEvent, idx: number) => {
+    setActivePartIdx(idx);
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      handleClose();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+      const lower = e.key.toLowerCase();
+      if (lower === 'b') {
+        e.preventDefault();
+        handleFormat('bold');
+      } else if (lower === 'i') {
+        e.preventDefault();
+        handleFormat('italic');
+      }
+    }
+  };
+
+  const enterWriteMode = () => {
+    if (!canEdit) return;
+    setViewMode('write');
+    window.setTimeout(() => {
+      const ta = textareaRefs.current[activePartIdx] || textareaRefs.current[0];
+      if (ta) {
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = ta.value.length;
+      }
+    }, 0);
+  };
+
   return (
     <div
       class="sheet-backdrop"
       id="reader-backdrop"
       onPointerDown={e => {
         e.stopPropagation();
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
       <div
         class={`reader-sheet${effectiveMode === 'split' ? ' reader-split' : ''}`}
         id="reader-sheet"
         role="dialog"
-        aria-label="Note editor and reader"
+        aria-modal="true"
+        aria-label="Card Editor and Reader"
         style={{ '--reader-fs': `${fontSize}px` } as Record<string, string>}
       >
         <div class="reader-hd">
@@ -179,9 +249,15 @@ export function ReaderModal({
                 class="reader-title-input"
                 data-reader-title="1"
                 value={titleDraft}
-                placeholder="Note title…"
+                placeholder="Card title…"
+                aria-label="Card title"
                 onInput={e => setTitleDraft(e.currentTarget.value)}
-                onBlur={() => onTitleCommit(card.id, titleDraft)}
+                onBlur={() => {
+                  if (titleDraftRef.current !== committedTitleRef.current) {
+                    committedTitleRef.current = titleDraftRef.current;
+                    onTitleCommit(card.id, titleDraftRef.current);
+                  }
+                }}
                 onKeyDown={e => {
                   if (e.key === 'Enter') {
                     if (e.isComposing || e.keyCode === 229) return;
@@ -214,10 +290,7 @@ export function ReaderModal({
                   data-reader-mode="write"
                   class={effectiveMode === 'write' ? 'active' : undefined}
                   onPointerDown={e => e.preventDefault()}
-                  onClick={() => {
-                    setViewMode('write');
-                    window.setTimeout(() => textareaRefs.current[activePartIdx]?.focus(), 0);
-                  }}
+                  onClick={enterWriteMode}
                 >
                   Write
                 </button>
@@ -229,7 +302,10 @@ export function ReaderModal({
                   class={effectiveMode === 'preview' ? 'active' : undefined}
                   onPointerDown={e => e.preventDefault()}
                   onClick={() => {
-                    onPartTextBlur(card.id);
+                    if (partDirtyRef.current) {
+                      partDirtyRef.current = false;
+                      onPartTextBlur(card.id);
+                    }
                     setViewMode('preview');
                   }}
                 >
@@ -276,7 +352,7 @@ export function ReaderModal({
                   data-reader-continue="1"
                   title="Continue writing from here"
                   onClick={() => {
-                    onClose();
+                    handleClose();
                     onContinueDraft(card.id);
                   }}
                 >
@@ -285,9 +361,9 @@ export function ReaderModal({
                 <button
                   type="button"
                   data-reader-thread="1"
-                  title="Ask or debate this note"
+                  title="Ask or debate this card"
                   onClick={() => {
-                    onClose();
+                    handleClose();
                     onOpenThread(card.id);
                   }}
                 >
@@ -307,12 +383,9 @@ export function ReaderModal({
               type="button"
               class="reader-close"
               data-reader-close="1"
-              aria-label="Close reader (Esc)"
+              aria-label="Close Card Editor (Esc)"
               onPointerDown={e => e.preventDefault()}
-              onClick={() => {
-                if (canEdit) onPartTextBlur(card.id);
-                onClose();
-              }}
+              onClick={handleClose}
             >
               <Icon name="x" size={16} />
             </button>
@@ -359,7 +432,7 @@ export function ReaderModal({
             <button
               type="button"
               data-md-fmt="bold"
-              title="Bold (**text**)"
+              title={`Bold (${fmtMod('B')})`}
               onPointerDown={e => e.preventDefault()}
               onClick={() => handleFormat('bold')}
             >
@@ -368,7 +441,7 @@ export function ReaderModal({
             <button
               type="button"
               data-md-fmt="italic"
-              title="Italic (*text*)"
+              title={`Italic (${fmtMod('I')})`}
               onPointerDown={e => e.preventDefault()}
               onClick={() => handleFormat('italic')}
             >
@@ -432,7 +505,17 @@ export function ReaderModal({
             <div class="reader-prose-col">
               {summary && <blockquote class="reader-summary">{summary}</blockquote>}
               {card.parts.some(p => p.text.trim()) ? (
-                <div class="reader-prose" data-reader-preview="1">
+                <div
+                  class="reader-prose"
+                  data-reader-preview="1"
+                  title={canEdit ? 'Double-click to edit Markdown' : undefined}
+                  onDblClick={e => {
+                    if (!canEdit) return;
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest('a, input, label.md-task-label, button')) return;
+                    enterWriteMode();
+                  }}
+                >
                   {card.parts.map((part, idx) => (
                     <MarkdownView
                       key={part.id}
@@ -453,13 +536,9 @@ export function ReaderModal({
                 </div>
               ) : (
                 <div class="reader-empty-preview">
-                  <p>This note is empty.</p>
+                  <p>This card is empty.</p>
                   {canEdit && (
-                    <button
-                      type="button"
-                      class="btn-primary"
-                      onClick={() => setViewMode('write')}
-                    >
+                    <button type="button" class="btn-primary" onClick={enterWriteMode}>
                       Start writing
                     </button>
                   )}
@@ -482,8 +561,17 @@ export function ReaderModal({
                       rows={Math.max(8, Math.min(24, Math.ceil(part.text.length / 56) + 2))}
                       value={part.text}
                       onFocus={() => setActivePartIdx(idx)}
-                      onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
-                      onBlur={() => onPartTextBlur(card.id)}
+                      onInput={e => {
+                        partDirtyRef.current = true;
+                        onPartTextChange(card.id, idx, e.currentTarget.value);
+                      }}
+                      onKeyDown={e => handleTextareaKeyDown(e as unknown as KeyboardEvent, idx)}
+                      onBlur={() => {
+                        if (partDirtyRef.current) {
+                          partDirtyRef.current = false;
+                          onPartTextBlur(card.id);
+                        }
+                      }}
                     />
                   ))}
                 </div>
@@ -529,16 +617,17 @@ export function ReaderModal({
                     rows={Math.max(6, Math.min(20, Math.ceil(part.text.length / 64) + 2))}
                     value={part.text}
                     onFocus={() => setActivePartIdx(idx)}
-                    onInput={e => onPartTextChange(card.id, idx, e.currentTarget.value)}
-                    onKeyDown={e => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                        if (e.isComposing || e.keyCode === 229) return;
-                        e.preventDefault();
+                    onInput={e => {
+                      partDirtyRef.current = true;
+                      onPartTextChange(card.id, idx, e.currentTarget.value);
+                    }}
+                    onKeyDown={e => handleTextareaKeyDown(e as unknown as KeyboardEvent, idx)}
+                    onBlur={() => {
+                      if (partDirtyRef.current) {
+                        partDirtyRef.current = false;
                         onPartTextBlur(card.id);
-                        onClose();
                       }
                     }}
-                    onBlur={() => onPartTextBlur(card.id)}
                   />
                 ))}
               </div>
@@ -551,7 +640,11 @@ export function ReaderModal({
             {wordCount} {wordCount === 1 ? 'word' : 'words'}
           </span>
           <span class="reader-footer-hint">
-            {canEdit ? 'Markdown supported · Ctrl+Enter or Esc when done' : 'Esc to close'}
+            {canEdit
+              ? effectiveMode === 'preview'
+                ? 'Double-click prose to edit · Esc to close'
+                : `Markdown · ${fmtMod('B')} Bold · ${fmtMod('I')} Italic · ${fmtMod('Enter')} or Esc when done`
+              : 'Esc to close'}
           </span>
         </div>
       </div>

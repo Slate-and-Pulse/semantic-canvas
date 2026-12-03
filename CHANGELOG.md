@@ -2,6 +2,33 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.2.9] - 2026-12-03
+
+UX, ergonomics, mental-model clarity, and comprehensive documentation polish (zero new feature bloat): 7-part Schematic Visual Guide (both in-app and in `docs/`), consistent `Card` vocabulary, slimmed **Discover & Tidy** vs. **Arrange Mode** flow, subtle clickable AI status pill, interactive `Undo` & `Connect AI` toasts, Card Editor & keyboard ergonomics fixes, and a complete 6-guide user documentation suite.
+
+### Added
+- **7-Part Schematic Visual Guide (`src/webview/components/VisualGuideModal.tsx`, `docs/visual-guide.md`, `docs/assets/guide-01-card.svg` … `guide-07-agents.svg`)**:
+  - Illustrated mental-model walkthrough covering: **(1) Anatomy of a Card**, **(2) Unfolding (1 → Many)**, **(3) Merging, Grouping & Linking**, **(4) Zoomable Canvas & Optical Semantic Zoom**, **(5) Arrange Mode & Saved Spatial Views**, **(6) Imports, Exports & `.semcanvas`**, and **(7) Two-Way Collaboration with AI Agents**.
+  - Accessible directly inside the app via **`?` → Visual Guide**, the empty canvas hero, or the Action Palette (`Ctrl/Cmd+K`) as a theme-adaptive, CSP-safe `<dialog>` modal, and published as standalone vector SVGs in `docs/visual-guide.md`.
+- **Complete User Documentation Suite (`docs/`)**:
+  - Added [docs/visual-guide.md](docs/visual-guide.md), [docs/getting-started.md](docs/getting-started.md), [docs/workflows.md](docs/workflows.md), [docs/ai-providers.md](docs/ai-providers.md), [docs/agents-and-cli.md](docs/agents-and-cli.md), and [docs/shortcuts.md](docs/shortcuts.md), spotlighted in a Quickstart & Documentation table in [README.md](README.md).
+  - Updated [DEVELOPMENT.md](DEVELOPMENT.md) to cover current demos, the standalone Web App (`npm run build:web` / `test:web`), CLI harness, and reinstall workflow.
+- **Toolbar AI Status Pill & Interactive Toast Actions (`src/webview/components/TopToolbar.tsx`, `src/webview/App.tsx`, `src/webview/hooks/useAiOperations.ts`)**:
+  - Added a subtle clickable AI status pill (`Copilot`, `Gemini`, `OpenAI`, `Claude`, `OpenRouter`, `Ollama`, `Demo AI`, or warning-tinted `Connect AI` / `Select AI`) in the top toolbar so the active AI engine is always clear and 1 click away.
+  - Upgraded the canvas toast bar (`role="status"`, `aria-live="polite"`, pause-on-hover/focus) with inline **`Undo`** buttons for destructive actions (deleting cards, clearing canvas, replacing canvas with a demo) and **`Connect AI` / `Select model`** recovery buttons on missing-model errors.
+
+### Changed & Fixed
+- **Card Editor & Reader Ergonomics (`src/webview/components/ReaderModal.tsx`)**:
+  - Guaranteed title and prose edits commit cleanly on every close path (`×` button, backdrop click, `Esc`, `Ctrl/Cmd+Enter`) while preventing pointerdown blur layout shifts on `×`.
+  - Added `Ctrl/Cmd+Enter` close-and-save in **Split** mode, `Ctrl/Cmd+B` (bold) and `Ctrl/Cmd+I` (italic) shortcuts, and double-click Preview to enter Write mode.
+- **Modal, Keyboard & IME Polish (`src/webview/hooks/useKeyboardShortcuts.ts`, `src/webview/components/ActionPalette.tsx`, `src/webview/components/CardView.tsx`, `src/webview/components/HelpPopover.tsx`, `src/webview/canvas.css`)**:
+  - Added `ImportSourceModal` and `VisualGuideModal` to the `Esc` cascade and modal paste guards, and enabled consistent backdrop light-dismiss on `ImportSheet`, `ExportSheet`, and `ClearConfirm`.
+  - Added `+`/`=` and `-` keyboard zoom shortcuts, `Escape`-to-cancel on inline summary editing, IME composition guards on `ActionPalette`, `CardView` summary, and `GoalPopover`, `scrollIntoView` on Action Palette keyboard navigation, scroll containment on `#helpm` (`HelpPopover`) and native `<dialog>` elements, and crisp `:focus-visible` outlines.
+- **Consistent `Card` Terminology, Clear `Edit` vs. `Arrange` Split & OS/Host-Aware Copy**:
+  - Standardized UI copy, tooltips, toasts, and docs on **`Card` / `Cards`** and **`Card Editor & Reader`**.
+  - Slimmed the `#org` (**Discover & Tidy**) dropdown to discovery & cleanup actions plus a clear **`Arrange layouts & 2D quadrants →`** link into Arrange Mode.
+  - Added OS-aware modifier labels (`⌘` on macOS vs. `Ctrl+` elsewhere) and fixed Web vs. VS Code copy mismatches in `ClearConfirm`, `ExportSheet` (removed literal backticks, added `"Preview Markdown"` on Web), and `formatLlmError()`.
+
 ## [0.2.8] - 2026-12-02
 
 Editorial-calm visual hierarchy (quieter groups, subtle links, clutter-free 2D grids), upgraded click-to-edit Markdown & Note Editor/Preview, mobile UI & zoom-level overlap fixes, Web Import Source picker (URL / Paste / File), Network-First PWA auto-updates, 3 universal starter demos, and `Beta` status signal.

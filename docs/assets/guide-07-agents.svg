@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 232" width="680" height="232" role="img" aria-label="Schematic of humans and AI agents co-editing the same Git-versioned .semcanvas file">
+  <title>07 - Two-Way Collaboration with AI Agents</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .bg { fill: #f6f7fa; stroke: #dce2ec; stroke-width: 1.2; }
+    .card { fill: #ffffff; stroke: #cfd7e3; stroke-width: 1.3; }
+    .strip { fill: #f3f6fc; stroke: #d5e1f7; stroke-width: 1; }
+    .arrow { fill: none; stroke: #3b6de0; stroke-width: 1.8; stroke-linecap: round; }
+    .title { fill: #161c28; font-size: 13px; font-weight: 700; }
+    .mini { fill: #2b3445; font-size: 10.6px; font-weight: 500; }
+    .mini-acc { fill: #2b59c9; font-size: 10.6px; font-weight: 600; }
+    .sub { fill: #5c6678; font-size: 9.8px; }
+  </style>
+  <rect x="6" y="6" width="668" height="220" rx="14" class="bg"/>
+  <rect x="22" y="38" width="204" height="156" rx="11" class="card"/>
+  <rect x="22" y="38" width="204" height="5" rx="2.5" fill="#0f9678"/>
+  <text x="124" y="68" text-anchor="middle" class="title">You (Visual Canvas)</text>
+  <text x="38" y="94" class="mini">• Zoom Abstract to Detail</text>
+  <text x="38" y="114" class="mini">• Group, lens &amp; debate ideas</text>
+  <text x="38" y="134" class="mini">• Arrange on 2D quadrants</text>
+  <text x="38" y="154" class="mini">• Review changes visually</text>
+  <text x="124" y="179" text-anchor="middle" class="sub">VS Code · Cursor · semcanvas.com</text>
+  <rect x="262" y="54" width="156" height="124" rx="12" class="card"/>
+  <text x="340" y="86" text-anchor="middle" class="title">.semcanvas</text>
+  <text x="340" y="104" text-anchor="middle" class="mini-acc">Shared Git File</text>
+  <rect x="274" y="118" width="132" height="22" rx="6" class="strip"/>
+  <text x="340" y="132.5" text-anchor="middle" class="mini">Live sync + Undo</text>
+  <text x="340" y="160" text-anchor="middle" class="sub">Zero overlaps</text>
+  <path d="M 226 98 L 254 98" class="arrow"/>
+  <polygon points="260,98 254,94.5 254,101.5" fill="#3b6de0"/>
+  <path d="M 262 134 L 234 134" class="arrow"/>
+  <polygon points="228,134 234,130.5 234,137.5" fill="#3b6de0"/>
+  <path d="M 418 98 L 446 98" class="arrow"/>
+  <polygon points="452,98 446,94.5 446,101.5" fill="#3b6de0"/>
+  <path d="M 454 134 L 426 134" class="arrow"/>
+  <polygon points="420,134 426,130.5 426,137.5" fill="#3b6de0"/>
+  <rect x="454" y="38" width="204" height="156" rx="11" class="card"/>
+  <rect x="454" y="38" width="204" height="5" rx="2.5" fill="#7c4dff"/>
+  <text x="556" y="68" text-anchor="middle" class="title">AI Agents &amp; CLI</text>
+  <text x="470" y="94" class="mini">• #semcanvasRead / Edit</text>
+  <text x="470" y="114" class="mini">• semcanvas CLI harness</text>
+  <text x="470" y="134" class="mini">• Map systems &amp; trade-offs</text>
+  <text x="470" y="154" class="mini">• Update cards &amp; 2D views</text>
+  <text x="556" y="179" text-anchor="middle" class="sub">Copilot · Claude · Antigravity · Codex</text>
+</svg>

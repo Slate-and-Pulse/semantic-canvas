@@ -15,7 +15,7 @@ import {
 } from '../shared/schema';
 
 declare const __APP_VERSION__: string | undefined;
-const CLI_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.4';
+const CLI_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.9';
 
 function printHelp(): void {
   process.stdout.write(`Semantic Canvas CLI Harness v${CLI_VERSION}

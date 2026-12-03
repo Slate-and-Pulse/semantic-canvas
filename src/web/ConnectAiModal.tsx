@@ -184,7 +184,7 @@ export function ConnectAiModal({
             </div>
             <p>
               Install Semantic Canvas in VS Code to run Claude, GPT, and Gemini on the exact same{' '}
-              <code>.semcanvas</code> files using your existing Copilot access — with no API keys
+              <code>.semcanvas</code> files using your existing Copilot access - with no API keys
               and full Git history.
             </p>
           </div>
@@ -253,7 +253,7 @@ export function ConnectAiModal({
               <strong>Demo Mode (Offline)</strong>
               <p>
                 Explore Optical Semantic Zoom, Lenses, Unfold, 2D Quadrants, and Ask &amp; Debate
-                instantly using built-in sample responses — no account or API key needed.
+                instantly using built-in sample responses - no account or API key needed.
               </p>
             </div>
           ) : (

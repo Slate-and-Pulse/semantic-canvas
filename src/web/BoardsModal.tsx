@@ -155,7 +155,7 @@ export function BoardsModal({
           <div>
             <h1 id="boards-dialog-title">Boards &amp; Local Files</h1>
             <p class="web-modal-sub">
-              Nothing is stored on our servers — no account, no cloud database. Boards auto-save
+              Nothing is stored on our servers - no account, no cloud database. Boards auto-save
               locally in this browser, or open and edit <code>.semcanvas</code> files directly on
               your computer.
             </p>
@@ -332,7 +332,7 @@ export function BoardsModal({
                     </div>
                     <div class="web-board-meta">
                       <span>
-                        {board.cardCount} {board.cardCount === 1 ? 'note' : 'notes'}
+                        {board.cardCount} {board.cardCount === 1 ? 'card' : 'cards'}
                       </span>
                       <span>·</span>
                       <span>Updated {formatRelativeTime(board.updatedAt)}</span>

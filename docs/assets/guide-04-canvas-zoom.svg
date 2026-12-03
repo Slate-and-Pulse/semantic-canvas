@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 258" width="680" height="258" role="img" aria-label="Schematic of optical semantic zoom across Abstract, Summary, and Detail tiers">
+  <title>04 - The Zoomable Canvas &amp; Optical Semantic Zoom</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .bg { fill: #f6f7fa; stroke: #dce2ec; stroke-width: 1.2; }
+    .card { fill: #ffffff; stroke: #cfd7e3; stroke-width: 1.3; }
+    .group { fill: #eef2f8; stroke: #c5d0e0; stroke-width: 1.1; stroke-dasharray: 4 3; }
+    .pill { fill: #ffffff; stroke: #d4dce7; stroke-width: 1; }
+    .pill-acc { fill: #e9f0ff; stroke: #a8c2fb; stroke-width: 1; }
+    .arrow { fill: none; stroke: #3b6de0; stroke-width: 1.8; stroke-linecap: round; }
+    .title { fill: #161c28; font-size: 12.8px; font-weight: 700; }
+    .callout { fill: #161c28; font-size: 11.5px; font-weight: 700; }
+    .mini { fill: #2b3445; font-size: 10.5px; font-weight: 500; }
+    .mini-acc { fill: #2b59c9; font-size: 10.5px; font-weight: 600; }
+    .sub { fill: #5c6678; font-size: 10px; }
+    .hint { fill: #758094; font-size: 9.6px; font-style: italic; }
+  </style>
+  <rect x="6" y="6" width="668" height="246" rx="14" class="bg"/>
+  <rect x="22" y="20" width="252" height="25" rx="7" class="pill-acc"/>
+  <text x="148" y="36.5" text-anchor="middle" class="mini-acc">◎ Canvas Goal grounds every AI action</text>
+  <rect x="434" y="20" width="224" height="25" rx="7" class="pill"/>
+  <text x="546" y="36.5" text-anchor="middle" class="mini">/ Spotlight: instant + AI search</text>
+  <rect x="22" y="58" width="190" height="148" rx="11" class="group"/>
+  <text x="117" y="77" text-anchor="middle" class="callout">Abstract (&lt; 0.7×)</text>
+  <text x="117" y="92" text-anchor="middle" class="sub">Concept titles &amp; groups</text>
+  <rect x="36" y="105" width="162" height="32" rx="7" class="card"/>
+  <rect x="36" y="105" width="4" height="32" rx="2" fill="#3b6de0"/>
+  <text x="119" y="125" text-anchor="middle" class="title">Shelf Story</text>
+  <rect x="36" y="145" width="162" height="48" rx="8" class="card"/>
+  <text x="117" y="165" text-anchor="middle" class="callout">Retail Channels</text>
+  <text x="117" y="181" text-anchor="middle" class="sub">4 cards · click to zoom in</text>
+  <path d="M 216 132 L 236 132" class="arrow"/>
+  <polygon points="240,132 234,128.5 234,135.5" fill="#3b6de0"/>
+  <rect x="244" y="58" width="192" height="148" rx="11" class="group"/>
+  <text x="340" y="77" text-anchor="middle" class="callout">Summary (0.7× - 1.5×)</text>
+  <text x="340" y="92" text-anchor="middle" class="sub">AI 1-sentence summaries</text>
+  <rect x="256" y="105" width="168" height="88" rx="8" class="card"/>
+  <rect x="256" y="105" width="4" height="88" rx="2" fill="#3b6de0"/>
+  <text x="268" y="125" class="title">Shelf Story</text>
+  <text x="268" y="145" class="mini">Crisp citrus drink with 3g</text>
+  <text x="268" y="160" class="mini">sugar that earns repeat</text>
+  <text x="268" y="175" class="mini">pulls in grocery coolers.</text>
+  <path d="M 440 132 L 460 132" class="arrow"/>
+  <polygon points="464,132 458,128.5 458,135.5" fill="#3b6de0"/>
+  <rect x="468" y="58" width="190" height="148" rx="11" class="group"/>
+  <text x="563" y="77" text-anchor="middle" class="callout">Detail (≥ 1.5×)</text>
+  <text x="563" y="92" text-anchor="middle" class="sub">Editable Markdown &amp; tasks</text>
+  <rect x="480" y="105" width="166" height="88" rx="8" class="card"/>
+  <rect x="480" y="105" width="4" height="88" rx="2" fill="#3b6de0"/>
+  <text x="492" y="124" class="title">Shelf Story</text>
+  <text x="492" y="142" class="mini">## Positioning</text>
+  <text x="492" y="157" class="mini">☑ Test 3 can colorways</text>
+  <text x="492" y="172" class="mini">☐ Finalize nutrition panel</text>
+  <text x="492" y="186" class="hint">Click to edit inline…</text>
+  <rect x="116" y="218" width="448" height="24" rx="12" class="card"/>
+  <text x="340" y="233.5" text-anchor="middle" class="mini">Zoom out ( − )   ·   Abstract   ·   Summary   ·   Detail   ·   Zoom in ( + )</text>
+</svg>

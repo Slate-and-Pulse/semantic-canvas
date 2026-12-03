@@ -27,7 +27,7 @@ export interface ThreadDrawerProps {
 }
 
 const STARTER_PROMPTS = [
-  'Debate this — challenge my core assumption',
+  'Debate this - challenge my core assumption',
   'Ask me 3 sharp probing questions about this',
   'What are the most concrete next steps?',
   'What blind spots or missing angles am I overlooking?',
@@ -80,7 +80,7 @@ export function ThreadDrawer({
   const anchorLabel = isWholeCanvas
     ? `Entire canvas (${anchorCards.length} cards)`
     : anchorCards.length === 1
-      ? anchorCards[0].title || 'Note'
+      ? anchorCards[0].title || 'Card'
       : `${anchorCards.length} selected cards`;
 
   const effectiveWidth = wide

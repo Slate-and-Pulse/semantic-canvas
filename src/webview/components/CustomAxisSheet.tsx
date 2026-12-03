@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 
 export interface CustomAxisSheetProps {
@@ -18,6 +18,11 @@ const AXIS_PRESETS: [string, string][] = [
 export function CustomAxisSheet({ onConfirm, onCancel }: CustomAxisSheetProps) {
   const [low, setLow] = useState('Low Effort');
   const [high, setHigh] = useState('High Impact');
+  const firstPresetRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    firstPresetRef.current?.focus();
+  }, []);
 
   const canSubmit = low.trim().length > 0 && high.trim().length > 0;
 
@@ -29,7 +34,7 @@ export function CustomAxisSheet({ onConfirm, onCancel }: CustomAxisSheetProps) {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div class="custom-axis-sheet" id="custom-axis-sheet" role="dialog" aria-label="Custom axis">
+      <div class="custom-axis-sheet" id="custom-axis-sheet" role="dialog" aria-modal="true" aria-label="Custom axis">
         <div class="import-sheet-hd">
           <div>
             <h3>Arrange Along Custom Axis</h3>
@@ -41,9 +46,10 @@ export function CustomAxisSheet({ onConfirm, onCancel }: CustomAxisSheetProps) {
         </div>
 
         <div class="lens-picker-grid">
-          {AXIS_PRESETS.map(([l, hLabel]) => (
+          {AXIS_PRESETS.map(([l, hLabel], idx) => (
             <button
               key={`${l}-${hLabel}`}
+              ref={idx === 0 ? firstPresetRef : undefined}
               type="button"
               data-axis-preset={`${l}:${hLabel}`}
               onClick={() => onConfirm(l, hLabel)}

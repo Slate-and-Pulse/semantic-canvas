@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 
 export interface QuadrantPreset {
@@ -51,6 +51,11 @@ export function QuadrantSheet({ onConfirm, onCancel }: QuadrantSheetProps) {
   const [xHigh, setXHigh] = useState('High Effort');
   const [yLow, setYLow] = useState('Low Impact');
   const [yHigh, setYHigh] = useState('High Impact');
+  const firstPresetRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    firstPresetRef.current?.focus();
+  }, []);
 
   const canSubmit =
     xLow.trim().length > 0 &&
@@ -66,7 +71,7 @@ export function QuadrantSheet({ onConfirm, onCancel }: QuadrantSheetProps) {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div class="quadrant-sheet" id="quadrant-sheet" role="dialog" aria-label="2D Quadrant">
+      <div class="quadrant-sheet" id="quadrant-sheet" role="dialog" aria-modal="true" aria-label="2D Quadrant">
         <div class="import-sheet-hd">
           <div>
             <h3>Arrange in 2D Quadrant</h3>
@@ -78,9 +83,10 @@ export function QuadrantSheet({ onConfirm, onCancel }: QuadrantSheetProps) {
         </div>
 
         <div class="lens-picker-grid">
-          {QUADRANT_PRESETS.map(p => (
+          {QUADRANT_PRESETS.map((p, idx) => (
             <button
               key={p.label}
+              ref={idx === 0 ? firstPresetRef : undefined}
               type="button"
               data-quad-preset={p.label}
               onClick={() => onConfirm(p.xLow, p.xHigh, p.yLow, p.yHigh)}

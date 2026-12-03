@@ -63,10 +63,12 @@ import {
   PendingImport,
   PendingMerge,
   PullSelection,
+  ToastAction,
   buildCanvasContextForCards,
   buildCanvasMarkdownExport,
   formatLlmError,
   getParentIdOfDerivedCard,
+  isMissingModelError,
 } from './canvasHelpers';
 import { AboutModal } from './components/AboutModal';
 import { ActionPalette, PaletteAction } from './components/ActionPalette';
@@ -91,8 +93,10 @@ import { SpotlightBar } from './components/SpotlightBar';
 import { ThreadDrawer, ThreadTurn } from './components/ThreadDrawer';
 import { TopToolbar } from './components/TopToolbar';
 import { ViewTabsBar } from './components/ViewTabsBar';
+import { VisualGuideModal } from './components/VisualGuideModal';
 import { DemoScenarioId, buildDemoCanvas } from './demos';
 import { Icon } from './icons';
+import { fmtMod } from './shortcuts';
 import { ParsedListItem, ParsedSection, parseDocumentIntoSections } from './importParser';
 import {
   AxisVisual,
@@ -282,6 +286,7 @@ export function App() {
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [visualGuideOpen, setVisualGuideOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
   const [demoSheetOpen, setDemoSheetOpen] = useState(false);
@@ -304,7 +309,10 @@ export function App() {
   const [hasUnsaved, setHasUnsaved] = useState(false);
   const [hintHidden, setHintHidden] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   const [toastOn, setToastOn] = useState(false);
+  const toastPausedRef = useRef(false);
+  const toastDurationRef = useRef(4500);
 
   const toastTimerRef = useRef<number | null>(null);
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
@@ -330,12 +338,43 @@ export function App() {
     }
   }, []);
 
-  const toast = useCallback((message: string) => {
-    setToastMsg(message);
-    setToastOn(true);
+  const scheduleToastDismiss = useCallback((ms: number) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastOn(false), 4500);
+    toastTimerRef.current = window.setTimeout(() => {
+      if (!toastPausedRef.current) {
+        setToastOn(false);
+      }
+    }, ms);
   }, []);
+
+  const toast = useCallback(
+    (message: string, action?: ToastAction) => {
+      const duration = action ? 6500 : 4500;
+      toastDurationRef.current = duration;
+      setToastMsg(message);
+      setToastAction(action ?? null);
+      setToastOn(true);
+      scheduleToastDismiss(duration);
+    },
+    [scheduleToastDismiss]
+  );
+
+  const toastLlmError = useCallback(
+    (err: unknown) => {
+      const kind = hostConfigRef.current.hostKind;
+      const msg = formatLlmError(err, kind);
+      if (isMissingModelError(err)) {
+        toast(msg, {
+          label: kind === 'web' ? 'Connect AI' : 'Select model',
+          onClick: () =>
+            postToHost({ type: kind === 'web' ? 'configureProvider' : 'pickModel' }),
+        });
+      } else {
+        toast(msg);
+      }
+    },
+    [toast]
+  );
 
   const schedulePersist = useCallback((nextDoc: CanvasDocument) => {
     if (loadingDocRef.current || isReadOnlyRef.current) return;
@@ -380,6 +419,9 @@ export function App() {
   }, []);
 
   const handleClearCanvas = useCallback(() => {
+    const prevSnap = cloneDoc(docRef.current);
+    const prevAxis = axisRef.current;
+    const prevQuadrant = quadrantRef.current;
     setClearConfirmOpen(false);
     setMoreMenuOpen(false);
     setSelectedIds(new Set());
@@ -396,7 +438,15 @@ export function App() {
     updateDoc(prev => ({
       ...createEmptyCanvas(prev.canvasId),
     }));
-    toast('Canvas cleared. Press Ctrl+Z to undo.');
+    toast(`Canvas cleared (${fmtMod('Z')} to undo).`, {
+      label: 'Undo',
+      onClick: () => {
+        updateDoc(() => prevSnap);
+        setAxis(prevAxis);
+        setQuadrant(prevQuadrant);
+        toast('Restored cleared canvas.');
+      },
+    });
   }, [toast, updateDoc]);
 
   const handleCopyMarkdown = useCallback(() => {
@@ -771,6 +821,10 @@ export function App() {
 
   const handleLoadDemo = useCallback(
     (scenarioId: DemoScenarioId) => {
+      const hadExisting = docRef.current.cards.length > 0;
+      const prevSnap = hadExisting ? cloneDoc(docRef.current) : null;
+      const prevAxis = axisRef.current;
+      const prevQuadrant = quadrantRef.current;
       const demoDoc = buildDemoCanvas(scenarioId, docRef.current.canvasId);
       const activeDemoView =
         demoDoc.views?.find(v => v.id === demoDoc.activeViewId) || demoDoc.views?.[0] || null;
@@ -795,7 +849,20 @@ export function App() {
         architecture: 'Loaded Designing an Online Store App. Flip 4 Lenses on Catalog, drag the Stress-Test tray, or switch to “Quick Launch ↔ Long-Term Scale”!',
         campaign: 'Loaded Retail Beverage Launch Plan. Flip Shelf Story & Pricing Lenses or switch to “Reach × Confidence”!',
       };
-      toast(toastByScenario[scenarioId]);
+      if (prevSnap) {
+        toast(toastByScenario[scenarioId], {
+          label: 'Undo',
+          onClick: () => {
+            updateDoc(() => prevSnap);
+            setAxis(prevAxis);
+            setQuadrant(prevQuadrant);
+            window.setTimeout(() => fitAll(prevSnap.cards), 40);
+            toast('Restored your previous canvas.');
+          },
+        });
+      } else {
+        toast(toastByScenario[scenarioId]);
+      }
     },
     [fitAll, toast, updateDoc]
   );
@@ -942,7 +1009,7 @@ export function App() {
         }
         return next;
       });
-      toast('Arrangement applied — you can edit cards here freely.');
+      toast('Arrangement applied - you can edit cards here freely.');
     }
     setArrangeDirty(false);
     setMode('edit');
@@ -1011,7 +1078,7 @@ export function App() {
 
       setArrangeDirty(false);
       setMode('edit');
-      toast(`Saved “${viewName}” view — edit cards freely or switch views anytime.`);
+      toast(`Saved “${viewName}” view - edit cards freely or switch views anytime.`);
     },
     [suggestedArrangeViewName, toast, updateDoc]
   );
@@ -1378,7 +1445,7 @@ export function App() {
           window.setTimeout(() => fitAll(docRef.current.cards), 30);
           toast(`Distilled “${group.label}” into ${createdCards.length} concept cards.`);
         } catch (err) {
-          toast(formatLlmError(err));
+          toastLlmError(err);
         } finally {
           setImportBusy(false);
         }
@@ -1687,7 +1754,7 @@ export function App() {
         x: fx,
         y: fy,
         width: DEFAULT_CARD_WIDTH,
-        title: 'New note',
+        title: 'New card',
         summary: '',
         status: 'ready',
         parts: [part],
@@ -1762,7 +1829,7 @@ export function App() {
         return next;
       });
       setSelectedIds(new Set(created.map(c => c.id)));
-      toast(`Duplicated ${created.length} ${created.length === 1 ? 'note' : 'notes'}.`);
+      toast(`Duplicated ${created.length} ${created.length === 1 ? 'card' : 'cards'}.`);
     },
     [toast, updateDoc]
   );
@@ -1792,9 +1859,9 @@ export function App() {
       });
       setPendingMerge(null);
       if (created) {
-        toast(cleanLabel ? `Linked notes (“${cleanLabel}”).` : 'Linked notes.');
+        toast(cleanLabel ? `Linked cards (“${cleanLabel}”).` : 'Linked cards.');
       } else {
-        toast('Those notes are already linked.');
+        toast('Those cards are already linked.');
       }
     },
     [toast, updateDoc]
@@ -1852,9 +1919,12 @@ export function App() {
   );
 
   const deleteCards = useCallback(
-    (idsToDelete: string[]) => {
+    (idsToDelete: string[], silent = false) => {
       if (idsToDelete.length === 0) return;
       const delSet = new Set(idsToDelete);
+      const prevSnap = cloneDoc(docRef.current);
+      const removedCount = prevSnap.cards.filter(c => delSet.has(c.id)).length;
+      if (removedCount === 0) return;
       updateDoc(prev => {
         const next = cloneDoc(prev);
         next.cards = next.cards.filter(c => !delSet.has(c.id));
@@ -1870,8 +1940,20 @@ export function App() {
         return next;
       });
       setRecentSpawnIds(prev => prev.filter(id => !delSet.has(id)));
+      if (!silent) {
+        toast(
+          `Deleted ${removedCount} ${removedCount === 1 ? 'card' : 'cards'}.`,
+          {
+            label: 'Undo',
+            onClick: () => {
+              updateDoc(() => prevSnap);
+              toast(`Restored ${removedCount} ${removedCount === 1 ? 'card' : 'cards'}.`);
+            },
+          }
+        );
+      }
     },
-    [updateDoc]
+    [toast, updateDoc]
   );
 
   const focusCardInView = useCallback(
@@ -1898,6 +1980,13 @@ export function App() {
     [setView]
   );
 
+  const zoomByFactor = useCallback(
+    (factor: number, sx: number, sy: number) => {
+      cameraRef.current?.zoomAt(factor, sx, sy);
+    },
+    []
+  );
+
   // Keyboard shortcuts, Shift modifier tracking & direct smart Ctrl/Cmd+V paste
   const { shiftHeld } = useKeyboardShortcuts({
     docRef,
@@ -1910,7 +1999,9 @@ export function App() {
     collapsedBranchHiddenIds,
     paletteOpen,
     aboutOpen,
+    visualGuideOpen,
     demoSheetOpen,
+    importSourceOpen,
     helpOpen,
     goalOpen,
     customAxisOpen,
@@ -1927,7 +2018,9 @@ export function App() {
     arrangeExitPromptOpen,
     setPaletteOpen,
     setAboutOpen,
+    setVisualGuideOpen,
     setDemoSheetOpen,
+    setImportSourceOpen,
     setHelpOpen,
     setGoalOpen,
     setCustomAxisOpen,
@@ -1953,6 +2046,7 @@ export function App() {
     setMinimapOpen,
     setActiveLensIdx,
     setView,
+    zoomAt: zoomByFactor,
     updateDoc,
     toast,
     handleSaveCanvas,
@@ -2083,7 +2177,7 @@ export function App() {
       });
       setActiveLensIdx(prev => ({ ...prev, [cardId]: 0 }));
       setHighlightedSents(prev => ({ ...prev, [cardId]: null }));
-      toast('Saved as a clean standalone note (Ctrl+Z to undo).');
+      toast(`Saved as a clean standalone card (${fmtMod('Z')} to undo).`);
     },
     [toast, updateDoc]
   );
@@ -2394,7 +2488,7 @@ export function App() {
       const c = selList[0];
       acts.push({
         id: 'sel-reader',
-        label: 'Open Comfortable Reader',
+        label: 'Open Card Editor & Reader',
         section: 'Selection',
         shortcut: 'Shift+Enter',
         icon: 'read',
@@ -2404,7 +2498,7 @@ export function App() {
         acts.push(
           {
             id: 'sel-ask',
-            label: `Ask & Debate “${c.title || 'Note'}”`,
+            label: `Ask & Debate “${c.title || 'Card'}”`,
             section: 'Selection',
             icon: 'chat',
             run: () => handleOpenThread([c.id], false),
@@ -2588,11 +2682,19 @@ export function App() {
         },
         {
           id: 'canvas-new-note',
-          label: 'Create New Note Card',
+          label: 'Create New Card',
           section: 'Canvas',
           shortcut: 'N',
           icon: 'plus',
           run: addBlankNote,
+        },
+        {
+          id: 'canvas-visual-guide',
+          label: 'Open Visual Guide',
+          section: 'Canvas',
+          hint: '7 schematic diagrams',
+          icon: 'read',
+          run: () => setVisualGuideOpen(true),
         }
       );
     }
@@ -3182,6 +3284,7 @@ export function App() {
                   return next;
                 });
               }}
+              onCancelEditSummary={() => setEditingSummaryId(null)}
               onRegenerate={id => void thinkCard(id, true)}
               onDelete={id => deleteCards([id])}
               onToggleMenu={(id, menuName) =>
@@ -3332,21 +3435,21 @@ export function App() {
           </h2>
           <p class="empty-lead">
             {isWebHost
-              ? 'Zoom out for AI-generated concepts, zoom in to write full notes. Runs 100% locally in your browser or local .semcanvas files — no account, no cloud database.'
-              : 'Zoom out to see the big picture - zoom in to write full prose. Think spatially with your notes without leaving VS Code.'}
+              ? 'Zoom out for AI-generated concepts, zoom in to write full Markdown cards. Runs 100% locally in your browser or local .semcanvas files - no account, no cloud database.'
+              : 'Zoom out to see the big picture - zoom in to write full Markdown cards. Think spatially without leaving VS Code.'}
           </p>
           <div class="empty-uses">
             <div class="empty-use">
               <b>Unpack &amp; challenge</b>
-              <span>Reframe notes with 9 lenses, unfold clusters &amp; debate assumptions</span>
+              <span>Reframe cards with 9 lenses, unfold clusters &amp; debate assumptions</span>
             </div>
             <div class="empty-use">
               <b>Arrange &amp; prioritize</b>
-              <span>Plot notes on 2D quadrants, add color accents &amp; save spatial views</span>
+              <span>Plot cards on 2D quadrants, add color accents &amp; save spatial views</span>
             </div>
             <div class="empty-use">
               <b>Import &amp; synthesize</b>
-              <span>Turn Markdown lists or URLs into cards, then synthesize clean docs</span>
+              <span>Turn Markdown checklists or URLs into cards, then synthesize clean docs</span>
             </div>
           </div>
           <div class="eb">
@@ -3356,7 +3459,7 @@ export function App() {
             <button
               id="e2"
               type="button"
-              title="Turn Markdown, lists, articles, or text files into cards"
+              title="Turn Markdown, checklists, articles, or text files into cards"
               onClick={() => {
                 if (isWebHost) {
                   setImportSourceOpen(true);
@@ -3387,6 +3490,15 @@ export function App() {
               }}
             >
               <Icon name="play" size={13} /> Show demo…
+            </button>
+            <button
+              id="e-guide"
+              type="button"
+              data-open-visual-guide="1"
+              title="See how cards, optical zoom, unfolding, merging, and 2D quadrants work"
+              onClick={() => setVisualGuideOpen(true)}
+            >
+              <Icon name="read" size={13} /> Visual Guide
             </button>
           </div>
         </div>
@@ -3432,7 +3544,7 @@ export function App() {
             postToHost({ type: 'import' });
           }
         }}
-        onNextTip={() => setTipIndex(i => (i + 1) % 5)}
+        onNextTip={() => setTipIndex(i => (i + 1) % EDIT_TIPS.length)}
         onHideTips={() => setHintHidden(true)}
         onCancelJob={cancelLlmJob}
         onCancelAllJobs={cancelAllLlmJobs}
@@ -3470,14 +3582,6 @@ export function App() {
         }}
         onRunOrganize={op => void handleOrganize(op)}
         onRunContradictionScan={() => void handleContradictionScan()}
-        onOpenCustomAxis={() => {
-          setOrgMenuOpen(false);
-          setCustomAxisOpen(true);
-        }}
-        onOpenQuadrant={() => {
-          setOrgMenuOpen(false);
-          setQuadrantSheetOpen(true);
-        }}
         onPickModel={() => {
           setMoreMenuOpen(false);
           postToHost({ type: 'pickModel' });
@@ -3659,7 +3763,7 @@ export function App() {
             type="button"
             data-dismiss-all="1"
             onClick={() => {
-              deleteCards(recentSpawnIds);
+              deleteCards(recentSpawnIds, true);
               setRecentSpawnIds([]);
               toast('Dismissed newly placed cards.');
             }}
@@ -3793,6 +3897,10 @@ export function App() {
 
       {helpOpen && (
         <HelpPopover
+          onOpenVisualGuide={() => {
+            setHelpOpen(false);
+            setVisualGuideOpen(true);
+          }}
           onOpenDemo={() => {
             setHelpOpen(false);
             setDemoSheetOpen(true);
@@ -3804,6 +3912,19 @@ export function App() {
           onClose={() => setHelpOpen(false)}
         />
       )}
+
+      <VisualGuideModal
+        open={visualGuideOpen}
+        onOpenDemos={
+          !isReadOnly
+            ? () => {
+                setDemoWelcomePrompt(false);
+                setDemoSheetOpen(true);
+              }
+            : undefined
+        }
+        onClose={() => setVisualGuideOpen(false)}
+      />
 
       {demoSheetOpen && !isReadOnly && (
         <DemoSheet
@@ -3881,6 +4002,7 @@ export function App() {
           totalCards={doc.cards.length}
           selectedCount={selectedIds.size}
           busy={exportBusy}
+          isWeb={isWebHost}
           onSynthesize={(fmt, useSel, custom, dest) =>
             void handleSynthesizeToMarkdown(fmt, useSel, custom, dest)
           }
@@ -3917,17 +4039,30 @@ export function App() {
         })()}
 
       {clearConfirmOpen && (
-        <div class="sheet-backdrop" onPointerDown={e => e.stopPropagation()}>
-          <div class="confirm-sheet" id="clear-confirm" role="dialog" aria-label="Clear canvas">
+        <div
+          class="sheet-backdrop"
+          onPointerDown={e => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setClearConfirmOpen(false);
+          }}
+        >
+          <div
+            class="confirm-sheet"
+            id="clear-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Clear canvas"
+          >
             <h3>Clear entire canvas?</h3>
             <p>
               This removes all {doc.cards.length} {doc.cards.length === 1 ? 'card' : 'cards'} from
-              this canvas. You can still restore everything with VS Code undo (Ctrl+Z).
+              this canvas. You can still restore everything with Undo ({fmtMod('Z')}).
             </p>
             <div class="import-sheet-footer">
               <button
                 type="button"
                 class="btn-ghost"
+                autoFocus
                 onClick={() => setClearConfirmOpen(false)}
               >
                 Cancel
@@ -3994,33 +4129,68 @@ export function App() {
 
       <div
         id="toast"
+        role="status"
+        aria-live="polite"
         class={
           [
             toastOn ? 'on' : '',
+            toastAction ? 'has-action' : '',
             mode === 'edit' && selectedIds.size >= 2 && !pendingMerge ? 'toast-lifted' : '',
           ]
             .filter(Boolean)
             .join(' ') || undefined
         }
+        onPointerDown={e => e.stopPropagation()}
+        onMouseEnter={() => {
+          toastPausedRef.current = true;
+          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        }}
+        onMouseLeave={() => {
+          toastPausedRef.current = false;
+          if (toastOn) scheduleToastDismiss(2400);
+        }}
+        onFocusIn={() => {
+          toastPausedRef.current = true;
+          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        }}
+        onFocusOut={() => {
+          toastPausedRef.current = false;
+          if (toastOn) scheduleToastDismiss(2400);
+        }}
       >
-        {toastMsg}
+        <span class="toast-msg">{toastMsg}</span>
+        {toastAction && (
+          <button
+            type="button"
+            class="toast-action-btn"
+            data-toast-action="1"
+            onClick={() => {
+              const fn = toastAction.onClick;
+              setToastOn(false);
+              setToastAction(null);
+              fn();
+            }}
+          >
+            {toastAction.label}
+          </button>
+        )}
       </div>
 
       {!isReadOnly && mode === 'edit' && !isEmptyCanvas && (
         <div
           id="shift-hint"
           class={isShiftSelectMode ? 'shift-active' : undefined}
-          title="Hold Shift + Drag on canvas to box-select, or Shift + Click notes to add/remove. Drag any selected note to move all selected notes together."
+          title="Hold Shift + Drag on canvas to box-select, or Shift + Click cards to add/remove. Drag any selected card to move all selected cards together."
         >
           <kbd>Shift</kbd>
           <span>
             {isShiftSelectMode
               ? selectedIds.size >= 2
-                ? `Multi-select active · drag canvas to box-select or drag to move ${selectedIds.size} notes`
-                : 'Multi-select active · drag canvas to box-select or click notes to toggle'
+                ? `Multi-select active · drag canvas to box-select or drag to move ${selectedIds.size} cards`
+                : 'Multi-select active · drag canvas to box-select or click cards to toggle'
               : selectedIds.size >= 2
-                ? `Drag any selected note to move all ${selectedIds.size} together · hold Shift to add/remove`
-                : 'Hold to multi-select & move notes together'}
+                ? `Drag any selected card to move all ${selectedIds.size} together · hold Shift to add/remove`
+                : 'Hold to multi-select & move cards together'}
           </span>
         </div>
       )}
@@ -4041,7 +4211,7 @@ export function App() {
         </a>
       )}
 
-      <div id="zb" title="Optical zoom — switch between Abstract titles, Summaries, and Detail prose">
+      <div id="zb" title="Optical zoom - switch between Abstract titles, Summaries, and Detail prose">
         <button
           id="minimap-btn"
           type="button"

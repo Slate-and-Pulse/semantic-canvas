@@ -60,17 +60,25 @@ export function ImportSourceModal({
         e.stopPropagation();
         if (e.target === e.currentTarget) onCancel();
       }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
     >
       <div
         class="import-sheet import-source-sheet"
         id="import-source-sheet"
         role="dialog"
+        aria-modal="true"
         aria-label="Import sources"
       >
         <div class="import-sheet-hd">
           <div>
             <h3>Import Sources</h3>
-            <small>Bring in a web link, pasted notes or Markdown, or a file from your device.</small>
+            <small>Bring in a web link, pasted text or Markdown, or a file from your device.</small>
           </div>
           <button type="button" aria-label="Close import sources" onClick={onCancel}>
             <Icon name="x" />
@@ -175,7 +183,7 @@ export function ImportSourceModal({
         {tab === 'paste' && (
           <form class="import-source-body" onSubmit={submitPaste}>
             <label class="import-source-label" htmlFor="import-paste-ta">
-              Paste article text, notes, or a Markdown checklist
+              Paste article text, bullet points, or a Markdown checklist
             </label>
             <textarea
               ref={pasteTaRef}
@@ -183,7 +191,7 @@ export function ImportSourceModal({
               class="import-source-ta"
               rows={6}
               value={pasteText}
-              placeholder="Paste any article, meeting notes, or - [ ] checklist here…"
+              placeholder="Paste any article, rough ideas, or - [ ] checklist here…"
               onInput={e => setPasteText(e.currentTarget.value)}
               onKeyDown={e => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -221,7 +229,7 @@ export function ImportSourceModal({
           <div class="import-source-body">
             <p class="import-source-hint">
               Pick a local <code>.md</code>, <code>.txt</code>, or <code>.html</code> file to turn
-              into cards — or choose a <code>.semcanvas</code> board file to open it. You can also
+              into cards, or choose a <code>.semcanvas</code> board file to open it. You can also
               drag and drop files directly onto the canvas.
             </p>
             <div class="import-sheet-footer">
