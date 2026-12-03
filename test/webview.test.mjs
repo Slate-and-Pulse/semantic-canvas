@@ -395,7 +395,7 @@ const defaultConfig = {
 
   await page.click('#more-menu-btn');
   await page.click('[data-exp="copy-md"]');
-  ok('Copy as Markdown posts copyText with markdown content', (await outs(page, 'copyText')).some(m => m.text.includes('# Semantic Canvas Notes')));
+  ok('Copy as Markdown posts copyText with markdown content', (await outs(page, 'copyText')).some(m => m.text.includes('# Semantic Canvas')));
 
   await page.click('#more-menu-btn');
   await page.click('[data-exp="synthesize"]');
@@ -813,9 +813,20 @@ const defaultConfig = {
     })
   );
 
-  // Custom Axis via Organize -> Custom axis...
+  // Discover & Tidy (#org) routes spatial layouts cleanly into Arrange Mode -> Custom Axis
   await page.click('#org');
-  await page.click('#orgm [data-o="custom-axis"]');
+  await page.waitForTimeout(50);
+  ok(
+    'Discover & Tidy menu routes layouts into Arrange Mode instead of duplicating layout buttons',
+    await page.evaluate(() => {
+      const hasEnterArrange = Boolean(document.querySelector('#orgm [data-o="enter-arrange"]'));
+      const hasDupQuad = Boolean(document.querySelector('#orgm [data-o="quadrant"]'));
+      return hasEnterArrange && !hasDupQuad;
+    })
+  );
+  await page.click('#orgm [data-o="enter-arrange"]');
+  await page.waitForTimeout(60);
+  await page.click('#arrange-bar [data-arr="custom-axis"]');
   await page.waitForTimeout(60);
   ok('CustomAxisSheet opens', await page.evaluate(() => Boolean(document.getElementById('custom-axis-sheet'))));
   await page.click('[data-axis-preset="Effort:Impact"]');
@@ -827,6 +838,8 @@ const defaultConfig = {
       return texts.includes('Effort') && texts.includes('Impact');
     })
   );
+  await page.click('[data-arr="apply"]');
+  await page.waitForTimeout(80);
 
   // Group cards via Arrange -> Apply, then test Distill Group -> Card and Expand group (Back)
   await page.click('[data-mode="arrange"]');
@@ -2566,6 +2579,228 @@ const defaultConfig = {
       autoAndProviderCheck.colorSchemeAfterAuto === 'light dark' &&
       autoAndProviderCheck.sentConfigureProvider === true,
     JSON.stringify({ toolbarMergedCheck, paperCheck, autoAndProviderCheck })
+  );
+
+  // 3h. v0.2.9 UX Ergonomics: AI pill, destructive Undo toast, Reader close-save & shortcuts, Summary Esc cancel, +/- zoom, backdrop dismiss & Visual Guide
+  await page.evaluate(() => {
+    window.__out.length = 0;
+  });
+  await page.click('#ai-status-pill');
+  await page.waitForTimeout(50);
+  const aiPillCheck = await page.evaluate(() => ({
+    pillVisible: Boolean(document.getElementById('ai-status-pill')),
+    sentPickModel: window.__out.some(m => m.type === 'pickModel'),
+  }));
+  ok(
+    'v0.2.9: Toolbar AI status pill displays active AI engine and triggers model picker on click',
+    aiPillCheck.pillVisible && aiPillCheck.sentPickModel,
+    JSON.stringify(aiPillCheck)
+  );
+
+  // Destructive delete shows interactive Undo toast that restores deleted card immediately
+  const cardsBeforeDel = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  const delCardId = await page.evaluate(() => window.__SC__.getDoc().cards[0].id);
+  await page.evaluate(id => window.__SC__.selectCards([id]), delCardId);
+  await page.waitForTimeout(40);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(80);
+  const countAfterDel = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  const hasUndoToast = await page.evaluate(
+    () => document.querySelector('#toast.on [data-toast-action="1"]')?.textContent?.trim() === 'Undo'
+  );
+  await page.click('#toast [data-toast-action="1"]');
+  await page.waitForTimeout(80);
+  const countAfterUndo = await page.evaluate(() => window.__SC__.getDoc().cards.length);
+  ok(
+    'v0.2.9: Deleting a card surfaces an interactive Undo toast that restores the card on click',
+    countAfterDel === cardsBeforeDel - 1 && hasUndoToast && countAfterUndo === cardsBeforeDel,
+    JSON.stringify({ cardsBeforeDel, countAfterDel, hasUndoToast, countAfterUndo })
+  );
+
+  // ReaderModal saves title on X close, supports Ctrl+B bold, Ctrl+Enter in Split mode, and double-click Preview -> Write
+  const readerTestId = await page.evaluate(() => window.__SC__.getDoc().cards[0].id);
+  await page.evaluate(id => {
+    const c = window.__SC__.getDoc().cards.find(x => x.id === id);
+    window.__SC__.setView({ S: 1.0, PX: 420 - c.x, PY: 220 - c.y });
+    window.__SC__.selectCards([id]);
+  }, readerTestId);
+  await page.waitForTimeout(80);
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForSelector('#reader-sheet', { timeout: 5000 });
+  // Double-click Preview enters Write mode
+  await page.dblclick('[data-reader-preview="1"]');
+  await page.waitForTimeout(60);
+  const enteredWriteOnDblClick = await page.evaluate(() =>
+    Boolean(document.querySelector('#reader-sheet textarea[data-reader-part="0"]'))
+  );
+  // Ctrl+B inserts bold markdown
+  await page.focus('#reader-sheet textarea[data-reader-part="0"]');
+  await page.keyboard.press('Control+b');
+  await page.waitForTimeout(60);
+  const boldInserted = await page.evaluate(() =>
+    (document.querySelector('#reader-sheet textarea[data-reader-part="0"]')?.value || '').includes('**')
+  );
+  // Switch to Split mode and close via Ctrl+Enter
+  await page.click('[data-reader-mode="split"]');
+  await page.waitForTimeout(50);
+  await page.focus('#reader-sheet textarea[data-reader-part="0"]');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(60);
+  const closedFromSplit = await page.evaluate(() => !document.getElementById('reader-sheet'));
+  // Re-open, edit title without blurring, and click X close button -> title must persist!
+  await page.evaluate(id => window.__SC__.selectCards([id]), readerTestId);
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForSelector('#reader-sheet', { timeout: 5000 });
+  await page.fill('[data-reader-title="1"]', 'Edited Title Via X Close');
+  await page.click('[data-reader-close="1"]');
+  await page.waitForTimeout(60);
+  const savedTitleOnX = await page.evaluate(
+    id => window.__SC__.getDoc().cards.find(c => c.id === id)?.title,
+    readerTestId
+  );
+  ok(
+    'v0.2.9: Card Editor supports dblclick Preview->Write, Ctrl+B bold, Ctrl+Enter in Split, and commits title on X close',
+    enteredWriteOnDblClick && boldInserted && closedFromSplit && savedTitleOnX === 'Edited Title Via X Close',
+    JSON.stringify({ enteredWriteOnDblClick, boldInserted, closedFromSplit, savedTitleOnX })
+  );
+
+  // CardView inline summary Escape cancels edit without saving
+  const origSummary = await page.evaluate(
+    id => window.__SC__.getDoc().cards.find(c => c.id === id)?.summary || '',
+    readerTestId
+  );
+  await page.click(`.card[data-id="${readerTestId}"] [data-a="edit"]`);
+  await page.waitForSelector(`.card[data-id="${readerTestId}"] textarea.synta`, { timeout: 3000 });
+  await page.fill(`.card[data-id="${readerTestId}"] textarea.synta`, 'SHOULD_BE_CANCELLED_SUMMARY');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(60);
+  const summaryAfterEsc = await page.evaluate(
+    id => window.__SC__.getDoc().cards.find(c => c.id === id)?.summary || '',
+    readerTestId
+  );
+  ok(
+    'v0.2.9: Pressing Escape cancels inline summary editing without saving',
+    summaryAfterEsc === origSummary && !summaryAfterEsc.includes('SHOULD_BE_CANCELLED'),
+    JSON.stringify({ origSummary, summaryAfterEsc })
+  );
+
+  // + and - keyboard shortcuts zoom in and out
+  const scaleBeforeKeyZoom = await page.evaluate(() => window.__SC__.getView().S);
+  await page.keyboard.press('=');
+  await page.waitForTimeout(60);
+  const scaleAfterZoomIn = await page.evaluate(() => window.__SC__.getView().S);
+  await page.keyboard.press('-');
+  await page.waitForTimeout(60);
+  const scaleAfterZoomOut = await page.evaluate(() => window.__SC__.getView().S);
+  ok(
+    'v0.2.9: Keyboard +/= and - shortcuts zoom in and out smoothly',
+    scaleAfterZoomIn > scaleBeforeKeyZoom + 0.05 && scaleAfterZoomOut < scaleAfterZoomIn - 0.05,
+    JSON.stringify({ scaleBeforeKeyZoom, scaleAfterZoomIn, scaleAfterZoomOut })
+  );
+
+  // Backdrop click dismisses ExportSheet cleanly
+  await page.click('#synth-btn');
+  await page.waitForSelector('#export-sheet', { timeout: 3000 });
+  await page.mouse.click(8, 8);
+  await page.waitForTimeout(60);
+  ok(
+    'v0.2.9: Clicking backdrop dismisses Synthesize ExportSheet consistently',
+    await page.evaluate(() => !document.getElementById('export-sheet'))
+  );
+
+  // In-App Visual Guide opens from ? Help popover, aligns Docs link button, renders all 7 SVGs with zero text overflow and zero em dashes
+  await page.click('#help-btn');
+  await page.waitForSelector('[data-help-visual-guide="1"]', { timeout: 3000 });
+  const helpDocsCheck = await page.evaluate(() => {
+    const aboutBtn = document.querySelector('#helpm [data-help-about="1"]');
+    const docsLink = document.querySelector('#helpm .help-docs-link');
+    if (!aboutBtn || !docsLink) return { ok: false };
+    const aR = aboutBtn.getBoundingClientRect();
+    const dR = docsLink.getBoundingClientRect();
+    const aCs = getComputedStyle(aboutBtn);
+    const dCs = getComputedStyle(docsLink);
+    return {
+      ok:
+        Math.abs(aR.height - dR.height) <= 2 &&
+        aCs.borderRadius === dCs.borderRadius &&
+        dCs.textDecorationLine === 'none',
+      aH: aR.height,
+      dH: dR.height,
+      aRad: aCs.borderRadius,
+      dRad: dCs.borderRadius,
+    };
+  });
+  ok(
+    'v0.2.9: Help popover Docs link matches button height, border-radius, and styling',
+    helpDocsCheck.ok,
+    JSON.stringify(helpDocsCheck)
+  );
+  await page.click('[data-help-visual-guide="1"]');
+  await page.waitForSelector('#visual-guide-dialog[open]', { timeout: 3000 });
+  const vgCheck = await page.evaluate(() => {
+    const dlg = document.getElementById('visual-guide-dialog');
+    const svgs = [...dlg.querySelectorAll('svg.vg-svg')];
+    const overflows = [];
+    for (const svg of svgs) {
+      const title = svg.querySelector('title')?.textContent || '';
+      const rects = [...svg.querySelectorAll('rect')].map(r => {
+        const b = r.getBBox();
+        return { cls: r.getAttribute('class') || '', x: b.x, y: b.y, w: b.width, h: b.height };
+      });
+      const bg = rects.find(r => r.cls.includes('vg-canvas-bg'));
+      for (const txt of svg.querySelectorAll('text')) {
+        const b = txt.getBBox();
+        const str = (txt.textContent || '').trim();
+        if (!str || b.width === 0) continue;
+        if (bg && (b.x < bg.x + 2 || b.x + b.width > bg.x + bg.w - 2)) {
+          overflows.push({ title, str, reason: 'outside-canvas', b });
+        }
+        // Check centered text inside pill/strip/card rects that vertically contain this text
+        const anchor = txt.getAttribute('text-anchor');
+        if (anchor === 'middle') {
+          const cx = b.x + b.width / 2;
+          const cy = b.y + b.height / 2;
+          const host = rects
+            .filter(
+              r =>
+                !r.cls.includes('vg-canvas-bg') &&
+                !r.cls.includes('vg-group-bg') &&
+                cx >= r.x &&
+                cx <= r.x + r.w &&
+                cy >= r.y &&
+                cy <= r.y + r.h
+            )
+            .sort((a, b2) => a.w * a.h - b2.w * b2.h)[0];
+          if (host) {
+            const pad = host.w <= 16 ? 0 : 2;
+            if (b.x < host.x + pad || b.x + b.width > host.x + host.w - pad) {
+              overflows.push({ title, str, reason: 'overflows-host', b, host });
+            }
+          }
+        }
+      }
+    }
+    const textAll = dlg.textContent || '';
+    return {
+      sections: dlg.querySelectorAll('[data-vg-section]').length,
+      svgs: svgs.length,
+      overflows,
+      hasEmDash: textAll.includes('—'),
+    };
+  });
+  await page.click('[data-vg-ok="1"]');
+  await page.waitForTimeout(50);
+  const vgClosed = await page.evaluate(
+    () => !document.querySelector('#visual-guide-dialog[open]')
+  );
+  ok(
+    'v0.2.9: In-app Visual Guide renders all 7 SVGs with zero text overflow, zero em dashes, and closes cleanly',
+    vgCheck.sections === 7 &&
+      vgCheck.svgs === 7 &&
+      vgCheck.overflows.length === 0 &&
+      !vgCheck.hasEmDash &&
+      vgClosed,
+    JSON.stringify({ vgCheck, vgClosed })
   );
 
   ok('no uncaught page errors', errs.length === 0, errs.join(' | '));

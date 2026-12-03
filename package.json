@@ -2,7 +2,7 @@
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
   "description": "AI-powered spatial thinking canvas for VS Code, Cursor & Open VSX. Zoom automatically generates the right abstraction level, challenge ideas with lenses, and co-edit Git-versioned boards with AI agents.",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",

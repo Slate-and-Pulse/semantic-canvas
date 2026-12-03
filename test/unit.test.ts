@@ -25,7 +25,10 @@ import {
   generatePkceCodeVerifier,
 } from '../src/web/openrouterPkce';
 import { deriveRemoteBoardTitle, normalizeRemoteCanvasUrl } from '../src/shared/remoteUrl';
+import { formatLlmError, isMissingModelError } from '../src/webview/canvasHelpers';
+import { formatShortAiLabel } from '../src/webview/components/TopToolbar';
 import { DEMO_SCENARIOS, buildDemoCanvas } from '../src/webview/demos';
+import { detectMacPlatform, fmtMod, getCanvasShortcuts } from '../src/webview/shortcuts';
 import {
   EXTERNAL_PROVIDER_CATALOG,
   completeExternalPrompt,
@@ -1494,6 +1497,96 @@ describe('v0.2.8 Editorial Calm, Markdown Checklists & Zoom-Safe Group Overlaps'
         const overlaps = a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
         assert.equal(overlaps, false, `Collapsed groups ${a.id} and ${b.id} must not overlap at 0.25x zoom`);
       }
+    }
+  });
+});
+
+describe('v0.2.9 UX Ergonomics, Platform Shortcuts, AI Pill & Visual Guide Assets', () => {
+  it('formats OS-aware shortcuts cleanly for macOS and Windows/Linux', () => {
+    assert.equal(detectMacPlatform('MacIntel'), true);
+    assert.equal(detectMacPlatform('Win32'), false);
+    assert.equal(detectMacPlatform('Linux x86_64'), false);
+    assert.equal(fmtMod('K', true), '⌘K');
+    assert.equal(fmtMod('K', false), 'Ctrl+K');
+    const macSc = getCanvasShortcuts(true);
+    const winSc = getCanvasShortcuts(false);
+    assert.ok(macSc.some(s => s.keys === '⌘K'));
+    assert.ok(winSc.some(s => s.keys === 'Ctrl+K'));
+    assert.ok(winSc.some(s => s.keys === '+ / −'));
+  });
+
+  it('produces host-aware LLM errors and concise AI status pill labels', () => {
+    const missing = { code: 'no_model', message: 'missing' };
+    assert.equal(isMissingModelError(missing), true);
+    assert.equal(isMissingModelError({ code: 'Blocked', message: 'x' }), false);
+
+    const webMsg = formatLlmError(missing, 'web');
+    assert.ok(webMsg.includes('Google Gemini') && !webMsg.includes('VS Code'));
+    const ideMsg = formatLlmError(missing, 'vscode');
+    assert.ok(ideMsg.includes('Copilot') && ideMsg.includes('Ollama'));
+
+    const baseCfg = {
+      modelLabel: '',
+      modelAvailable: false,
+      isDemo: false,
+      maxConcurrentRequests: 2,
+      lensPresets: DEFAULT_LENS_PRESETS,
+    };
+    assert.equal(formatShortAiLabel({ ...baseCfg, hostKind: 'web' }).label, 'Connect AI');
+    assert.equal(formatShortAiLabel({ ...baseCfg, hostKind: 'vscode' }).label, 'Select AI');
+    assert.equal(
+      formatShortAiLabel({ ...baseCfg, modelAvailable: true, isDemo: true, providerId: 'demo' }).label,
+      'Demo AI'
+    );
+    assert.equal(
+      formatShortAiLabel({
+        ...baseCfg,
+        modelAvailable: true,
+        isDemo: false,
+        providerId: 'gemini',
+        modelLabel: 'Gemini (gemini-2.5-flash)',
+      }).label,
+      'Gemini'
+    );
+    assert.equal(
+      formatShortAiLabel({
+        ...baseCfg,
+        modelAvailable: true,
+        isDemo: false,
+        providerId: 'vscode-lm',
+        modelLabel: 'Claude Sonnet 4',
+      }).label,
+      'Copilot'
+    );
+  });
+
+  it('ships all 7 standalone Visual Guide SVG diagrams and core user docs', () => {
+    const root = path.resolve(process.cwd());
+    const svgs = [
+      'guide-01-card.svg',
+      'guide-02-unfold.svg',
+      'guide-03-merge.svg',
+      'guide-04-canvas-zoom.svg',
+      'guide-05-arrange.svg',
+      'guide-06-io-format.svg',
+      'guide-07-agents.svg',
+    ];
+    for (const file of svgs) {
+      const full = path.join(root, 'docs', 'assets', file);
+      assert.ok(fs.existsSync(full), `Missing SVG asset: ${file}`);
+      const content = fs.readFileSync(full, 'utf8');
+      assert.ok(content.includes('<svg') && content.includes('<title>'), `Invalid SVG: ${file}`);
+    }
+    for (const docFile of [
+      'visual-guide.md',
+      'getting-started.md',
+      'workflows.md',
+      'ai-providers.md',
+      'agents-and-cli.md',
+      'shortcuts.md',
+    ]) {
+      const full = path.join(root, 'docs', docFile);
+      assert.ok(fs.existsSync(full), `Missing user doc: docs/${docFile}`);
     }
   });
 });

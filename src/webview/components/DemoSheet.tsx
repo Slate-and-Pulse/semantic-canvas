@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { DEMO_SCENARIOS, DemoScenarioId } from '../demos';
 import { Icon } from '../icons';
+import { fmtMod } from '../shortcuts';
 
 export interface DemoSheetProps {
   hasExistingCards: boolean;
@@ -28,13 +29,13 @@ export function DemoSheet({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div class="demo-sheet" id="demo-sheet" role="dialog" aria-label="Interactive starter demos">
+      <div class="demo-sheet" id="demo-sheet" role="dialog" aria-modal="true" aria-label="Interactive starter demos">
         <div class="import-sheet-hd">
           <div>
             <h3 class="demo-title-row">
               <span>
                 {isWelcomePrompt
-                  ? 'Welcome to Semantic Canvas — Choose a Starter Demo'
+                  ? 'Welcome to Semantic Canvas - Choose a Starter Demo'
                   : 'Explore Semantic Canvas with a Demo'}
               </span>
               {isWelcomePrompt && (
@@ -45,7 +46,7 @@ export function DemoSheet({
             </h3>
             <small>
               {isWelcomePrompt
-                ? 'Runs 100% locally in your browser — no account, no cloud database. Your boards stay on your device or in local .semcanvas files.'
+                ? 'Runs 100% locally in your browser - no account, no cloud database. Your boards stay on your device or in local .semcanvas files.'
                 : 'Load an interactive workspace to test zooming, lenses, grouping, 2D quadrants, and Markdown synthesis.'}
             </small>
           </div>
@@ -56,8 +57,8 @@ export function DemoSheet({
 
         {hasExistingCards && !isWelcomePrompt && (
           <div class="demo-warn">
-            Loading a demo replaces the current canvas. You can press <b>Ctrl+Z</b> anytime to
-            restore your notes.
+            Loading a demo replaces the current canvas. You can press <b>{fmtMod('Z')}</b> anytime
+            to restore your cards.
           </div>
         )}
 

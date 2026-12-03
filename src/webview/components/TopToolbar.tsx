@@ -3,9 +3,52 @@ import { HostConfigState, QueueJobInfo, WebShellAction } from '../../shared/prot
 import { THEME_PRESETS, ThemeId, normalizeThemeId } from '../../shared/themes';
 import { CanvasMode, EDIT_TIPS } from '../canvasHelpers';
 import { Icon } from '../icons';
+import { fmtMod } from '../shortcuts';
 import { JobQueuePill } from './JobQueuePill';
 
 export type OrganizeQuickAction = 'themes' | 'concrete' | 'horizon' | 'suggest' | 'tidy' | 'undo';
+
+export function formatShortAiLabel(hostConfig: HostConfigState): {
+  label: string;
+  tone: 'live' | 'demo' | 'warn';
+  tooltip: string;
+} {
+  const isWeb = hostConfig.hostKind === 'web';
+  if (!hostConfig.modelAvailable) {
+    return {
+      label: isWeb ? 'Connect AI' : 'Select AI',
+      tone: 'warn',
+      tooltip: isWeb
+        ? 'No AI model connected - click to connect free Google Gemini, an API key, local Ollama, or Demo mode'
+        : 'No language model selected - click to pick GitHub Copilot, an API key / Ollama, or Demo mode',
+    };
+  }
+  if (hostConfig.isDemo || hostConfig.providerId === 'demo') {
+    return {
+      label: 'Demo AI',
+      tone: 'demo',
+      tooltip: isWeb
+        ? 'Using offline Demo AI - click to connect Google Gemini, OpenAI, Anthropic, OpenRouter, or Ollama'
+        : 'Using offline Demo AI - click to switch to GitHub Copilot, an API key, or Ollama',
+    };
+  }
+  const providerShort: Record<string, string> = {
+    'vscode-lm': 'Copilot',
+    gemini: 'Gemini',
+    openai: 'OpenAI',
+    anthropic: 'Claude',
+    openrouter: 'OpenRouter',
+    'openai-compatible': 'Ollama',
+  };
+  const base =
+    (hostConfig.providerId && providerShort[hostConfig.providerId]) ||
+    (hostConfig.modelLabel ? hostConfig.modelLabel.split(/[\s(/]/)[0] : 'AI');
+  return {
+    label: base.slice(0, 14),
+    tone: 'live',
+    tooltip: `AI engine: ${hostConfig.modelLabel || base} - click to change`,
+  };
+}
 
 export interface TopToolbarProps {
   logoUrl: string;
@@ -50,8 +93,6 @@ export interface TopToolbarProps {
   onRequestClearCanvas: () => void;
   onRunOrganize: (op: OrganizeQuickAction) => void;
   onRunContradictionScan: () => void;
-  onOpenCustomAxis: () => void;
-  onOpenQuadrant: () => void;
   onPickModel: () => void;
   onConfigureProvider: () => void;
   onSelectTheme: (theme: ThemeId) => void;
@@ -101,8 +142,6 @@ export function TopToolbar({
   onRequestClearCanvas,
   onRunOrganize,
   onRunContradictionScan,
-  onOpenCustomAxis,
-  onOpenQuadrant,
   onPickModel,
   onConfigureProvider,
   onSelectTheme,
@@ -114,6 +153,7 @@ export function TopToolbar({
   const isViewer = Boolean(hostConfig.readOnly || hostConfig.hostKind === 'viewer');
   const isRemoteWebViewer = isWeb && isViewer;
   const isStaticHtmlViewer = hostConfig.hostKind === 'viewer';
+  const aiPill = formatShortAiLabel(hostConfig);
 
   return (
     <Fragment>
@@ -125,7 +165,7 @@ export function TopToolbar({
             class="brand-btn"
             type="button"
             aria-label="About Semantic Canvas (Beta)"
-            title="About Semantic Canvas (Beta — feedback welcome)"
+            title="About Semantic Canvas (Beta - feedback welcome)"
             onClick={onOpenAbout}
           >
             <img src={logoUrl} alt="Semantic Canvas" />
@@ -143,7 +183,7 @@ export function TopToolbar({
             type="button"
             title={
               hostConfig.fileBacked
-                ? `${hostConfig.boardTitle || 'Board'} (linked to disk file — click to manage boards)`
+                ? `${hostConfig.boardTitle || 'Board'} (linked to disk file - click to manage boards)`
                 : 'Switch boards, create new board, or open local .semcanvas files'
             }
             onClick={() => onWebAction('openBoards')}
@@ -188,17 +228,17 @@ export function TopToolbar({
           <button
             id="org"
             type="button"
-            aria-label="Discover & Organize"
+            aria-label="Discover and Tidy"
             aria-haspopup="menu"
             aria-expanded={orgMenuOpen}
-            title="Discover & Organize (suggest merges, scan contradictions, tidy & layouts)"
+            title="Discover & Tidy (suggest merges, scan contradictions, resolve overlaps)"
             onClick={onToggleOrgMenu}
           >
             <Icon name="org" />
           </button>
         )}
         {!isEmptyCanvas && (
-          <button id="fit" type="button" onClick={onFitAll} title="Fit all notes in view (F)">
+          <button id="fit" type="button" onClick={onFitAll} title="Fit all cards in view (F)">
             Fit
           </button>
         )}
@@ -220,7 +260,7 @@ export function TopToolbar({
             id="spot-btn"
             type="button"
             aria-label="Spotlight search"
-            title={isViewer ? 'Spotlight local search (/)' : 'Spotlight search — instant filter & AI search (/)'}
+            title={isViewer ? 'Spotlight local search (/)' : 'Spotlight search - instant filter & AI search (/)'}
             onClick={onToggleSpotlight}
           >
             <Icon name="search" />
@@ -236,7 +276,7 @@ export function TopToolbar({
             id="imb"
             type="button"
             aria-label="Import sources"
-            title="Import sources — turn Markdown, lists, files, URLs, or text into cards"
+            title="Import sources - turn Markdown, checklists, files, URLs, or text into cards"
             onClick={onImport}
           >
             <Icon name="import" />
@@ -253,14 +293,14 @@ export function TopToolbar({
                 onClick={onNextTip}
               >
                 {mode === 'arrange'
-                  ? 'Arrange Mode: preview 2D quadrants & color accents safely — Save as New View, Apply, or Discard.'
+                  ? 'Arrange Mode: preview 2D quadrants & color accents safely - Save as New View, Apply, or Discard.'
                   : EDIT_TIPS[tipIndex % EDIT_TIPS.length]}
               </button>
               <button
                 type="button"
                 class="hint-dismiss"
                 aria-label="Hide tips"
-                title="Hide tip bar (press ? anytime for shortcuts)"
+                title="Hide tip bar (press ? anytime for guide & shortcuts)"
                 onClick={onHideTips}
               >
                 <Icon name="x" size={12} />
@@ -293,7 +333,7 @@ export function TopToolbar({
           <button
             id="ask-btn"
             type="button"
-            title="Ask & Debate selected notes or the entire canvas"
+            title="Ask & Debate selected cards or the entire canvas"
             onClick={onOpenToolbarThread}
           >
             <Icon name="chat" size={14} />
@@ -304,11 +344,25 @@ export function TopToolbar({
           <button
             id="synth-btn"
             type="button"
-            title="Synthesize canvas or selected notes into Markdown"
+            title="Synthesize canvas or selected cards into Markdown"
             onClick={onOpenSynthesize}
           >
             <Icon name="sparkle" size={14} />
             <span>Synthesize</span>
+          </button>
+        )}
+        {!isViewer && (
+          <button
+            id="ai-status-pill"
+            type="button"
+            data-ai-tone={aiPill.tone}
+            class={`ai-status-pill ai-tone-${aiPill.tone}`}
+            title={aiPill.tooltip}
+            aria-label={aiPill.tooltip}
+            onClick={isWeb ? onConfigureProvider : onPickModel}
+          >
+            <span class="ai-status-dot" aria-hidden="true" />
+            <span class="ai-status-label">{aiPill.label}</span>
           </button>
         )}
         {isRemoteWebViewer && onWebAction && (
@@ -342,9 +396,9 @@ export function TopToolbar({
             title={
               isWeb
                 ? hostConfig.fileBacked
-                  ? 'Save directly to linked .semcanvas file (Ctrl+S)'
-                  : 'Save to local browser storage (Ctrl+S)'
-                : 'Save canvas (Ctrl+S)'
+                  ? `Save directly to linked .semcanvas file (${fmtMod('S')})`
+                  : `Save to local browser storage (${fmtMod('S')})`
+                : `Save canvas (${fmtMod('S')})`
             }
             onClick={onSaveCanvas}
           >
@@ -357,7 +411,7 @@ export function TopToolbar({
           type="button"
           aria-label="Canvas Action Palette"
           aria-expanded={paletteOpen}
-          title="Canvas Action Palette (Ctrl+K / Cmd+K)"
+          title={`Canvas Action Palette (${fmtMod('K')})`}
           class={paletteOpen ? 'active-top-btn' : undefined}
           onClick={onTogglePalette}
         >
@@ -366,9 +420,9 @@ export function TopToolbar({
         <button
           id="help-btn"
           type="button"
-          aria-label="Guide, shortcuts & interactive demos"
+          aria-label="Guide, visual walkthrough, shortcuts and interactive demos"
           aria-expanded={helpOpen}
-          title="Guide, shortcuts & interactive demos (?)"
+          title="Guide, visual walkthrough, shortcuts & demos (?)"
           class={helpOpen ? 'active-top-btn' : undefined}
           onClick={onToggleHelp}
         >
@@ -377,7 +431,7 @@ export function TopToolbar({
         <button
           id="more-menu-btn"
           type="button"
-          aria-label="Canvas menu — export, AI engine, themes & canvas actions"
+          aria-label="Canvas menu - export, AI engine, themes & canvas actions"
           aria-haspopup="menu"
           aria-expanded={moreMenuOpen}
           title="Export, AI engine, themes & canvas actions"
@@ -457,7 +511,7 @@ export function TopToolbar({
                     ? 'Using Built-in Demo Mode (offline sample AI).'
                     : `AI runs on ${hostConfig.modelLabel}.`
                   : isWeb
-                    ? 'Connect a free Google Gemini key, OpenAI, Anthropic, OpenRouter, local Ollama — or use GitHub Copilot in VS Code with no API keys.'
+                    ? 'Connect a free Google Gemini key, OpenAI, Anthropic, OpenRouter, local Ollama - or use GitHub Copilot in VS Code with no API keys.'
                     : 'No language model found. Sign in to GitHub Copilot, connect an API key or Ollama, or switch to Demo mode.'}
               </p>
               <div class="cm-actions">
@@ -605,13 +659,13 @@ export function TopToolbar({
       )}
 
       {orgMenuOpen && mode === 'edit' && (
-        <div id="orgm" role="menu" aria-label="Discover and organize" onPointerDown={e => e.stopPropagation()}>
+        <div id="orgm" role="menu" aria-label="Discover and tidy" onPointerDown={e => e.stopPropagation()}>
           <div class="orgm-section-hd">Discover &amp; Tidy</div>
           <button
             type="button"
             role="menuitem"
             data-o="suggest"
-            title="Find pairs of notes worth synthesizing or comparing"
+            title="Find pairs of cards worth synthesizing or comparing"
             onClick={() => onRunOrganize('suggest')}
           >
             <Icon name="merge" /> Suggest merges
@@ -629,7 +683,7 @@ export function TopToolbar({
             type="button"
             role="menuitem"
             data-o="tidy"
-            title="Space out overlapping notes cleanly without changing groups"
+            title="Space out overlapping cards cleanly without changing groups"
             onClick={() => onRunOrganize('tidy')}
           >
             <Icon name="org" /> Resolve overlaps
@@ -639,51 +693,15 @@ export function TopToolbar({
               <Icon name="back" /> Undo arrangement
             </button>
           )}
-          <div class="orgm-section-hd">Quick Layouts (or use Arrange Mode to preview)</div>
+          <div class="orgm-section-hd">Spatial Layouts &amp; Views</div>
           <button
             type="button"
             role="menuitem"
-            data-o="themes"
-            title="Cluster related notes into labeled theme groups"
-            onClick={() => onRunOrganize('themes')}
+            data-o="enter-arrange"
+            title="Preview themes, 1D axes, 2D quadrants & color accents safely before applying or saving as a View"
+            onClick={onEnterArrange}
           >
-            <Icon name="themes" /> Group by theme
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-o="concrete"
-            title="Order notes along an Abstract ↔ Concrete spectrum"
-            onClick={() => onRunOrganize('concrete')}
-          >
-            <Icon name="axis" /> <span>Abstract vs Concrete</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-o="horizon"
-            title="Order notes along a Short-term ↔ Long-term spectrum"
-            onClick={() => onRunOrganize('horizon')}
-          >
-            <Icon name="axis" /> <span>Short-term vs Long-term</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-o="custom-axis"
-            title="Order notes along any two custom endpoints"
-            onClick={onOpenCustomAxis}
-          >
-            <Icon name="axis" /> Custom axis…
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-o="quadrant"
-            title="Plot notes across two independent axes (e.g. Effort × Impact)"
-            onClick={onOpenQuadrant}
-          >
-            <Icon name="quadrant" /> 2D Quadrant…
+            <Icon name="quadrant" /> Arrange layouts &amp; 2D quadrants →
           </button>
         </div>
       )}

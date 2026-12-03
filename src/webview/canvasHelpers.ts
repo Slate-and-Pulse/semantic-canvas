@@ -10,8 +10,14 @@ import {
 } from '../shared/schema';
 import { ParsedImportDoc } from './importParser';
 import { AxisVisual, QuadrantVisual } from './layout';
+import { fmtMod } from './shortcuts';
 
 export type CanvasMode = 'edit' | 'arrange';
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 export interface MergeSuggestion {
   id: string;
@@ -70,14 +76,21 @@ export function buildCanvasContextForCards(
 }
 
 export const EDIT_TIPS = [
-  'Tip: Drag one note onto another to Merge or Group — or Shift+Drag to select multiple notes.',
-  'Tip: Import Markdown bullet or numbered lists to turn every item into its own note.',
-  'Tip: Drag any group header — or an Unfolded tray header — to move the whole cluster.',
-  'Tip: Save a 2D Quadrant as a New View to edit notes inside it without losing your Concept Map.',
-  'Tip: Press Ctrl+K (Cmd+K) for the Action Palette, L to toggle links, or M for the Minimap.',
+  'Tip: Drag one card onto another to Merge, Group, or Link - or Shift+Drag to select multiple cards.',
+  'Tip: Double-click empty canvas to drop a new card, or click Detail prose to edit Markdown inline.',
+  'Tip: Import Markdown checklists or articles to turn every item into its own card.',
+  'Tip: Drag any group header - or an Unfolded tray header - to move the whole cluster.',
+  'Tip: Save a 2D Quadrant as a New View in Arrange Mode to switch layouts without losing your Concept Map.',
+  `Tip: Press ${fmtMod('K')} for the Action Palette, +/− to zoom, L for links, or M for the Minimap.`,
 ];
 
-export function formatLlmError(err: unknown): string {
+export function isMissingModelError(err: unknown): boolean {
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  return code === 'NoPermissions' || code === 'NotFound' || code === 'no_model';
+}
+
+export function formatLlmError(err: unknown, hostKind?: 'vscode' | 'web' | 'viewer'): string {
   const code =
     err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
   const msg =
@@ -85,11 +98,17 @@ export function formatLlmError(err: unknown): string {
       ? String((err as { message: unknown }).message)
       : String(err);
 
+  const isWeb = hostKind === 'web';
+
   if (code === 'NoPermissions') {
-    return 'Model access was declined. Run "Semantic Canvas: Select Language Model" and allow access.';
+    return isWeb
+      ? 'AI provider rejected this request. Check your saved API key or switch to Demo mode.'
+      : 'Model access was declined. Select a language model and allow access.';
   }
   if (code === 'NotFound' || code === 'no_model') {
-    return 'No language model is available. Sign in to Copilot or select Demo mode.';
+    return isWeb
+      ? 'No AI model connected. Connect a free Google Gemini key, another API key, local Ollama, or Demo mode.'
+      : 'No language model available. Sign in to Copilot, add an API key / Ollama, or switch to Demo mode.';
   }
   if (code === 'Blocked') {
     return 'The model blocked this request.';
@@ -115,7 +134,7 @@ export function buildCanvasMarkdownExport(doc: CanvasDocument, subsetIds?: Set<s
     : doc.cards;
   const cardById = new Map(activeCards.map(c => [c.id, c]));
   const groupedIds = new Set<string>();
-  const lines: string[] = ['# Semantic Canvas Notes', ''];
+  const lines: string[] = ['# Semantic Canvas', ''];
 
   const renderCard = (c: Card) => {
     lines.push(`### ${c.title || 'Untitled'}`);
@@ -146,7 +165,7 @@ export function buildCanvasMarkdownExport(doc: CanvasDocument, subsetIds?: Set<s
 
   const ungrouped = activeCards.filter(c => !groupedIds.has(c.id));
   if (ungrouped.length > 0) {
-    if (groupedIds.size > 0) lines.push('## Notes', '');
+    if (groupedIds.size > 0) lines.push('## Cards', '');
     for (const c of ungrouped) renderCard(c);
   }
 

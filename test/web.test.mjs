@@ -783,12 +783,63 @@ async function run() {
     // v0.2.8: Web Import Source picker (#imb -> From URL / Paste text / Choose file)
     await page.click('#imb');
     await page.waitForSelector('#import-source-sheet', { timeout: 5000 });
+    // v0.2.9: Pressing Escape closes ImportSourceModal cleanly
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(60);
+    assert.equal(
+      await page.locator('#import-source-sheet').count(),
+      0,
+      'Escape should close ImportSourceModal'
+    );
+    await page.click('#imb');
+    await page.waitForSelector('#import-source-sheet', { timeout: 5000 });
     await page.click('[data-import-tab="paste"]');
     await page.fill('#import-paste-ta', '- [ ] First imported item\n- [ ] Second imported item');
     await page.fill('#import-paste-source', 'https://example.com/checklist');
     await page.click('[data-import-paste-go="1"]');
     await page.waitForSelector('#import-sheet', { timeout: 5000 });
     await page.click('#import-sheet .btn-ghost');
+
+    // v0.2.9: Web AI status pill opens Connect AI modal & ExportSheet uses Web copy without raw backticks
+    await page.click('#ai-status-pill');
+    await page.waitForSelector('#connect-ai-dialog[open]', { timeout: 5000 });
+    await page.click('#connect-ai-dialog .web-modal-close');
+    await page.waitForTimeout(60);
+
+    await page.click('#synth-btn');
+    await page.waitForSelector('#export-sheet', { timeout: 5000 });
+    const webExportText = await page.locator('#export-sheet').innerText();
+    assert.ok(
+      webExportText.includes('Preview Markdown') && !webExportText.includes('`.md`'),
+      `Web ExportSheet should show Preview Markdown with zero literal backticks (got ${webExportText})`
+    );
+    await page.keyboard.press('Escape');
+
+    // v0.2.9: Mobile Visual Guide modal fits strictly within 390x844 with all 7 schematic SVGs
+    await mobilePage.click('#help-btn');
+    await mobilePage.waitForSelector('[data-help-visual-guide="1"]', { timeout: 5000 });
+    await mobilePage.click('[data-help-visual-guide="1"]');
+    await mobilePage.waitForSelector('#visual-guide-dialog[open]', { timeout: 5000 });
+    const mobileVg = await mobilePage.evaluate(() => {
+      const dlg = document.getElementById('visual-guide-dialog');
+      const r = dlg.getBoundingClientRect();
+      return {
+        x: r.x,
+        right: r.right,
+        bottom: r.bottom,
+        overflowX: dlg.scrollWidth > dlg.clientWidth + 2,
+        sections: dlg.querySelectorAll('[data-vg-section]').length,
+      };
+    });
+    assert.ok(
+      mobileVg.x >= 0 &&
+        mobileVg.right <= 391 &&
+        mobileVg.bottom <= 845 &&
+        !mobileVg.overflowX &&
+        mobileVg.sections === 7,
+      `Mobile Visual Guide must fit 390x844 cleanly with 7 sections (got ${JSON.stringify(mobileVg)})`
+    );
+    await mobilePage.click('[data-vg-ok="1"]');
 
     assert.deepEqual(mobileErrors, [], `Unexpected mobile errors: ${mobileErrors.join('; ')}`);
     assert.deepEqual(errors, [], `Unexpected web app errors: ${errors.join('; ')}`);

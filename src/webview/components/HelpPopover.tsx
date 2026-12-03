@@ -1,9 +1,10 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from '../icons';
-import { CANVAS_SHORTCUTS } from '../shortcuts';
+import { CANVAS_GESTURES, CANVAS_SHORTCUTS } from '../shortcuts';
 
 export interface HelpPopoverProps {
+  onOpenVisualGuide: () => void;
   onOpenDemo: () => void;
   onOpenAbout: () => void;
   onClose: () => void;
@@ -11,52 +12,68 @@ export interface HelpPopoverProps {
 
 const CAPABILITIES: { name: string; where: string; desc: string }[] = [
   {
+    name: 'Optical Semantic Zoom & Markdown Cards',
+    where: 'Scroll / Pinch, +/−, or Bottom Zoom Pill',
+    desc: 'Zoom smoothly between Abstract titles, one-sentence Summaries, and Detail Markdown cards with clickable checkboxes. Click prose to edit inline or open the Card Editor & Reader (Shift+Enter) for Write / Preview / Split.',
+  },
+  {
     name: 'Group, Merge & Move Clusters',
-    where: 'Drag one note onto another → Group/Merge, or Shift+Drag multiple notes',
-    desc: 'Combine two notes (Synthesize, Compare, Resolve) or group related notes together. Drag any group header — or an Unfolded tray header — to move the entire cluster at once.',
+    where: 'Drag one card onto another, or Shift+Drag multiple cards',
+    desc: 'Synthesize, Compare, Resolve, Bridge, Group, or manually Link cards. Drag any group header - or an Unfolded tray header - to move the entire cluster at once.',
   },
   {
-    name: 'Import Lists, Tasks & Articles',
-    where: 'Top bar Import button or Command Palette',
-    desc: 'Import Markdown bullet lists, numbered lists, or task checklists as one note per item (auto-grouped by heading), or distill long articles into 4–7 concept notes.',
-  },
-  {
-    name: 'Ask & Debate',
-    where: 'Top-right AI bar "Ask", note "Ask" button, or Shift+Drag',
-    desc: 'Open a resizable, font-scaled multi-turn debate grounded in selected notes or the entire board; spawn replies straight onto the canvas.',
-  },
-  {
-    name: 'Synthesize to Markdown',
-    where: 'Top-right AI bar "Synthesize", Export menu, or Shift+Drag',
-    desc: 'Turn the whole canvas or selected notes into a structured Markdown spec, executive brief, or cohesive document.',
-  },
-  {
-    name: 'Saved Spatial Views & 2D Quadrants',
-    where: 'Arrange mode → Save as New View / View tabs bar',
-    desc: 'Keep 2D Quadrant, 1D Axis, or Theme layouts as persistent views. Views store positions & axes while note text stays shared across all views.',
+    name: 'Import Checklists, Articles & URLs',
+    where: 'Top bar Import button, Paste, or Drag-and-drop',
+    desc: 'Import Markdown checklists and bullet lists as one card per item (auto-grouped by heading), or distill long articles and URLs into 4–7 concept cards.',
   },
   {
     name: 'In-Place Lenses',
-    where: 'Note "Lenses" button, Tab/Shift+Tab, or Shift+Drag',
-    desc: 'Reframe any note in place through 9 analytical lenses (Curious 9-Year-Old, Skeptical Reviewer, Thoughtful Contrarian, Outside Reader, and 5 more).',
+    where: 'Card "Lenses" button, Tab/Shift+Tab, or Multi-select',
+    desc: 'Reframe any card in place through 9 analytical lenses (Curious 9-Year-Old, Skeptical Reviewer, Thoughtful Contrarian, Outside Reader, and 5 more) without duplicating your board.',
   },
   {
     name: 'Unfold & Stress-Test',
-    where: 'Note "Unfold" button → Preview & Pick',
-    desc: 'Break an idea into atomic parts, logic, concepts, examples, or failure modes, place only the notes you want, and move the unfolded cluster via its tray header.',
+    where: 'Card "Unfold" button → Preview & Pick',
+    desc: 'Break a card into parts, logic, concepts, examples, or failure modes, place only the cards you want, and move or fold the unfolded cluster via its tray header.',
   },
   {
-    name: 'Hide / Show Links & Canvas Goal',
-    where: 'Top bar eye icon (L), "Goal…" pill, & Organize menu',
-    desc: 'Hide all curved links per view without deleting edges, set a persistent Canvas Goal for AI, and scan the board for conflicting claims.',
+    name: 'Arrange Mode, 2D Quadrants & Saved Spatial Views',
+    where: 'Top bar Edit | Arrange switch → Save as New View',
+    desc: 'Preview theme clusters, 1D axes, 2D quadrants, and color accents without mutating card text. Save arrangements as persistent View tabs alongside your Concept Map.',
+  },
+  {
+    name: 'Ask & Debate + Synthesize to Markdown',
+    where: 'Top bar "Ask" / "Synthesize", card "Ask", or Multi-select',
+    desc: 'Debate assumptions grounded in selected cards or the whole board (spawning replies onto the canvas), or synthesize your board into a structured Markdown doc or Interactive HTML.',
+  },
+  {
+    name: 'Hide / Show Links, Canvas Goal & Spotlight (/)',
+    where: 'Top bar Eye icon (L), "Goal…", Search icon (/), & Discover menu',
+    desc: 'Toggle link visibility per view without deleting edges, set a persistent Canvas Goal to sharpen every AI action, filter locally or semantically with /, and scan for contradictions.',
   },
 ];
 
-export function HelpPopover({ onOpenDemo, onOpenAbout, onClose }: HelpPopoverProps) {
-  const [tab, setTab] = useState<'features' | 'shortcuts'>('shortcuts');
+export function HelpPopover({
+  onOpenVisualGuide,
+  onOpenDemo,
+  onOpenAbout,
+  onClose,
+}: HelpPopoverProps) {
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const [tab, setTab] = useState<'features' | 'shortcuts'>(
+    isTouchDevice ? 'features' : 'shortcuts'
+  );
 
   return (
-    <div id="helpm" role="dialog" aria-label="Capabilities, shortcuts and tips" onPointerDown={e => e.stopPropagation()}>
+    <div
+      id="helpm"
+      role="dialog"
+      aria-label="Guide, visual walkthrough and shortcuts"
+      onPointerDown={e => e.stopPropagation()}
+    >
       <div class="help-hd">
         <span>Guide &amp; Shortcuts</span>
         <div class="help-tabs" role="tablist">
@@ -94,6 +111,13 @@ export function HelpPopover({ onOpenDemo, onOpenAbout, onClose }: HelpPopoverPro
               <span>{description}</span>
             </div>
           ))}
+          <div class="help-subhd">Mouse, Trackpad &amp; Touch</div>
+          {CANVAS_GESTURES.map(({ gesture, description }) => (
+            <div key={gesture} class="help-row">
+              <kbd>{gesture}</kbd>
+              <span>{description}</span>
+            </div>
+          ))}
         </div>
       ) : (
         <div class="help-features" data-help-features="1">
@@ -110,12 +134,29 @@ export function HelpPopover({ onOpenDemo, onOpenAbout, onClose }: HelpPopoverPro
       )}
 
       <div class="help-actions">
-        <button type="button" class="help-demo-btn" data-help-demo="1" onClick={onOpenDemo}>
-          <Icon name="play" size={13} /> Show demo…
+        <button
+          type="button"
+          class="help-demo-btn"
+          data-help-visual-guide="1"
+          onClick={onOpenVisualGuide}
+        >
+          <Icon name="read" size={13} /> Visual Guide
+        </button>
+        <button type="button" class="help-about-btn" data-help-demo="1" onClick={onOpenDemo}>
+          <Icon name="play" size={12} /> Demos…
         </button>
         <button type="button" class="help-about-btn" data-help-about="1" onClick={onOpenAbout}>
           About…
         </button>
+        <a
+          class="help-about-btn help-docs-link"
+          href="https://github.com/micstn/semantic-canvas/blob/main/docs/getting-started.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open full documentation on GitHub"
+        >
+          Docs ↗
+        </a>
       </div>
     </div>
   );

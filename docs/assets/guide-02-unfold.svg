@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 240" width="680" height="240" role="img" aria-label="Schematic of unfolding one card into multiple linked cards inside a draggable cluster tray">
+  <title>02 - Unfolding One Card into Many</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .bg { fill: #f6f7fa; stroke: #dce2ec; stroke-width: 1.2; }
+    .card { fill: #ffffff; stroke: #cfd7e3; stroke-width: 1.3; }
+    .group { fill: #eef2f8; stroke: #c5d0e0; stroke-width: 1.1; stroke-dasharray: 4 3; }
+    .pill-acc { fill: #e9f0ff; stroke: #a8c2fb; stroke-width: 1; }
+    .arrow { fill: none; stroke: #3b6de0; stroke-width: 1.8; stroke-linecap: round; }
+    .curve { fill: none; stroke: #7698e8; stroke-width: 1.5; }
+    .title { fill: #161c28; font-size: 13px; font-weight: 700; }
+    .callout { fill: #161c28; font-size: 11.5px; font-weight: 700; }
+    .mini { fill: #2b3445; font-size: 10.8px; font-weight: 500; }
+    .mini-acc { fill: #2b59c9; font-size: 10.8px; font-weight: 600; }
+    .sub { fill: #5c6678; font-size: 10px; }
+  </style>
+  <rect x="6" y="6" width="668" height="228" rx="14" class="bg"/>
+  <rect x="24" y="66" width="156" height="108" rx="11" class="card"/>
+  <rect x="24" y="66" width="5" height="108" rx="2.5" fill="#3b6de0"/>
+  <text x="38" y="92" class="title">Checkout Flow</text>
+  <text x="38" y="112" class="sub">Dense idea or spec</text>
+  <rect x="38" y="130" width="82" height="23" rx="6" class="pill-acc"/>
+  <text x="79" y="145" text-anchor="middle" class="mini-acc">Unfold ▾</text>
+  <path d="M 180 120 L 210 120" class="arrow"/>
+  <polygon points="214,120 208,116.5 208,123.5" fill="#3b6de0"/>
+  <rect x="218" y="40" width="170" height="160" rx="10" class="card"/>
+  <text x="232" y="62" class="callout">Preview &amp; Pick</text>
+  <text x="232" y="77" class="sub">Parts · Logic · Stress-Test</text>
+  <rect x="232" y="92" width="11" height="11" rx="2.5" fill="#0f9678"/>
+  <text x="237.5" y="100.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700">✓</text>
+  <text x="250" y="101" class="mini">Payment timeout</text>
+  <rect x="232" y="116" width="11" height="11" rx="2.5" fill="#0f9678"/>
+  <text x="237.5" y="124.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700">✓</text>
+  <text x="250" y="125" class="mini">Double-charge risk</text>
+  <rect x="232" y="140" width="11" height="11" rx="2.5" fill="none" stroke="#6c778b" stroke-width="1.2"/>
+  <text x="250" y="149" class="sub">Minor UI copy</text>
+  <rect x="232" y="164" width="11" height="11" rx="2.5" fill="#0f9678"/>
+  <text x="237.5" y="172.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700">✓</text>
+  <text x="250" y="173" class="mini">Inventory race</text>
+  <path d="M 388 98 C 414 98, 414 72, 444 72" class="curve"/>
+  <path d="M 388 122 C 414 122, 414 126, 444 126" class="curve"/>
+  <path d="M 388 168 C 414 168, 414 180, 444 180" class="curve"/>
+  <rect x="434" y="22" width="222" height="196" rx="11" class="group"/>
+  <text x="448" y="40" class="sub">Unfolded tray · Make group · Fold</text>
+  <rect x="446" y="50" width="198" height="44" rx="8" class="card"/>
+  <rect x="446" y="50" width="4" height="44" rx="2" fill="#cf3a58"/>
+  <text x="460" y="70" class="callout">Payment Timeout</text>
+  <text x="460" y="85" class="sub">Linked child card</text>
+  <rect x="446" y="104" width="198" height="44" rx="8" class="card"/>
+  <rect x="446" y="104" width="4" height="44" rx="2" fill="#c97a16"/>
+  <text x="460" y="124" class="callout">Double-Charge Risk</text>
+  <text x="460" y="139" class="sub">Linked child card</text>
+  <rect x="446" y="158" width="198" height="44" rx="8" class="card"/>
+  <rect x="446" y="158" width="4" height="44" rx="2" fill="#cf3a58"/>
+  <text x="460" y="178" class="callout">Inventory Race</text>
+  <text x="460" y="193" class="sub">Linked child card</text>
+</svg>

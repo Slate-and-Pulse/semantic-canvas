@@ -1,6 +1,7 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
+import { fmtMod } from '../shortcuts';
 
 const GOAL_TEMPLATES: { label: string; text: string }[] = [
   {
@@ -17,7 +18,7 @@ const GOAL_TEMPLATES: { label: string; text: string }[] = [
   },
   {
     label: 'Draft a spec',
-    text: 'Turn rough notes into clear requirements, constraints, and open questions.',
+    text: 'Turn rough cards into clear requirements, constraints, and open questions.',
   },
 ];
 
@@ -37,8 +38,13 @@ export function GoalPopover({
   onClose,
 }: GoalPopoverProps) {
   const [draft, setDraft] = useState(goal);
+  const taRef = useRef<HTMLTextAreaElement | null>(null);
   const trimmed = draft.trim();
   const hasChanged = trimmed !== goal.trim();
+
+  useEffect(() => {
+    taRef.current?.focus();
+  }, []);
 
   return (
     <div id="goalm" role="dialog" aria-label="Canvas goal and context" onPointerDown={e => e.stopPropagation()}>
@@ -53,6 +59,7 @@ export function GoalPopover({
         titles, lenses, unfolds, and layouts sharp and relevant.
       </p>
       <textarea
+        ref={taRef}
         class="goal-ta"
         data-goal-input="1"
         rows={3}
@@ -61,6 +68,7 @@ export function GoalPopover({
         onInput={e => setDraft(e.currentTarget.value)}
         onKeyDown={e => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+            if (e.isComposing || e.keyCode === 229) return;
             e.preventDefault();
             onSave(draft);
           }
@@ -97,6 +105,7 @@ export function GoalPopover({
           class="goal-save-btn"
           data-goal-save="1"
           disabled={!hasChanged}
+          title={`Save goal (${fmtMod('Enter')})`}
           onClick={() => onSave(draft)}
         >
           <Icon name="check" size={13} /> Save Goal
@@ -107,11 +116,11 @@ export function GoalPopover({
           type="button"
           class="goal-refresh-btn"
           data-goal-refresh="1"
-          title="Refresh AI titles and summaries for notes you haven't manually edited"
+          title="Refresh AI titles and summaries for cards you haven't manually edited"
           onClick={() => onRefreshUnlocked(draft)}
         >
           <Icon name="redo" size={13} /> Refresh AI summaries ({unlockedCardCount} auto-summarized{' '}
-          {unlockedCardCount === 1 ? 'note' : 'notes'})
+          {unlockedCardCount === 1 ? 'card' : 'cards'})
         </button>
       )}
     </div>

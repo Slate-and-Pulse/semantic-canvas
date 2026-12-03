@@ -5,6 +5,7 @@ import { Card, LensPreset, SemanticAccent, UnfoldMode } from '../../shared/schem
 import { Icon } from '../icons';
 import { DEFAULT_CARD_WIDTH } from '../layout';
 import { MarkdownView, toggleMarkdownTaskLine } from '../markdown';
+import { fmtMod } from '../shortcuts';
 import { LensPicker } from './LensPicker';
 import { PreviewDrawer } from './PreviewDrawer';
 
@@ -72,6 +73,7 @@ export interface CardViewProps {
   onCancelEditTitle: () => void;
   onStartEditSummary: (cardId: string) => void;
   onCommitEditSummary: (cardId: string, value: string) => void;
+  onCancelEditSummary: () => void;
   onRegenerate: (cardId: string) => void;
   onDelete: (cardId: string) => void;
   onToggleMenu: (cardId: string, menu: 'unfold' | 'lens' | 'more') => void;
@@ -101,6 +103,7 @@ export function CardView(props: CardViewProps) {
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const titleCancelledRef = useRef(false);
   const summaryTaRef = useRef<HTMLTextAreaElement | null>(null);
+  const summaryCancelledRef = useRef(false);
   const [editingPartIdx, setEditingPartIdx] = useState<number | null>(null);
 
   const abstractScaleBucket = level === 0 ? Math.round(scale * 20) : 0;
@@ -144,6 +147,7 @@ export function CardView(props: CardViewProps) {
 
   useEffect(() => {
     if (props.isEditingSummary && summaryTaRef.current) {
+      summaryCancelledRef.current = false;
       const ta = summaryTaRef.current;
       ta.focus();
       ta.selectionStart = ta.value.length;
@@ -324,8 +328,8 @@ export function CardView(props: CardViewProps) {
               props.readOnly
                 ? displayTitle
                 : props.isArrangeMode
-                  ? 'Drag to reposition note'
-                  : 'Drag to move · Drop onto another note to Merge or Group'
+                  ? 'Drag to reposition card'
+                  : 'Drag to move · Drop onto another card to Merge or Group'
             }
           >
             {!props.readOnly && <Icon name="grip" />}
@@ -389,7 +393,7 @@ export function CardView(props: CardViewProps) {
             <button
               type="button"
               data-a="read"
-              title="Open Comfortable Reader (Shift+Enter)"
+              title="Open Card Editor & Reader (Shift+Enter)"
               onClick={() => props.onOpenReader(card.id)}
             >
               <Icon name="read" size={14} />
@@ -407,7 +411,7 @@ export function CardView(props: CardViewProps) {
                 <button
                   type="button"
                   data-a="redo"
-                  title="Refresh AI title & summary (keeps your full note)"
+                  title="Refresh AI title & summary (keeps your full card text)"
                   onClick={() => props.onRegenerate(card.id)}
                 >
                   <Icon name="redo" size={14} />
@@ -415,7 +419,7 @@ export function CardView(props: CardViewProps) {
                 <button
                   type="button"
                   data-a="del"
-                  title="Delete note"
+                  title="Delete card"
                   onClick={() => props.onDelete(card.id)}
                 >
                   <Icon name="x" size={14} />
@@ -430,7 +434,7 @@ export function CardView(props: CardViewProps) {
                 type="button"
                 data-a="lens"
                 class={props.activeMenu === 'lens' || activeLens ? 'active' : undefined}
-                title="Reframe this note in place through an analytical lens (Tab to cycle)"
+                title="Reframe this card in place through an analytical lens (Tab to cycle)"
                 onClick={() => props.onToggleMenu(card.id, 'lens')}
               >
                 <Icon name="lens" size={14} />
@@ -446,7 +450,7 @@ export function CardView(props: CardViewProps) {
                     ? 'active'
                     : undefined
                 }
-                title="Break this note into parts, logic, concepts, examples, or stress-tests"
+                title="Break this card into parts, logic, concepts, examples, or stress-tests"
                 onClick={() => props.onToggleMenu(card.id, 'unfold')}
               >
                 <Icon name="unfold" size={14} />
@@ -455,7 +459,7 @@ export function CardView(props: CardViewProps) {
               <button
                 type="button"
                 data-a="thread"
-                title="Open an Ask & Debate thread grounded in this note"
+                title="Open an Ask & Debate thread grounded in this card"
                 onClick={() => props.onOpenThread(card.id)}
               >
                 <Icon name="chat" size={14} />
@@ -469,7 +473,7 @@ export function CardView(props: CardViewProps) {
                     ? 'active'
                     : undefined
                 }
-                title="More actions: Stress-Test, Continue writing, visual, lineage & unlink"
+                title="More actions: Stress-Test, Continue writing, visual, color, lineage & unlink"
                 onClick={() => props.onToggleMenu(card.id, 'more')}
               >
                 <Icon name="more" size={14} />
@@ -503,7 +507,7 @@ export function CardView(props: CardViewProps) {
           {props.activeMenu === 'unfold' && (
             <div class="submenu" data-submenu="unfold" onPointerDown={e => e.stopPropagation()}>
               <div class="submenu-hd">
-                <span>Unfold into linked notes…</span>
+                <span>Unfold into linked cards…</span>
                 <button
                   type="button"
                   aria-label="Close unfold menu"
@@ -514,7 +518,7 @@ export function CardView(props: CardViewProps) {
               </div>
               <div class="submenu-list">
                 {([
-                  ['parts', 'Parts', 'Split into 2–4 atomic sub-notes', 'parts'],
+                  ['parts', 'Parts', 'Split into 2–4 atomic sub-cards', 'parts'],
                   ['logic', 'Logic', 'Extract claims, assumptions & implications', 'logic'],
                   ['terms', 'Concepts', 'Pull out key terms & open questions', 'terms'],
                   ['examples', 'Examples', 'Generate concrete real-world examples', 'examples'],
@@ -541,7 +545,7 @@ export function CardView(props: CardViewProps) {
           {props.activeMenu === 'more' && (
             <div class="submenu" data-submenu="more" onPointerDown={e => e.stopPropagation()}>
               <div class="submenu-hd">
-                <span>More note actions</span>
+                <span>More card actions</span>
                 <button
                   type="button"
                   aria-label="Close more actions"
@@ -587,7 +591,7 @@ export function CardView(props: CardViewProps) {
                   <Icon name="image" size={14} />
                   <span class="submenu-row-text">
                     <strong>Generate visual</strong>
-                    <small>Create a minimal SVG illustration for this note</small>
+                    <small>Create a minimal SVG illustration for this card</small>
                   </span>
                 </button>
                 {multi && !props.pendingPreview && (
@@ -603,7 +607,7 @@ export function CardView(props: CardViewProps) {
                     <Icon name="orig" size={14} />
                     <span class="submenu-row-text">
                       <strong>Split into originals</strong>
-                      <small>Restore the separate source notes from this merge</small>
+                      <small>Restore the separate source cards from this merge</small>
                     </span>
                   </button>
                 )}
@@ -620,7 +624,7 @@ export function CardView(props: CardViewProps) {
                     >
                       <Icon name="doc" size={14} />
                       <span class="submenu-row-text">
-                        <strong>Detach as plain note</strong>
+                        <strong>Detach as plain card</strong>
                         <small>Save a standalone copy without history or links</small>
                       </span>
                     </button>
@@ -638,7 +642,7 @@ export function CardView(props: CardViewProps) {
                     <Icon name="cut" size={14} />
                     <span class="submenu-row-text">
                       <strong>Unlink connections</strong>
-                      <small>Cut links connecting this note to other notes</small>
+                      <small>Cut links connecting this card to other cards</small>
                     </span>
                   </button>
                 )}
@@ -741,10 +745,10 @@ export function CardView(props: CardViewProps) {
                   <button
                     type="button"
                     data-lens-detach="1"
-                    title="Save this lens view as its own linked note"
+                    title="Save this lens view as its own linked card"
                     onClick={() => props.onDetachLens(card.id, clampedLensIdx - 1)}
                   >
-                    <Icon name="detach" size={12} /> Save as note
+                    <Icon name="detach" size={12} /> Save as card
                   </button>
                 )}
                 <button
@@ -871,7 +875,7 @@ export function CardView(props: CardViewProps) {
                 )}
               </i>
             )}
-            {multi && <i>{card.parts.length} notes</i>}
+            {multi && <i>{card.parts.length} parts</i>}
             {kindChip && <i>{kindChip}</i>}
             {card.attributes?.role && (
               <i class="acc-tag" data-accent-tag="1">
@@ -937,18 +941,30 @@ export function CardView(props: CardViewProps) {
                   defaultValue={card.summary}
                   onKeyDown={e => {
                     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      if (e.isComposing || e.keyCode === 229) return;
                       e.preventDefault();
                       e.currentTarget.blur();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      summaryCancelledRef.current = true;
+                      props.onCancelEditSummary();
                     }
                   }}
-                  onBlur={e => props.onCommitEditSummary(card.id, e.currentTarget.value)}
+                  onBlur={e => {
+                    if (summaryCancelledRef.current) {
+                      summaryCancelledRef.current = false;
+                      return;
+                    }
+                    props.onCommitEditSummary(card.id, e.currentTarget.value);
+                  }}
                 />
                 <div class="edit-done-row">
                   <button
                     type="button"
                     class="edit-done-btn"
                     data-edit-done="summary"
-                    title="Done editing summary (Ctrl+Enter)"
+                    title={`Done editing summary (${fmtMod('Enter')})`}
                     onPointerDown={e => {
                       e.preventDefault();
                       summaryTaRef.current?.blur();
@@ -1012,7 +1028,7 @@ export function CardView(props: CardViewProps) {
                     class={`viewer-part-prose card-md-preview selectable${activePartIds.has(part.id) ? ' hl' : ''}`}
                     data-card-prose={card.id}
                     data-part-idx={idx}
-                    title={props.readOnly || props.isArrangeMode ? undefined : 'Click to edit note'}
+                    title={props.readOnly || props.isArrangeMode ? undefined : 'Click to edit card'}
                     onPointerDown={e => {
                       if (!props.readOnly && !props.isArrangeMode) e.stopPropagation();
                     }}
@@ -1085,12 +1101,12 @@ export function CardView(props: CardViewProps) {
                   />
                   {!props.isArrangeMode && editingPartIdx === idx && (
                     <div class="edit-done-row">
-                      <span class="edit-md-hint">Markdown · Ctrl+Enter</span>
+                      <span class="edit-md-hint">Markdown · {fmtMod('Enter')}</span>
                       <button
                         type="button"
                         class="edit-done-btn"
                         data-edit-done="part"
-                        title="Finish editing and abstract (Ctrl+Enter)"
+                        title={`Finish editing and abstract (${fmtMod('Enter')})`}
                         onPointerDown={e => {
                           e.preventDefault();
                           if (document.activeElement instanceof HTMLElement) {

@@ -64,7 +64,7 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
         )}
       </div>
       <div class="lens-picker-hint" data-lens-hint="1">
-        {hoveredDesc || 'Reframe in place without duplicating — hover a lens to preview its angle.'}
+        {hoveredDesc || 'Reframe in place without duplicating - hover a lens to preview its angle.'}
       </div>
       <div class="lens-picker-custom">
         <input

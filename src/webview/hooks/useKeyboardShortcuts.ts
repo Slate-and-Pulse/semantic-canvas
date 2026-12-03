@@ -29,7 +29,9 @@ export interface UseKeyboardShortcutsOptions {
   // Modal/popover open states for Esc cascade & paste guards
   paletteOpen: boolean;
   aboutOpen: boolean;
+  visualGuideOpen: boolean;
   demoSheetOpen: boolean;
+  importSourceOpen: boolean;
   helpOpen: boolean;
   goalOpen: boolean;
   customAxisOpen: boolean;
@@ -47,7 +49,9 @@ export interface UseKeyboardShortcutsOptions {
   // Setters
   setPaletteOpen: Dispatch<StateUpdater<boolean>>;
   setAboutOpen: Dispatch<StateUpdater<boolean>>;
+  setVisualGuideOpen: Dispatch<StateUpdater<boolean>>;
   setDemoSheetOpen: Dispatch<StateUpdater<boolean>>;
+  setImportSourceOpen: Dispatch<StateUpdater<boolean>>;
   setHelpOpen: Dispatch<StateUpdater<boolean>>;
   setGoalOpen: Dispatch<StateUpdater<boolean>>;
   setCustomAxisOpen: Dispatch<StateUpdater<boolean>>;
@@ -74,6 +78,7 @@ export interface UseKeyboardShortcutsOptions {
   setActiveLensIdx: Dispatch<StateUpdater<Record<string, number>>>;
   // Actions
   setView: (nextOrUpdater: CameraState | ((prev: CameraState) => CameraState)) => void;
+  zoomAt: (factor: number, sx: number, sy: number) => void;
   updateDoc: (
     updater: (prev: CanvasDocument) => CanvasDocument,
     opts?: { persist?: boolean }
@@ -102,7 +107,9 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     collapsedBranchHiddenIds,
     paletteOpen,
     aboutOpen,
+    visualGuideOpen,
     demoSheetOpen,
+    importSourceOpen,
     helpOpen,
     goalOpen,
     customAxisOpen,
@@ -119,7 +126,9 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     arrangeExitPromptOpen,
     setPaletteOpen,
     setAboutOpen,
+    setVisualGuideOpen,
     setDemoSheetOpen,
+    setImportSourceOpen,
     setHelpOpen,
     setGoalOpen,
     setCustomAxisOpen,
@@ -145,6 +154,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     setMinimapOpen,
     setActiveLensIdx,
     setView,
+    zoomAt,
     updateDoc,
     toast,
     handleSaveCanvas,
@@ -248,12 +258,20 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
           setPaletteOpen(false);
           return;
         }
+        if (visualGuideOpen) {
+          setVisualGuideOpen(false);
+          return;
+        }
         if (aboutOpen) {
           setAboutOpen(false);
           return;
         }
         if (demoSheetOpen) {
           setDemoSheetOpen(false);
+          return;
+        }
+        if (importSourceOpen) {
+          setImportSourceOpen(false);
           return;
         }
         if (helpOpen) {
@@ -451,6 +469,12 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
       if (!readOnly && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         addBlankNote();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        zoomAt(1.22, window.innerWidth / 2, window.innerHeight / 2);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        zoomAt(0.82, window.innerWidth / 2, window.innerHeight / 2);
       } else if (e.key === 'f' || e.key === 'F' || e.key === '0') {
         e.preventDefault();
         fitAll();
@@ -486,6 +510,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     handleSaveCanvas,
     handleToggleHideLinks,
     helpOpen,
+    importSourceOpen,
     measuredHeightsRef,
     modeRef,
     paletteOpen,
@@ -508,6 +533,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     setExportSheetOpen,
     setGoalOpen,
     setHelpOpen,
+    setImportSourceOpen,
     setMinimapOpen,
     setMoreMenuOpen,
     setOrgMenuOpen,
@@ -526,12 +552,15 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     setThreadAnchorIds,
     setThreadWholeCanvas,
     setView,
+    setVisualGuideOpen,
     spotlightOpen,
     threadAnchorCount,
     viewRef,
+    visualGuideOpen,
+    zoomAt,
   ]);
 
-  // Direct smart Ctrl/Cmd+V paste onto canvas (URL -> fetch & import, list/long text -> ImportSheet, short text -> instant note)
+  // Direct smart Ctrl/Cmd+V paste onto canvas (URL -> fetch & import, list/long text -> ImportSheet, short text -> instant card)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (readOnly || modeRef.current !== 'edit') return;
@@ -550,7 +579,13 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
         readerCardId ||
         exportSheetOpen ||
         paletteOpen ||
-        goalOpen
+        goalOpen ||
+        importSourceOpen ||
+        aboutOpen ||
+        demoSheetOpen ||
+        visualGuideOpen ||
+        quadrantSheetOpen ||
+        customAxisOpen
       ) {
         return;
       }
@@ -603,19 +638,24 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
       });
       setSelectedIds(new Set([card.id]));
       void thinkCard(card.id);
-      toast('Pasted note onto canvas.');
+      toast('Pasted card onto canvas.');
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [
+    aboutOpen,
+    customAxisOpen,
+    demoSheetOpen,
     docRef,
     exportSheetOpen,
     goalOpen,
+    importSourceOpen,
     measuredHeightsRef,
     modeRef,
     paletteOpen,
     pendingImport,
     pendingMerge,
+    quadrantSheetOpen,
     readOnly,
     readerCardId,
     setPendingImport,
@@ -624,6 +664,7 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions): { shift
     toast,
     updateDoc,
     viewRef,
+    visualGuideOpen,
   ]);
 
   return { shiftHeld };

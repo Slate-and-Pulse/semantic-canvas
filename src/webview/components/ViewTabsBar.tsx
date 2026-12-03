@@ -93,7 +93,7 @@ export function ViewTabsBar({
                   aria-selected={isActive}
                   class="view-tab-btn"
                   data-view-select={v.id}
-                  title={readOnly ? v.name : `${v.name} — double-click to rename`}
+                  title={readOnly ? v.name : `${v.name} - double-click to rename`}
                   onClick={() => onSelectView(v.id)}
                   onDblClick={() => {
                     if (readOnly) return;
@@ -137,7 +137,7 @@ export function ViewTabsBar({
             type="button"
             class="view-tab-add"
             data-view-add="1"
-            title="Save a new spatial view snapshot (positions & axes per view; note prose stays shared)"
+            title="Save a new spatial view snapshot (positions & axes per view; card prose stays shared)"
             onClick={onCreateView}
           >
             <Icon name="plus" size={12} /> View

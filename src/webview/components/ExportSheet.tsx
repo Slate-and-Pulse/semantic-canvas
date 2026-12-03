@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 
 export type SynthesisFormat =
@@ -14,6 +14,7 @@ export interface ExportSheetProps {
   totalCards: number;
   selectedCount: number;
   busy: boolean;
+  isWeb?: boolean;
   onSynthesize: (
     format: SynthesisFormat,
     useSelection: boolean,
@@ -34,22 +35,49 @@ export function ExportSheet({
   totalCards,
   selectedCount,
   busy,
+  isWeb,
   onSynthesize,
   onClose,
 }: ExportSheetProps) {
   const [format, setFormat] = useState<SynthesisFormat>('Structured Document');
   const [useSelection, setUseSelection] = useState(selectedCount >= 2);
   const [custom, setCustom] = useState('');
+  const primaryRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    primaryRef.current?.focus();
+  }, []);
 
   return (
-    <div class="sheet-backdrop" onPointerDown={e => e.stopPropagation()}>
-      <div class="import-sheet" id="export-sheet" role="dialog" aria-label="Synthesize to Markdown">
+    <div
+      class="sheet-backdrop"
+      onPointerDown={e => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        class="import-sheet"
+        id="export-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Synthesize to Markdown"
+      >
         <div class="import-sheet-hd">
           <div>
             <h3>Synthesize into Markdown Document</h3>
             <small>
-              Turn your spatial canvas into a cohesive document — open in a new tab or save directly
-              to a `.md` file.
+              {isWeb ? (
+                <>
+                  Turn your spatial canvas into a cohesive document - open in a preview or download
+                  as a <code>.md</code> file.
+                </>
+              ) : (
+                <>
+                  Turn your spatial canvas into a cohesive document - open in a new editor tab or
+                  save directly to a <code>.md</code> file.
+                </>
+              )}
             </small>
           </div>
           <button type="button" aria-label="Close" onClick={onClose}>
@@ -95,6 +123,13 @@ export function ExportSheet({
           class="export-custom-input"
           value={custom}
           onInput={e => setCustom(e.currentTarget.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !busy && totalCards > 0) {
+              if (e.isComposing || e.keyCode === 229) return;
+              e.preventDefault();
+              onSynthesize(format, useSelection, custom, 'tab');
+            }
+          }}
           placeholder="Optional instructions (e.g., audience, length, tone)…"
         />
 
@@ -109,16 +144,17 @@ export function ExportSheet({
             disabled={busy || totalCards === 0}
             onClick={() => onSynthesize(format, useSelection, custom, 'file')}
           >
-            {busy ? 'Synthesizing…' : 'Save to .md File…'}
+            {busy ? 'Synthesizing…' : isWeb ? 'Download .md…' : 'Save to .md File…'}
           </button>
           <button
+            ref={primaryRef}
             type="button"
             class="btn-primary"
             data-exp-confirm="1"
             disabled={busy || totalCards === 0}
             onClick={() => onSynthesize(format, useSelection, custom, 'tab')}
           >
-            {busy ? 'Synthesizing…' : 'Open in Editor Tab'}
+            {busy ? 'Synthesizing…' : isWeb ? 'Preview Markdown' : 'Open in Editor Tab'}
           </button>
         </div>
       </div>

@@ -22,6 +22,7 @@ export function ActionPalette({ actions, selectionSummary, onClose }: ActionPale
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -41,6 +42,10 @@ export function ActionPalette({ actions, selectionSummary, onClose }: ActionPale
     setActiveIdx(0);
   }, [query]);
 
+  useEffect(() => {
+    itemRefs.current[activeIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx, filtered.length]);
+
   const execute = (action: PaletteAction | undefined) => {
     if (!action) return;
     onClose();
@@ -59,6 +64,7 @@ export function ActionPalette({ actions, selectionSummary, onClose }: ActionPale
         id="action-palette"
         class="action-palette"
         role="dialog"
+        aria-modal="true"
         aria-label="Canvas Action Palette"
         onPointerDown={e => e.stopPropagation()}
       >
@@ -67,6 +73,12 @@ export function ActionPalette({ actions, selectionSummary, onClose }: ActionPale
           <input
             ref={inputRef}
             id="palette-input"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-listbox"
+            aria-activedescendant={
+              filtered[activeIdx] ? `palette-opt-${filtered[activeIdx].id}` : undefined
+            }
             value={query}
             placeholder={
               selectionSummary
@@ -87,6 +99,7 @@ export function ActionPalette({ actions, selectionSummary, onClose }: ActionPale
                   filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0
                 );
               } else if (e.key === 'Enter') {
+                if (e.isComposing || e.keyCode === 229) return;
                 e.preventDefault();
                 execute(filtered[activeIdx]);
               }
@@ -95,13 +108,17 @@ export function ActionPalette({ actions, selectionSummary, onClose }: ActionPale
           <kbd>Esc</kbd>
         </div>
 
-        <div class="palette-list" role="listbox">
+        <div id="palette-listbox" class="palette-list" role="listbox">
           {filtered.length === 0 ? (
             <div class="palette-empty">No matching commands.</div>
           ) : (
             filtered.map((a, idx) => (
               <button
                 key={a.id}
+                id={`palette-opt-${a.id}`}
+                ref={el => {
+                  itemRefs.current[idx] = el;
+                }}
                 type="button"
                 role="option"
                 aria-selected={idx === activeIdx}

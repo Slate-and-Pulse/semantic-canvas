@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Card, MergeIntent } from '../../shared/schema';
 import { Icon } from '../icons';
 
@@ -25,12 +25,17 @@ export function MergeSheet({
   onCancel,
 }: MergeSheetProps) {
   const [steer, setSteer] = useState(initialSteer);
+  const firstBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    firstBtnRef.current?.focus();
+  }, []);
 
   return (
-    <div id="intent" role="dialog" aria-label="Merge or group cards">
+    <div id="intent" role="dialog" aria-label="Merge, group, or link cards">
       <div class="it">
         <span id="itt">
-          Combine “{source.title || 'Note'}” + “{target.title || 'Note'}”
+          Combine “{source.title || 'Card'}” + “{target.title || 'Card'}”
         </span>
         <button id="itx" type="button" aria-label="Cancel" onClick={onCancel}>
           <Icon name="x" />
@@ -38,6 +43,7 @@ export function MergeSheet({
       </div>
       <div class="ib">
         <button
+          ref={firstBtnRef}
           type="button"
           data-i="synthesize"
           class={preferredIntent === 'synthesize' ? 'preferred' : undefined}

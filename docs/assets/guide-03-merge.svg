@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 242" width="680" height="242" role="img" aria-label="Schematic of combining multiple cards via Synthesize, Compare, Resolve, Bridge, Group, or Link">
+  <title>03 - Merging, Grouping &amp; Linking Cards</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .bg { fill: #f6f7fa; stroke: #dce2ec; stroke-width: 1.2; }
+    .card { fill: #ffffff; stroke: #cfd7e3; stroke-width: 1.3; }
+    .pill { fill: #f1f4f9; stroke: #d4dce7; stroke-width: 1; }
+    .pill-acc { fill: #e9f0ff; stroke: #a8c2fb; stroke-width: 1; }
+    .strip { fill: #f3f6fc; stroke: #d5e1f7; stroke-width: 1; }
+    .arrow { fill: none; stroke: #3b6de0; stroke-width: 1.8; stroke-linecap: round; }
+    .arrow-dash { fill: none; stroke: #7b8698; stroke-width: 1.5; stroke-dasharray: 3 3; }
+    .curve { fill: none; stroke: #7698e8; stroke-width: 1.5; }
+    .title { fill: #161c28; font-size: 13px; font-weight: 700; }
+    .callout { fill: #161c28; font-size: 11.5px; font-weight: 700; }
+    .body { fill: #2b3445; font-size: 11.2px; }
+    .mini { fill: #2b3445; font-size: 10.4px; font-weight: 500; }
+    .mini-acc { fill: #2b59c9; font-size: 10.2px; font-weight: 600; }
+    .sub { fill: #5c6678; font-size: 10px; }
+  </style>
+  <rect x="6" y="6" width="668" height="230" rx="14" class="bg"/>
+  <rect x="22" y="34" width="154" height="70" rx="10" class="card"/>
+  <rect x="22" y="34" width="4.5" height="70" rx="2" fill="#3b6de0"/>
+  <text x="36" y="59" class="title">Stateless JWTs</text>
+  <text x="36" y="78" class="sub">Fast edge verification</text>
+  <rect x="22" y="138" width="154" height="70" rx="10" class="card"/>
+  <rect x="22" y="138" width="4.5" height="70" rx="2" fill="#0f9678"/>
+  <text x="36" y="163" class="title">Redis Sessions</text>
+  <text x="36" y="182" class="sub">Instant revocation</text>
+  <path d="M 99 104 L 99 131" class="arrow-dash"/>
+  <polygon points="99,136 95.5,130 102.5,130" fill="#7b8698"/>
+  <text x="108" y="123" class="sub">drag onto</text>
+  <path d="M 176 69 C 202 69, 202 121, 224 121" class="curve"/>
+  <path d="M 176 173 C 202 173, 202 121, 224 121" class="curve"/>
+  <rect x="226" y="34" width="166" height="174" rx="11" class="card"/>
+  <text x="309" y="55" text-anchor="middle" class="callout">Choose how to combine</text>
+  <rect x="238" y="66" width="142" height="22" rx="5" class="pill-acc"/>
+  <text x="309" y="80.5" text-anchor="middle" class="mini-acc">Synthesize (Many → 1)</text>
+  <rect x="238" y="92" width="142" height="22" rx="5" class="pill"/>
+  <text x="309" y="106.5" text-anchor="middle" class="mini">Compare / Resolve</text>
+  <rect x="238" y="118" width="142" height="22" rx="5" class="pill"/>
+  <text x="309" y="132.5" text-anchor="middle" class="mini">Bridge (Missing link)</text>
+  <rect x="238" y="144" width="142" height="22" rx="5" class="pill"/>
+  <text x="309" y="158.5" text-anchor="middle" class="mini">Group (+ Distill)</text>
+  <rect x="238" y="170" width="142" height="22" rx="5" class="pill"/>
+  <text x="309" y="184.5" text-anchor="middle" class="mini">Link (No AI call)</text>
+  <path d="M 392 121 L 422 121" class="arrow"/>
+  <polygon points="426,121 420,117.5 420,124.5" fill="#3b6de0"/>
+  <rect x="430" y="38" width="228" height="166" rx="11" class="card"/>
+  <rect x="430" y="38" width="5" height="166" rx="2.5" fill="#7c4dff"/>
+  <text x="448" y="64" class="title">Hybrid Token Pattern</text>
+  <rect x="448" y="74" width="68" height="19" rx="4" class="pill"/>
+  <text x="482" y="87" text-anchor="middle" class="mini">synthesis</text>
+  <rect x="522" y="74" width="56" height="19" rx="4" class="pill"/>
+  <text x="550" y="87" text-anchor="middle" class="mini">2 parts</text>
+  <text x="448" y="116" class="body">Short-lived JWTs paired with</text>
+  <text x="448" y="132" class="body">a compact revocation list.</text>
+  <rect x="448" y="152" width="196" height="32" rx="6" class="strip"/>
+  <text x="546" y="172" text-anchor="middle" class="mini-acc">Non-destructive · Unmerge anytime</text>
+</svg>

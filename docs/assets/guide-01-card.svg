@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 264" width="680" height="264" role="img" aria-label="Schematic anatomy of a Semantic Canvas card">
+  <title>01 - Anatomy of a Card</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .bg { fill: #f6f7fa; stroke: #dce2ec; stroke-width: 1.2; }
+    .card { fill: #ffffff; stroke: #cfd7e3; stroke-width: 1.3; }
+    .pill { fill: #f1f4f9; stroke: #d4dce7; stroke-width: 1; }
+    .pill-acc { fill: #e9f0ff; stroke: #a8c2fb; stroke-width: 1; }
+    .strip { fill: #f3f6fc; stroke: #d5e1f7; stroke-width: 1; }
+    .line { stroke: #e3e8f0; stroke-width: 1; }
+    .line-dash { stroke: #d5dce6; stroke-width: 1.1; stroke-dasharray: 4 4; }
+    .leader { stroke: #3b6de0; stroke-width: 1.25; opacity: 0.78; }
+    .leader-soft { stroke: #7b8698; stroke-width: 1.1; stroke-dasharray: 3 3; opacity: 0.65; }
+    .title { fill: #161c28; font-size: 13px; font-weight: 700; }
+    .body { fill: #2b3445; font-size: 11.2px; }
+    .mini { fill: #2b3445; font-size: 10.5px; font-weight: 500; }
+    .mini-acc { fill: #2b59c9; font-size: 10.5px; font-weight: 600; }
+    .strike { fill: #7c8799; font-size: 10.5px; text-decoration: line-through; }
+    .callout { fill: #161c28; font-size: 11.5px; font-weight: 700; }
+    .sub { fill: #5c6678; font-size: 10px; }
+    .hint { fill: #758094; font-size: 9.8px; font-style: italic; }
+  </style>
+  <rect x="6" y="6" width="668" height="252" rx="14" class="bg"/>
+  <rect x="184" y="24" width="312" height="216" rx="11" class="card"/>
+  <rect x="184" y="24" width="5" height="216" rx="2.5" fill="#3b6de0"/>
+  <circle cx="202" cy="44" r="2" fill="#8b95a7"/><circle cx="202" cy="50" r="2" fill="#8b95a7"/>
+  <circle cx="208" cy="44" r="2" fill="#8b95a7"/><circle cx="208" cy="50" r="2" fill="#8b95a7"/>
+  <text x="218" y="50" class="title">Launch Bakery Menu</text>
+  <rect x="460" y="35" width="24" height="20" rx="5" class="pill"/>
+  <text x="472" y="49" text-anchor="middle" class="mini">↗</text>
+  <line x1="189" y1="64" x2="496" y2="64" class="line"/>
+  <rect x="198" y="73" width="60" height="21" rx="6" class="pill-acc"/>
+  <text x="228" y="87" text-anchor="middle" class="mini-acc">Lenses</text>
+  <rect x="264" y="73" width="56" height="21" rx="6" class="pill"/>
+  <text x="292" y="87" text-anchor="middle" class="mini">Unfold</text>
+  <rect x="326" y="73" width="42" height="21" rx="6" class="pill"/>
+  <text x="347" y="87" text-anchor="middle" class="mini">Ask</text>
+  <rect x="374" y="73" width="46" height="21" rx="6" class="pill"/>
+  <text x="397" y="87" text-anchor="middle" class="mini">More</text>
+  <rect x="198" y="101" width="284" height="22" rx="5" class="strip"/>
+  <text x="208" y="115" class="mini">‹</text>
+  <text x="340" y="115.5" text-anchor="middle" class="mini-acc">Original · Reviewer · 9-Year-Old</text>
+  <text x="472" y="115" text-anchor="end" class="mini">›</text>
+  <text x="198" y="142" class="body">Focus on 8 daily staples so morning</text>
+  <text x="198" y="157" class="body">bakes stay fast, fresh, and repeatable.</text>
+  <line x1="198" y1="168" x2="482" y2="168" class="line-dash"/>
+  <rect x="198" y="179" width="11" height="11" rx="2.5" fill="#0f9678"/>
+  <text x="203.5" y="187.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700">✓</text>
+  <text x="216" y="188" class="strike">Pick 3 core sourdough loaves</text>
+  <rect x="198" y="198" width="11" height="11" rx="2.5" fill="none" stroke="#6c778b" stroke-width="1.2"/>
+  <text x="216" y="207" class="mini">Calculate ingredient cost per item</text>
+  <text x="198" y="228" class="hint">Click prose to edit · drag right edge to resize</text>
+  <text x="166" y="46" text-anchor="end" class="callout">Color Accent &amp; Title</text>
+  <line x1="170" y1="43" x2="184" y2="43" class="leader"/>
+  <text x="166" y="86" text-anchor="end" class="callout">In-Place AI Actions</text>
+  <line x1="170" y1="83" x2="196" y2="83" class="leader"/>
+  <text x="166" y="148" text-anchor="end" class="callout">AI Summary Tier</text>
+  <line x1="170" y1="145" x2="194" y2="145" class="leader"/>
+  <text x="166" y="197" text-anchor="end" class="callout">Full Markdown Body</text>
+  <text x="166" y="211" text-anchor="end" class="sub">1-line task or long doc</text>
+  <line x1="170" y1="194" x2="194" y2="194" class="leader"/>
+  <text x="514" y="45" class="callout">Card Editor &amp; Reader</text>
+  <text x="514" y="59" class="sub">Write | Preview | Split</text>
+  <line x1="486" y1="45" x2="509" y2="45" class="leader"/>
+  <text x="514" y="114" class="callout">Lens Carousel (Tab)</text>
+  <text x="514" y="128" class="sub">Flip views in place</text>
+  <line x1="484" y1="112" x2="509" y2="112" class="leader"/>
+  <text x="514" y="190" class="callout">Ask &amp; Debate</text>
+  <text x="514" y="204" class="sub">Grounded side thread</text>
+  <line x1="368" y1="84" x2="509" y2="188" class="leader-soft"/>
+</svg>

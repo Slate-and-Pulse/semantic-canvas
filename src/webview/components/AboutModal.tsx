@@ -12,7 +12,7 @@ export interface AboutModalProps {
 
 declare const __APP_VERSION__: string | undefined;
 
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.8';
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.9';
 
 export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: AboutModalProps) {
   const isTouchDevice =
@@ -30,7 +30,7 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="about-sheet" id="about-sheet" role="dialog" aria-label="About Semantic Canvas">
+      <div class="about-sheet" id="about-sheet" role="dialog" aria-modal="true" aria-label="About Semantic Canvas">
         <div class="about-hero">
           {logoUrl && <img class="about-logo" src={logoUrl} alt="Semantic Canvas logo" />}
           <div class="about-hero-text">
@@ -43,7 +43,7 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
             </div>
             <p>
               A spatial thinking canvas built to sharpen understanding and two-way AI collaboration
-              — zoom across AI-generated abstraction levels, pressure-test ideas in place with
+              - zoom across AI-generated abstraction levels, pressure-test ideas in place with
               grounded lenses, and co-edit Git-versioned boards with AI agents.
             </p>
           </div>
@@ -60,7 +60,7 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
 
         <div class="about-beta-note">
           <strong>Active Beta:</strong> Semantic Canvas is in active development and may have rough
-          edges — bug reports, UX notes, and ideas are very welcome.
+          edges - bug reports, UX notes, and ideas are very welcome.
         </div>
 
         <div class="about-grid">
@@ -71,15 +71,15 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
                 ? hostConfig.isDemo
                   ? 'Built-in Demo Mode (works offline)'
                   : hostConfig.modelLabel
-                : 'No model selected — start free with a personal Google Gemini key in your browser, GitHub Copilot in VS Code, local Ollama, or Demo mode.'}
+                : 'No model selected - start free with a personal Google Gemini key in your browser, GitHub Copilot in VS Code, local Ollama, or Demo mode.'}
             </p>
           </section>
 
           <section class="about-section">
             <h4>Privacy &amp; Local Storage</h4>
             <p>
-              Everything is stored locally on your device — nothing is shared unless you decide to
-              share a <code>.semcanvas</code> file or exported HTML. Your notes go straight to your
+              Everything is stored locally on your device - nothing is shared unless you decide to
+              share a <code>.semcanvas</code> file or exported HTML. Your cards go straight to your
               chosen AI model with zero tracking.
             </p>
           </section>
@@ -91,7 +91,7 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
               <h4>Run Locally as an App</h4>
               <p>
                 Install Semantic Canvas from your browser to run it offline as a standalone local
-                app — or use the VS Code extension for GitHub Copilot and Git-versioned boards.
+                app - or use the VS Code extension for GitHub Copilot and Git-versioned boards.
               </p>
             </div>
             {hostConfig.canInstallPwa && onInstallPwa && (

@@ -86,7 +86,7 @@ export function SelectionBar({
         </div>
       )}
       <div class="sel-bar" id="sel-bar" onPointerDown={e => e.stopPropagation()}>
-        <span class="sel-count" title="Drag any selected note to move all selected notes together">
+        <span class="sel-count" title="Drag any selected card to move all selected cards together">
           {count} selected <small class="sel-drag-hint">· drag to move</small>
         </span>
         <button type="button" data-sel="group" onClick={onGroupSelected}>
@@ -101,7 +101,7 @@ export function SelectionBar({
           type="button"
           data-sel="color"
           class={colorOpen ? 'active' : undefined}
-          title="Manually color-tag selected notes"
+          title="Manually color-tag selected cards"
           onClick={() => setColorOpen(o => !o)}
         >
           <Icon name="palette" /> Color
@@ -120,7 +120,7 @@ export function SelectionBar({
           <button
             type="button"
             data-sel="link"
-            title="Connect these two notes with a visual link (no AI call)"
+            title="Connect these two cards with a visual link (no AI call)"
             onClick={onLinkTwo}
           >
             <Icon name="link" /> Link
