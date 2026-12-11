@@ -1,5 +1,10 @@
 import { h, render } from 'preact';
-import { EmbeddedViewerMeta } from '../shared/htmlExport';
+import { useState } from 'preact/hooks';
+import {
+  EmbeddedViewerMeta,
+  EncryptedCanvasEnvelope,
+  decryptCanvasPayload,
+} from '../shared/htmlExport';
 import { HostConfigState, HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
 import { DEFAULT_LENS_PRESETS } from '../shared/schema';
 import { ThemeId, normalizeThemeId } from '../shared/themes';
@@ -19,16 +24,17 @@ function parseMeta(): EmbeddedViewerMeta {
       title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Semantic Canvas',
       theme: normalizeThemeId(parsed.theme),
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
-      version: typeof parsed.version === 'string' ? parsed.version : '0.2.7',
+      version: typeof parsed.version === 'string' ? parsed.version : '0.3.0',
+      ...(parsed.brand ? { brand: parsed.brand } : {}),
+      ...(parsed.watermarkPreview ? { watermarkPreview: true } : {}),
+      ...(parsed.encrypted ? { encrypted: true } : {}),
     };
   } catch {
-    return { title: 'Semantic Canvas', theme: 'auto', exportedAt: '', version: '0.2.7' };
+    return { title: 'Semantic Canvas', theme: 'auto', exportedAt: '', version: '0.3.0' };
   }
 }
 
-function createReadOnlyViewerAdapter(): HostAdapter {
-  const canvasJson = readEmbeddedJson('semcanvas-data');
-  const meta = parseMeta();
+function createReadOnlyViewerAdapter(canvasJson: string, meta: EmbeddedViewerMeta): HostAdapter {
   let activeTheme: ThemeId = meta.theme;
   let savedView: unknown = null;
   const listeners = new Set<(msg: HostToWebviewMessage) => void>();
@@ -49,6 +55,8 @@ function createReadOnlyViewerAdapter(): HostAdapter {
     hostKind: 'viewer',
     readOnly: true,
     boardTitle: meta.title,
+    exportBrand: meta.brand,
+    watermarkPreview: meta.watermarkPreview,
   });
 
   const copyFallback = (text: string) => {
@@ -119,11 +127,102 @@ function createReadOnlyViewerAdapter(): HostAdapter {
   };
 }
 
-setHostAdapter(createReadOnlyViewerAdapter());
+function EncryptedUnlockGate({
+  meta,
+  envelope,
+  onUnlocked,
+}: {
+  meta: EmbeddedViewerMeta;
+  envelope: EncryptedCanvasEnvelope;
+  onUnlocked: (decryptedJson: string) => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
+  const handleUnlock = async (e: Event) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setBusy(true);
+    try {
+      const plain = await decryptCanvasPayload(envelope, password);
+      onUnlocked(plain);
+    } catch {
+      setErrorMsg('Incorrect passphrase. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="sc-unlock-shell" data-encrypted-gate="1">
+      <form class="sc-unlock-card" onSubmit={e => void handleUnlock(e)}>
+        <span class="sc-pro-kicker">AES-GCM-256 Encrypted Offline Board</span>
+        <h1>{meta.title}</h1>
+        <p class="sc-pro-lead">
+          This interactive canvas is encrypted locally. Enter the passphrase to decrypt and explore
+          it offline in your browser.
+        </p>
+        <label class="sc-field">
+          <span class="sc-field-label">Passphrase</span>
+          <input
+            type="password"
+            class="sc-input"
+            data-unlock-password="1"
+            autoFocus
+            value={password}
+            onInput={e => setPassword(e.currentTarget.value)}
+          />
+        </label>
+        {errorMsg && (
+          <div class="sc-pro-error" role="alert" data-unlock-error="1">
+            {errorMsg}
+          </div>
+        )}
+        <button
+          type="submit"
+          class="sc-btn-primary"
+          data-unlock-submit="1"
+          disabled={busy || !password.trim()}
+        >
+          {busy ? 'Decrypting offline...' : 'Unlock Board'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+const meta = parseMeta();
+const encryptedRaw = readEmbeddedJson('semcanvas-encrypted');
 const root = document.getElementById('app');
+
 if (root) {
-  render(<App />, root);
+  if (encryptedRaw) {
+    let envelope: EncryptedCanvasEnvelope | null = null;
+    try {
+      envelope = JSON.parse(encryptedRaw) as EncryptedCanvasEnvelope;
+    } catch {
+      envelope = null;
+    }
+    if (envelope) {
+      render(
+        <EncryptedUnlockGate
+          meta={meta}
+          envelope={envelope}
+          onUnlocked={plainJson => {
+            setHostAdapter(createReadOnlyViewerAdapter(plainJson, meta));
+            root.replaceChildren();
+            render(<App />, root);
+          }}
+        />,
+        root
+      );
+    }
+  } else {
+    const canvasJson = readEmbeddedJson('semcanvas-data');
+    setHostAdapter(createReadOnlyViewerAdapter(canvasJson, meta));
+    render(<App />, root);
+  }
 }
 
 void h;

@@ -5,8 +5,19 @@ import { App } from '../webview/App';
 import { postToHost, setHostAdapter } from '../webview/bridge';
 import { BoardsModal } from './BoardsModal';
 import { ConnectAiModal } from './ConnectAiModal';
+import { InstallAppDialog } from './InstallAppDialog';
 import { MarkdownPreviewModal } from './MarkdownPreviewModal';
+import {
+  initEarlyPwaCapture,
+  isIosDevice,
+  isLikelyMobileViewport,
+  loadDismissedInstallBanner,
+  saveDismissedInstallBanner,
+} from './pwaInstall';
 import { WebHostController, WebShellUiState } from './webHost';
+
+// Capture beforeinstallprompt synchronously at page boot before async IndexedDB hydration
+initEarlyPwaCapture();
 
 const controller = new WebHostController();
 setHostAdapter(controller.adapter);
@@ -14,8 +25,26 @@ setHostAdapter(controller.adapter);
 function WebShellApp() {
   const [shellState, setShellState] = useState<WebShellUiState>(() => controller.getUiState());
   const [updateReady, setUpdateReady] = useState(false);
+  const [dismissedInstallBanner, setDismissedInstallBanner] = useState<boolean>(() =>
+    loadDismissedInstallBanner()
+  );
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    isLikelyMobileViewport()
+  );
 
   useEffect(() => controller.onUiStateChange(setShellState), []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const mq = window.matchMedia('(max-width: 760px)');
+      const sync = () => setIsMobileViewport(isLikelyMobileViewport());
+      mq.addEventListener?.('change', sync);
+      return () => mq.removeEventListener?.('change', sync);
+    } catch {
+      return undefined;
+    }
+  }, []);
 
   // Listen for Service Worker updates on production HTTPS so installed PWAs notify cleanly
   useEffect(() => {
@@ -97,6 +126,48 @@ function WebShellApp() {
         }}
         onClose={() => controller.closeMarkdownPreview()}
       />
+      <InstallAppDialog
+        open={shellState.installDialogOpen}
+        isIos={isIosDevice()}
+        onClose={() => controller.closeInstallDialog()}
+      />
+      {!shellState.pwaInstalled &&
+        !dismissedInstallBanner &&
+        !updateReady &&
+        isMobileViewport && (
+          <div
+            class="web-install-strip"
+            role="region"
+            aria-label="Install Semantic Canvas app"
+            data-install-strip="1"
+          >
+            <span class="web-install-strip-text">
+              Install Semantic Canvas for offline local use
+            </span>
+            <div class="web-install-strip-actions">
+              <button
+                type="button"
+                class="web-install-strip-btn"
+                data-install-strip-action="1"
+                onClick={() => void controller.triggerPwaInstall()}
+              >
+                Install
+              </button>
+              <button
+                type="button"
+                class="web-install-strip-dismiss"
+                aria-label="Dismiss install banner"
+                data-install-strip-dismiss="1"
+                onClick={() => {
+                  saveDismissedInstallBanner();
+                  setDismissedInstallBanner(true);
+                }}
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
       {updateReady && (
         <div class="web-update-banner" role="status" aria-live="polite">
           <span>New version of Semantic Canvas is ready.</span>
@@ -123,6 +194,7 @@ function WebShellApp() {
 
 const root = document.getElementById('app');
 if (root) {
+  root.replaceChildren();
   render(<WebShellApp />, root);
 }
 

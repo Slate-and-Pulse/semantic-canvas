@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { BrandKit } from '../shared/brandKits';
 import {
   applyBack,
   applyOriginals,
@@ -7,11 +8,18 @@ import {
   getBackLabelForCard,
   hasLayoutHistory,
 } from '../shared/history';
+import { FREE_PRESENTATION_STOP_LIMIT } from '../shared/license';
 import {
   localFallbackAbstract,
   parseDistillDocumentResult,
   splitSentences,
 } from '../shared/parsers';
+import {
+  CustomPersona,
+  buildPersonaLensPrompt,
+  persistedPromptForPersona,
+} from '../shared/personas';
+import { PlaybookDefinition } from '../shared/playbooks';
 import { distillDocumentPrompt } from '../shared/prompts';
 import {
   HostConfigState,
@@ -31,7 +39,9 @@ import {
   DEFAULT_VIEW_ID,
   Edge,
   Group,
+  PresentationStop,
   SemanticAccent,
+  buildAutoPresentationStops,
   buildDefaultViewFromCards,
   cloneDoc,
   createCard,
@@ -52,6 +62,7 @@ import {
   onQueueStateChange,
   postToHost,
   requestLlm,
+  requestValidateProLicense,
   saveViewState,
 } from './bridge';
 import { CameraController, CameraState, WorldBounds } from './camera';
@@ -81,11 +92,16 @@ import { ExportSheet } from './components/ExportSheet';
 import { FocusBreadcrumb } from './components/FocusBreadcrumb';
 import { GoalPopover } from './components/GoalPopover';
 import { HelpPopover } from './components/HelpPopover';
+import { HtmlExportModal, HtmlExportRequest } from './components/HtmlExportModal';
 import { ImportSheet, ImportStrategy } from './components/ImportSheet';
 import { ImportSourceModal } from './components/ImportSourceModal';
 import { LensPicker } from './components/LensPicker';
 import { MergeSheet } from './components/MergeSheet';
 import { Minimap } from './components/Minimap';
+import { PersonasModal } from './components/PersonasModal';
+import { PlaybookProgress, PlaybooksModal } from './components/PlaybooksModal';
+import { PresentationBar } from './components/PresentationBar';
+import { ProLicenseModal } from './components/ProLicenseModal';
 import { QuadrantSheet } from './components/QuadrantSheet';
 import { ReaderModal } from './components/ReaderModal';
 import { SelectionBar } from './components/SelectionBar';
@@ -201,6 +217,15 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [importSourceOpen, setImportSourceOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(false);
+  const [proModalOpen, setProModalOpen] = useState(false);
+  const [proHighlightFeature, setProHighlightFeature] = useState<string | null>(null);
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
+  const [playbookProgress, setPlaybookProgress] = useState<PlaybookProgress | null>(null);
+  const playbookCancelRef = useRef(false);
+  const [personasOpen, setPersonasOpen] = useState(false);
+  const [htmlExportOpen, setHtmlExportOpen] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const [presentIndex, setPresentIndex] = useState(0);
   const [queueState, setQueueState] = useState<{ running: QueueJobInfo[]; queued: QueueJobInfo[] }>({
     running: [],
     queued: [],
@@ -465,20 +490,34 @@ export function App() {
     postToHost({ type: 'exportJson', text: serializeCanvas(docRef.current) });
   }, []);
 
+  const openProModal = useCallback((feature?: string) => {
+    setMoreMenuOpen(false);
+    setOrgMenuOpen(false);
+    setHelpOpen(false);
+    setProHighlightFeature(feature || null);
+    setProModalOpen(true);
+  }, []);
+
   const handleExportHtml = useCallback(() => {
     setMoreMenuOpen(false);
     if (docRef.current.cards.length === 0) {
       toast('Add at least one card before exporting Interactive HTML.');
       return;
     }
-    const cfg = hostConfigRef.current;
+    setHtmlExportOpen(true);
+  }, [toast]);
+
+  const handleExecuteHtmlExport = useCallback((req: HtmlExportRequest) => {
     postToHost({
       type: 'exportHtml',
       text: serializeCanvas(docRef.current),
-      title: cfg.boardTitle || docRef.current.goal || 'Semantic Canvas',
-      theme: normalizeThemeId(cfg.theme),
+      title: req.title,
+      theme: req.theme,
+      brand: req.brand,
+      password: req.password,
+      watermarkPreview: req.watermarkPreview,
     });
-  }, [toast]);
+  }, []);
 
   const handleWebAction = useCallback((action: WebShellAction) => {
     setMoreMenuOpen(false);
@@ -1129,6 +1168,291 @@ export function App() {
     },
     [fitAll, triggerGlide, updateDoc]
   );
+
+  const isPro = Boolean(hostConfig.proLicense);
+  const allCustomPersonas = useMemo<CustomPersona[]>(
+    () => [...(hostConfig.personalPersonas || []), ...(doc.boardLenses || [])],
+    [hostConfig.personalPersonas, doc.boardLenses]
+  );
+
+  const handleApplyCustomPersona = useCallback(
+    (cardIds: string[], persona: CustomPersona) => {
+      void applyLensToCards(
+        cardIds,
+        persona.id,
+        persona.name,
+        buildPersonaLensPrompt(persona),
+        {
+          writingSample: persona.writingSample,
+          persistedPrompt: persistedPromptForPersona(persona),
+        }
+      );
+    },
+    [applyLensToCards]
+  );
+
+  const handleCancelPlaybook = useCallback(() => {
+    playbookCancelRef.current = true;
+    cancelAllLlmJobs();
+    setPlaybookProgress(null);
+    toast('Playbook cancelled.');
+  }, [toast]);
+
+  const handleRunPlaybook = useCallback(
+    async (pb: PlaybookDefinition) => {
+      if (pb.proOnly && !Boolean(hostConfigRef.current.proLicense)) {
+        setPlaybooksOpen(false);
+        openProModal(`Playbook: ${pb.name}`);
+        return;
+      }
+      if (docRef.current.cards.length < pb.minCards) {
+        toast(`Add at least ${pb.minCards} cards to run "${pb.name}".`);
+        return;
+      }
+      playbookCancelRef.current = false;
+      try {
+        for (let i = 0; i < pb.steps.length; i += 1) {
+          if (playbookCancelRef.current) return;
+          const step = pb.steps[i];
+          setPlaybookProgress({
+            playbookName: pb.name,
+            stepIndex: i,
+            totalSteps: pb.steps.length,
+            stepLabel: step.label,
+          });
+          if (step.kind === 'cluster-themes') {
+            await handleOrganize('themes');
+          } else if (step.kind === 'quadrant-view' && step.quadrant) {
+            await handleArrangeQuadrant(
+              step.quadrant.xLow,
+              step.quadrant.xHigh,
+              step.quadrant.yLow,
+              step.quadrant.yHigh,
+              false
+            );
+          } else if (step.kind === 'accent-classify' && step.accentCriterion) {
+            await handleArrangeAccents(step.accentCriterion, false);
+          } else if (step.kind === 'contradiction-scan') {
+            await handleContradictionScan();
+          } else if (step.kind === 'apply-lens' && step.lensPresetId) {
+            const preset =
+              hostConfigRef.current.lensPresets.find(p => p.id === step.lensPresetId) ||
+              DEFAULT_LENS_PRESETS.find(p => p.id === step.lensPresetId);
+            if (preset) {
+              const chosen = [...selectedIdsRef.current];
+              const targetIds =
+                chosen.length > 0
+                  ? chosen.slice(0, step.lensMaxCards || 2)
+                  : docRef.current.cards.slice(0, step.lensMaxCards || 2).map(c => c.id);
+              if (targetIds.length > 0) {
+                await applyLensToCards(targetIds, preset.id, preset.label, preset.prompt);
+              }
+            }
+          } else if (step.kind === 'synthesize-brief') {
+            const fmt =
+              step.synthesisFormat === 'spec'
+                ? 'Software Specification'
+                : step.synthesisFormat === 'brief'
+                  ? 'Executive Brief'
+                  : 'Structured Document';
+            await handleSynthesizeToMarkdown(fmt, false, '', 'tab');
+          }
+        }
+        if (!playbookCancelRef.current) {
+          setPlaybooksOpen(false);
+          toast(`Completed playbook "${pb.name}".`);
+        }
+      } finally {
+        setPlaybookProgress(null);
+      }
+    },
+    [
+      applyLensToCards,
+      handleArrangeAccents,
+      handleArrangeQuadrant,
+      handleContradictionScan,
+      handleOrganize,
+      handleSynthesizeToMarkdown,
+      openProModal,
+      toast,
+    ]
+  );
+
+  const goToPresentationStop = useCallback(
+    (index: number, stopsOverride?: PresentationStop[]) => {
+      const stops = stopsOverride ?? docRef.current.presentationStops ?? [];
+      if (stops.length === 0) return;
+      const clamped = Math.max(0, Math.min(stops.length - 1, index));
+      setPresentIndex(clamped);
+      const stop = stops[clamped];
+      if (!stop) return;
+
+      if (stop.viewId && docRef.current.views?.some(v => v.id === stop.viewId)) {
+        handleSelectView(stop.viewId);
+      } else if (stop.targetType === 'view' && stop.targetId) {
+        handleSelectView(stop.targetId);
+      }
+
+      window.setTimeout(() => {
+        const cur = docRef.current;
+        let targets: Card[] = cur.cards;
+        if (stop.targetType === 'card' && stop.targetId) {
+          const hit = cur.cards.find(c => c.id === stop.targetId);
+          if (hit) targets = [hit];
+        } else if (stop.targetType === 'group' && stop.targetId) {
+          const g = cur.groups.find(gr => gr.id === stop.targetId);
+          if (g) {
+            const members = cur.cards.filter(c => g.cardIds.includes(c.id));
+            if (members.length > 0) targets = members;
+          }
+        }
+        fitAll(targets);
+        if (stop.zoomTier && cameraRef.current) {
+          const desiredS =
+            stop.zoomTier === 'abstract' ? 0.56 : stop.zoomTier === 'detail' ? 1.62 : 1.02;
+          const v = viewRef.current;
+          const cx = window.innerWidth / 2;
+          const cy = window.innerHeight / 2;
+          const wx = (cx - v.PX) / v.S;
+          const wy = (cy - v.PY) / v.S;
+          const nextView = { S: desiredS, PX: cx - wx * desiredS, PY: cy - wy * desiredS };
+          cameraRef.current.setState(nextView);
+        }
+      }, 60);
+    },
+    [fitAll, handleSelectView]
+  );
+
+  const handleAutoGenerateStops = useCallback(() => {
+    const generated = buildAutoPresentationStops(docRef.current);
+    const capped = isPro ? generated : generated.slice(0, FREE_PRESENTATION_STOP_LIMIT);
+    updateDoc(prev => ({ ...cloneDoc(prev), presentationStops: capped }));
+    goToPresentationStop(0, capped);
+    toast(
+      !isPro && generated.length > FREE_PRESENTATION_STOP_LIMIT
+        ? `Built ${capped.length}-stop Free preview walkthrough (unlock unlimited stops in Pro).`
+        : `Built ${capped.length}-stop guided walkthrough.`
+    );
+  }, [goToPresentationStop, isPro, toast, updateDoc]);
+
+  const handleTogglePresent = useCallback(() => {
+    setMoreMenuOpen(false);
+    if (presenting) {
+      setPresenting(false);
+      return;
+    }
+    const existing = docRef.current.presentationStops || [];
+    setPresenting(true);
+    if (existing.length > 0) {
+      goToPresentationStop(0, existing);
+    } else if (!hostConfigRef.current.readOnly && docRef.current.cards.length > 0) {
+      const generated = buildAutoPresentationStops(docRef.current);
+      const capped = Boolean(hostConfigRef.current.proLicense)
+        ? generated
+        : generated.slice(0, FREE_PRESENTATION_STOP_LIMIT);
+      updateDoc(prev => ({ ...cloneDoc(prev), presentationStops: capped }));
+      goToPresentationStop(0, capped);
+    }
+  }, [goToPresentationStop, presenting, updateDoc]);
+
+  const handleAddCurrentStop = useCallback(() => {
+    const cur = docRef.current;
+    const sel = [...selectedIdsRef.current];
+    const currentLevel = zoomLevel(viewRef.current.S);
+    const zoomTier = currentLevel === 0 ? 'abstract' : currentLevel === 2 ? 'detail' : 'summary';
+    let stop: PresentationStop;
+    if (sel.length === 1) {
+      const card = cur.cards.find(c => c.id === sel[0]);
+      stop = {
+        id: generateId('stop'),
+        title: card?.title || 'Card Stop',
+        targetType: 'card',
+        targetId: card?.id,
+        viewId: cur.activeViewId,
+        zoomTier,
+        note: card?.summary || undefined,
+      };
+    } else {
+      const activeView = cur.views?.find(v => v.id === cur.activeViewId);
+      stop = {
+        id: generateId('stop'),
+        title: activeView?.name || 'Board Overview',
+        targetType: activeView ? 'view' : 'overview',
+        targetId: activeView?.id,
+        viewId: activeView?.id,
+        zoomTier,
+      };
+    }
+    const nextStops = [...(cur.presentationStops || []), stop];
+    updateDoc(prev => ({ ...cloneDoc(prev), presentationStops: nextStops }));
+    setPresentIndex(nextStops.length - 1);
+    toast(`Added stop "${stop.title}"`);
+  }, [toast, updateDoc]);
+
+  const handleUpdateStopNote = useCallback(
+    (index: number, note: string) => {
+      updateDoc(prev => {
+        const next = cloneDoc(prev);
+        if (!next.presentationStops?.[index]) return prev;
+        next.presentationStops[index].note = note.slice(0, 280);
+        return next;
+      });
+    },
+    [updateDoc]
+  );
+
+  const handleRemoveStop = useCallback(
+    (index: number) => {
+      const nextStops = (docRef.current.presentationStops || []).filter((_, i) => i !== index);
+      updateDoc(prev => ({ ...cloneDoc(prev), presentationStops: nextStops }));
+      const nextIdx = Math.max(0, Math.min(nextStops.length - 1, index));
+      setPresentIndex(nextIdx);
+      if (nextStops.length > 0) goToPresentationStop(nextIdx, nextStops);
+    },
+    [goToPresentationStop, updateDoc]
+  );
+
+  const handleMoveStop = useCallback(
+    (index: number, delta: -1 | 1) => {
+      const stops = [...(docRef.current.presentationStops || [])];
+      const nextIdx = index + delta;
+      if (nextIdx < 0 || nextIdx >= stops.length) return;
+      [stops[index], stops[nextIdx]] = [stops[nextIdx], stops[index]];
+      updateDoc(prev => ({ ...cloneDoc(prev), presentationStops: stops }));
+      setPresentIndex(nextIdx);
+    },
+    [updateDoc]
+  );
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  // Keyboard navigation while Presentation Mode is active
+  useEffect(() => {
+    if (!presenting) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        goToPresentationStop(presentIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToPresentationStop(presentIndex - 1);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setPresenting(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [goToPresentationStop, presentIndex, presenting]);
 
   const handleCreateView = useCallback(() => {
     const newName = `View ${(docRef.current.views?.length || 1) + 1}`;
@@ -2695,6 +3019,37 @@ export function App() {
           hint: '7 schematic diagrams',
           icon: 'read',
           run: () => setVisualGuideOpen(true),
+        },
+        {
+          id: 'canvas-playbooks',
+          label: 'Run Multi-Step Playbook',
+          section: 'Canvas',
+          hint: '1-click workflows',
+          icon: 'sparkle',
+          run: () => setPlaybooksOpen(true),
+        },
+        {
+          id: 'canvas-personas',
+          label: 'Manage My Personas',
+          section: 'Lenses',
+          hint: 'Custom stakeholder lenses',
+          icon: 'lens',
+          run: () => setPersonasOpen(true),
+        },
+        {
+          id: 'canvas-present',
+          label: presenting ? 'Exit Presentation Mode' : 'Present (Walkthrough Mode)',
+          section: 'Views',
+          hint: 'Guided camera stops',
+          icon: 'quadrant',
+          run: handleTogglePresent,
+        },
+        {
+          id: 'canvas-pro',
+          label: isPro ? 'Manage Semantic Canvas Pro License' : 'Unlock Semantic Canvas Pro',
+          section: 'Canvas',
+          icon: 'sparkle',
+          run: () => openProModal(),
         }
       );
     }
@@ -3321,6 +3676,9 @@ export function App() {
               onApplyLens={(id, presetId, label, promptText) =>
                 void applyLensToCards([id], presetId, label, promptText)
               }
+              customPersonas={allCustomPersonas}
+              onApplyCustomPersona={(id, persona) => handleApplyCustomPersona([id], persona)}
+              onManagePersonas={!isReadOnly ? () => setPersonasOpen(true) : undefined}
               onSetActiveLensIndex={(id, idx) =>
                 setActiveLensIdx(prev => ({ ...prev, [id]: idx }))
               }
@@ -3582,6 +3940,18 @@ export function App() {
         }}
         onRunOrganize={op => void handleOrganize(op)}
         onRunContradictionScan={() => void handleContradictionScan()}
+        hasPresentationStops={Boolean(doc.presentationStops && doc.presentationStops.length > 0)}
+        presenting={presenting}
+        onOpenPlaybooks={() => {
+          setMoreMenuOpen(false);
+          setPlaybooksOpen(true);
+        }}
+        onOpenPersonas={() => {
+          setMoreMenuOpen(false);
+          setPersonasOpen(true);
+        }}
+        onTogglePresent={handleTogglePresent}
+        onOpenPro={() => openProModal()}
         onPickModel={() => {
           setMoreMenuOpen(false);
           postToHost({ type: 'pickModel' });
@@ -3743,9 +4113,12 @@ export function App() {
         <div class="sel-lens-popover" onPointerDown={e => e.stopPropagation()}>
           <LensPicker
             presets={hostConfig.lensPresets}
+            customPersonas={allCustomPersonas}
             onPick={(presetId, label, promptText) =>
               void applyLensToCards([...selectedIds], presetId, label, promptText)
             }
+            onPickCustomPersona={persona => handleApplyCustomPersona([...selectedIds], persona)}
+            onManagePersonas={!isReadOnly ? () => setPersonasOpen(true) : undefined}
             onClose={() => setSelLensOpen(false)}
           />
         </div>
@@ -3957,6 +4330,98 @@ export function App() {
           hostConfig={hostConfig}
           onInstallPwa={isWebHost ? () => handleWebAction('installPwa') : undefined}
           onClose={() => setAboutOpen(false)}
+        />
+      )}
+
+      {!isReadOnly && (
+        <>
+          <ProLicenseModal
+            open={proModalOpen}
+            license={hostConfig.proLicense ?? null}
+            highlightFeature={proHighlightFeature}
+            onValidatePolar={key => requestValidateProLicense(key)}
+            onActivate={(rawKey, payload) => {
+              postToHost({ type: 'saveProLicense', key: rawKey, payload });
+              setHostConfig(prev => ({ ...prev, proLicense: payload }));
+              toast('Semantic Canvas Pro unlocked! Works offline on this device.');
+            }}
+            onRemove={() => {
+              postToHost({ type: 'clearProLicense' });
+              setHostConfig(prev => ({ ...prev, proLicense: null }));
+              toast('Removed Pro license from this device.');
+            }}
+            onClose={() => {
+              setProModalOpen(false);
+              setProHighlightFeature(null);
+            }}
+          />
+
+          <PlaybooksModal
+            open={playbooksOpen}
+            cardCount={doc.cards.length}
+            isPro={isPro}
+            running={playbookProgress}
+            onRunPlaybook={pb => void handleRunPlaybook(pb)}
+            onCancelPlaybook={handleCancelPlaybook}
+            onOpenPro={feature => openProModal(feature)}
+            onClose={() => setPlaybooksOpen(false)}
+          />
+
+          <PersonasModal
+            open={personasOpen}
+            isPro={isPro}
+            personalPersonas={hostConfig.personalPersonas || []}
+            boardPersonas={doc.boardLenses || []}
+            onSavePersonalPersonas={next => {
+              postToHost({ type: 'savePersonalPersonas', personas: next });
+              setHostConfig(prev => ({ ...prev, personalPersonas: next }));
+            }}
+            onSaveBoardPersonas={next => {
+              updateDoc(prev => ({ ...cloneDoc(prev), boardLenses: next }));
+            }}
+            onOpenPro={feature => {
+              setPersonasOpen(false);
+              openProModal(feature);
+            }}
+            onNotify={msg => toast(msg)}
+            onClose={() => setPersonasOpen(false)}
+          />
+
+          <HtmlExportModal
+            open={htmlExportOpen}
+            defaultTitle={hostConfig.boardTitle || doc.goal || 'Semantic Canvas'}
+            defaultTheme={normalizeThemeId(hostConfig.theme)}
+            isPro={isPro}
+            brandKits={hostConfig.brandKits || []}
+            onSaveBrandKits={(kits: BrandKit[]) => {
+              postToHost({ type: 'saveBrandKits', brandKits: kits });
+              setHostConfig(prev => ({ ...prev, brandKits: kits }));
+            }}
+            onExport={handleExecuteHtmlExport}
+            onOpenPro={feature => openProModal(feature)}
+            onNotify={msg => toast(msg)}
+            onClose={() => setHtmlExportOpen(false)}
+          />
+        </>
+      )}
+
+      {presenting && (
+        <PresentationBar
+          stops={doc.presentationStops || []}
+          activeIndex={presentIndex}
+          readOnly={isReadOnly}
+          isPro={isPro}
+          onPrev={() => goToPresentationStop(presentIndex - 1)}
+          onNext={() => goToPresentationStop(presentIndex + 1)}
+          onSelectStop={idx => goToPresentationStop(idx)}
+          onAutoGenerate={handleAutoGenerateStops}
+          onAddCurrentStop={handleAddCurrentStop}
+          onUpdateStopNote={handleUpdateStopNote}
+          onRemoveStop={handleRemoveStop}
+          onMoveStop={handleMoveStop}
+          onToggleFullscreen={handleToggleFullscreen}
+          onOpenPro={feature => openProModal(feature)}
+          onExit={() => setPresenting(false)}
         />
       )}
 
@@ -4195,21 +4660,47 @@ export function App() {
         </div>
       )}
 
-      {hostConfig.hostKind === 'viewer' && (
-        <a
-          id="viewer-badge"
-          class="viewer-badge"
-          href="https://semcanvas.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Create your own interactive spatial canvas at semcanvas.com"
-        >
-          {logoUrl && <img src={logoUrl} alt="" />}
-          <span>
-            Made with <strong>Semantic Canvas</strong> · Try at semcanvas.com
-          </span>
-        </a>
+      {hostConfig.hostKind === 'viewer' && hostConfig.watermarkPreview && (
+        <div class="sc-preview-watermark" data-pro-preview-banner="1">
+          PRO PREVIEW · Watermarked Export (Unlock at semcanvas.com)
+        </div>
       )}
+
+      {hostConfig.hostKind === 'viewer' &&
+        (!hostConfig.exportBrand?.hideAttribution || hostConfig.watermarkPreview) && (
+          <a
+            id="viewer-badge"
+            class="viewer-badge"
+            href="https://semcanvas.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Create your own interactive spatial canvas at semcanvas.com"
+          >
+            {logoUrl && <img src={logoUrl} alt="" />}
+            <span>
+              Made with <strong>Semantic Canvas</strong> · Try at semcanvas.com
+            </span>
+          </a>
+        )}
+
+      {hostConfig.hostKind === 'viewer' &&
+        (hostConfig.exportBrand?.footerText || hostConfig.exportBrand?.ctaLabel) && (
+          <div class="sc-viewer-brand-footer" data-viewer-brand-footer="1">
+            {hostConfig.exportBrand?.footerText && (
+              <span>{hostConfig.exportBrand.footerText}</span>
+            )}
+            {hostConfig.exportBrand?.ctaLabel && hostConfig.exportBrand?.ctaUrl && (
+              <a
+                class="sc-viewer-brand-cta"
+                href={hostConfig.exportBrand.ctaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {hostConfig.exportBrand.ctaLabel} ↗
+              </a>
+            )}
+          </div>
+        )}
 
       <div id="zb" title="Optical zoom - switch between Abstract titles, Summaries, and Detail prose">
         <button

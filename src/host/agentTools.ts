@@ -6,6 +6,8 @@ import {
   applyAgentOperations,
   buildMarkdownFromCanvas,
   summarizeCanvasForAgent,
+  validateAgentBatchOperations,
+  validateCanvas,
 } from '../shared/agentOps';
 import {
   CanvasDocument,
@@ -23,10 +25,19 @@ export interface CreateCanvasToolInput extends AgentBatchOperations {
   path: string;
   goal?: string;
   openInEditor?: boolean;
+  overwrite?: boolean;
+  returnDigest?: boolean;
 }
 
 export interface EditCanvasToolInput extends AgentBatchOperations {
   path?: string;
+  returnDigest?: boolean;
+}
+
+export interface ValidateCanvasToolInput {
+  path?: string;
+  lint?: boolean;
+  fix?: boolean;
 }
 
 export interface ExportCanvasToolInput {
@@ -115,6 +126,7 @@ export function createSemanticCanvasTools(manager: CanvasEditorManager): {
   readTool: vscode.LanguageModelTool<ReadCanvasToolInput>;
   createTool: vscode.LanguageModelTool<CreateCanvasToolInput>;
   editTool: vscode.LanguageModelTool<EditCanvasToolInput>;
+  validateTool: vscode.LanguageModelTool<ValidateCanvasToolInput>;
   exportTool: vscode.LanguageModelTool<ExportCanvasToolInput>;
 } {
   const readTool: vscode.LanguageModelTool<ReadCanvasToolInput> = {
@@ -181,7 +193,27 @@ export function createSemanticCanvasTools(manager: CanvasEditorManager): {
       if (!input?.path?.trim()) {
         throw new Error('`path` is required to create a .semcanvas file.');
       }
+      validateAgentBatchOperations(input, {
+        extraAllowedTopKeys: ['path', 'goal', 'openInEditor', 'overwrite', 'returnDigest'],
+      });
       const uri = resolveCanvasUri(input.path);
+      if (input.overwrite !== true && typeof vscode.workspace.fs.stat === 'function') {
+        let exists = false;
+        try {
+          await vscode.workspace.fs.stat(uri);
+          exists = true;
+        } catch {
+          exists = false;
+        }
+        if (exists) {
+          const displayPath = vscode.workspace.asRelativePath
+            ? vscode.workspace.asRelativePath(uri, false)
+            : uri.fsPath;
+          throw new Error(
+            `File already exists: ${displayPath}. Pass overwrite:true to replace it, or use semcanvas_edit.`
+          );
+        }
+      }
       const ops: AgentBatchOperations = {
         ...input,
         setGoal: input.setGoal !== undefined ? input.setGoal : input.goal,
@@ -204,6 +236,7 @@ export function createSemanticCanvasTools(manager: CanvasEditorManager): {
             addedGroupIds: res.addedGroupIds,
             addedEdgeIds: res.addedEdgeIds,
             warnings: res.warnings,
+            ...(input.returnDigest === true ? { digest: summarizeCanvasForAgent(res.doc) } : {}),
           },
           null,
           2
@@ -225,6 +258,9 @@ export function createSemanticCanvasTools(manager: CanvasEditorManager): {
     },
     async invoke(options) {
       const input = options.input || {};
+      validateAgentBatchOperations(input, {
+        extraAllowedTopKeys: ['path', 'returnDigest'],
+      });
       const uri = await resolveExistingCanvasUri(manager, input.path);
       if (!uri) {
         throw new Error(
@@ -248,6 +284,54 @@ export function createSemanticCanvasTools(manager: CanvasEditorManager): {
             addedGroupIds: res.addedGroupIds,
             addedEdgeIds: res.addedEdgeIds,
             warnings: res.warnings,
+            ...(input.returnDigest === true ? { digest: summarizeCanvasForAgent(res.doc) } : {}),
+          },
+          null,
+          2
+        )
+      );
+    },
+  };
+
+  const validateTool: vscode.LanguageModelTool<ValidateCanvasToolInput> = {
+    prepareInvocation(options) {
+      const target = options.input?.path || 'active Semantic Canvas';
+      return { invocationMessage: `Validating ${target}...` };
+    },
+    async invoke(options) {
+      const input = options.input || {};
+      const uri = await resolveExistingCanvasUri(manager, input.path);
+      if (!uri) {
+        throw new Error('No active .semcanvas file found. Pass `path` explicitly.');
+      }
+      const lint = input.lint !== false;
+      const shouldFix = input.fix === true;
+      let { doc, openDoc } = await readCanvasFromUri(uri);
+      let issues = validateCanvas(doc, { lint });
+      let fixed = false;
+
+      if (shouldFix && issues.length > 0) {
+        const hasOverlaps = issues.some(i => i.code === 'card_overlap');
+        const res = applyAgentOperations(doc, { layout: hasOverlaps ? 'tidy' : 'none' });
+        await writeCanvasToUri(uri, res.doc, openDoc);
+        doc = res.doc;
+        issues = validateCanvas(doc, { lint });
+        fixed = true;
+      }
+
+      const errorCount = issues.filter(i => i.severity === 'error').length;
+      const warningCount = issues.filter(i => i.severity === 'warning').length;
+      return makeTextResult(
+        JSON.stringify(
+          {
+            path: vscode.workspace.asRelativePath ? vscode.workspace.asRelativePath(uri, false) : uri.fsPath,
+            liveSynced: fixed ? Boolean(openDoc) : false,
+            valid: errorCount === 0,
+            clean: issues.length === 0,
+            fixed,
+            errorCount,
+            warningCount,
+            issues,
           },
           null,
           2
@@ -277,7 +361,7 @@ export function createSemanticCanvasTools(manager: CanvasEditorManager): {
     },
   };
 
-  return { readTool, createTool, editTool, exportTool };
+  return { readTool, createTool, editTool, validateTool, exportTool };
 }
 
 export function registerSemanticCanvasTools(
@@ -288,11 +372,12 @@ export function registerSemanticCanvasTools(
     log('vscode.lm.registerTool unavailable in this host; skipping LM tool registration.');
     return [];
   }
-  const { readTool, createTool, editTool, exportTool } = createSemanticCanvasTools(manager);
+  const { readTool, createTool, editTool, validateTool, exportTool } = createSemanticCanvasTools(manager);
   return [
     vscode.lm.registerTool('semcanvas_read', readTool),
     vscode.lm.registerTool('semcanvas_create', createTool),
     vscode.lm.registerTool('semcanvas_edit', editTool),
+    vscode.lm.registerTool('semcanvas_validate', validateTool),
     vscode.lm.registerTool('semcanvas_export_markdown', exportTool),
   ];
 }

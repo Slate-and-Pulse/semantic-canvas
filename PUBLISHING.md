@@ -64,7 +64,7 @@ Four workflows live under `.github/workflows/`:
    ```
 3. *(Optional)* Publish the same `.vsix` to Open VSX:
    ```bash
-   mise exec -- npx -y ovsx publish semantic-canvas-<version>.vsix -p "$OVSX_PAT"
+   mise exec -- npx -y ovsx publish dist/vsix/semantic-canvas-<version>.vsix -p "$OVSX_PAT"
    ```
 
 Your extension pages & web app appear at:

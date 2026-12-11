@@ -1,24 +1,51 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
-  applyAgentOperations,
-  buildMarkdownFromCanvas,
-  summarizeCanvasForAgent,
-  validateCanvas,
-} from '../src/shared/agentOps';
-import { buildContextDigest } from '../src/shared/contextBudget';
-import { runDemoPrompt } from '../src/shared/demoProvider';
-import { computeCardContentHash } from '../src/shared/hash';
+  parseBrandKitJson,
+  sanitizeExportBrand,
+  serializeBrandKitJson,
+} from '../src/shared/brandKits';
 import {
+  buildEncryptedInteractiveHtml,
   buildInteractiveHtml,
+  decryptCanvasPayload,
+  encryptCanvasPayload,
   escapeHtmlText,
   escapeJsonForScriptTag,
   slugifyExportFilename,
 } from '../src/shared/htmlExport';
+import {
+  activateProLicenseKey,
+  validatePolarLicenseKey,
+  verifyProLicenseKey,
+} from '../src/shared/license';
+import {
+  buildPersonaLensPrompt,
+  parsePersonasBackup,
+  persistedPromptForPersona,
+  serializePersonasBackup,
+} from '../src/shared/personas';
+import { BUILTIN_PLAYBOOKS } from '../src/shared/playbooks';
+import { buildAutoPresentationStops } from '../src/shared/schema';
+import {
+  applyAgentOperations,
+  buildMarkdownFromCanvas,
+  summarizeCanvasForAgent,
+  validateAgentBatchOperations,
+  validateCanvas,
+} from '../src/shared/agentOps';
+import {
+  handleMcpRequest,
+  resolveWorkspaceFilePath,
+} from '../src/mcp/mcpServer';
+import { buildContextDigest } from '../src/shared/contextBudget';
+import { runDemoPrompt } from '../src/shared/demoProvider';
+import { computeCardContentHash } from '../src/shared/hash';
 import {
   buildOpenRouterAuthUrl,
   computePkceCodeChallenge,
@@ -1588,5 +1615,355 @@ describe('v0.2.9 UX Ergonomics, Platform Shortcuts, AI Pill & Visual Guide Asset
       const full = path.join(root, 'docs', docFile);
       assert.ok(fs.existsSync(full), `Missing user doc: docs/${docFile}`);
     }
+  });
+});
+
+describe('v0.2.10 Strict Agent Validation, Blind-Agent Linter & Stdio MCP Server', () => {
+  it('rejects unknown fields with actionable typo hints in validateAgentBatchOperations', () => {
+    assert.throws(
+      () => validateAgentBatchOperations({ cards: [{ title: 'A' }] }),
+      /did you mean "addCards"/
+    );
+    assert.throws(
+      () => validateAgentBatchOperations({ addCards: [{ title: 'A', body: 'Hello' }] }),
+      /did you mean "text"/
+    );
+    assert.throws(
+      () => validateAgentBatchOperations({ addCards: [{ title: 'A', color: 'teal' }] }),
+      /did you mean "accent"/
+    );
+    assert.throws(
+      () => validateAgentBatchOperations({ addCards: [{ title: 'A', accent: 'orange' }] }),
+      /Invalid accent "orange"/
+    );
+    assert.throws(
+      () => validateAgentBatchOperations({ addEdges: [{ source: 'a', target: 'b' }] }),
+      /did you mean "from"/
+    );
+    assert.throws(
+      () => validateAgentBatchOperations({ updateCards: [{ cardId: 'c1', title: 'X' }] }),
+      /did you mean "id"/
+    );
+    assert.doesNotThrow(() =>
+      validateAgentBatchOperations({
+        setGoal: 'Evaluate options',
+        addCards: [{ ref: 'a', title: 'Option A', summary: 'Fast.', text: 'Details.', accent: 'teal' }],
+        addGroups: [{ label: 'Options', cardIds: ['a'] }],
+        layout: 'groups',
+      })
+    );
+  });
+
+  it('flags blind-agent quality issues when validateCanvas is called with lint:true', () => {
+    const res = applyAgentOperations(createEmptyCanvas(), {
+      addCards: [
+        { ref: 'a', title: 'Duplicate', summary: '', text: 'A'.repeat(120) },
+        { ref: 'b', title: 'Duplicate', summary: 'Has summary.', text: 'Body B' },
+        { ref: 'c', title: 'Untitled', summary: 'Placeholder title.', text: 'Body C' },
+      ],
+    });
+    // Force summary empty on card a to test missing_summary
+    res.doc.cards[0].summary = '';
+    const issues = validateCanvas(res.doc, { lint: true });
+    const codes = new Set(issues.map(i => i.code));
+    assert.ok(codes.has('missing_goal'), 'should flag missing_goal on 3+ card board without goal');
+    assert.ok(codes.has('missing_summary'), 'should flag missing_summary on detailed card');
+    assert.ok(codes.has('duplicate_card_title'), 'should flag duplicate_card_title');
+    assert.ok(codes.has('empty_title'), 'should flag placeholder Untitled title');
+  });
+
+  it('executes full MCP JSON-RPC lifecycle (initialize, tools, prompts, resources, CRUD, validate, traversal guard)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'semcanvas-mcp-test-'));
+    try {
+      const init = handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, tmpDir);
+      assert.equal(init?.result && (init.result as { serverInfo: { name: string } }).serverInfo.name, 'semantic-canvas');
+
+      const tools = handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, tmpDir);
+      const toolNames = ((tools?.result as { tools: { name: string }[] }).tools || []).map(t => t.name);
+      assert.deepEqual(toolNames, [
+        'semcanvas_read',
+        'semcanvas_create',
+        'semcanvas_edit',
+        'semcanvas_validate',
+        'semcanvas_export_markdown',
+      ]);
+
+      const promptRes = handleMcpRequest(
+        { jsonrpc: '2.0', id: 3, method: 'prompts/get', params: { name: 'map_as_canvas', arguments: { topic: 'Auth' } } },
+        tmpDir
+      );
+      assert.ok(JSON.stringify(promptRes?.result).includes('semcanvas_create'));
+
+      const schemaRes = handleMcpRequest(
+        { jsonrpc: '2.0', id: 4, method: 'resources/read', params: { uri: 'semcanvas://schema' } },
+        tmpDir
+      );
+      assert.ok(JSON.stringify(schemaRes?.result).includes('schemaVersion'));
+
+      // Path traversal must be blocked
+      assert.throws(() => resolveWorkspaceFilePath('../outside.semcanvas', tmpDir), /escapes workspace root/);
+
+      // Create a board via MCP
+      const createResp = handleMcpRequest(
+        {
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: {
+            name: 'semcanvas_create',
+            arguments: {
+              path: 'arch.semcanvas',
+              goal: 'Compare auth designs',
+              addCards: [
+                { ref: 'jwt', title: 'JWT', summary: 'Stateless tokens.', text: 'Short TTL.', accent: 'teal' },
+                { ref: 'redis', title: 'Redis', summary: 'Instant revoke.', text: 'Session store.', accent: 'blue' },
+              ],
+              addGroups: [{ label: 'Options', cardIds: ['jwt', 'redis'] }],
+              addEdges: [{ from: 'jwt', to: 'redis', label: 'vs' }],
+              returnDigest: true,
+            },
+          },
+        },
+        tmpDir
+      );
+      const createPayload = JSON.parse(
+        ((createResp?.result as { content: { text: string }[] }).content[0]).text
+      );
+      assert.equal(createPayload.addedCardIds.length, 2);
+      assert.equal(createPayload.digest.stats.totalCards, 2);
+
+      // Overwrite protection rejects second create without overwrite:true
+      const dupResp = handleMcpRequest(
+        {
+          jsonrpc: '2.0',
+          id: 6,
+          method: 'tools/call',
+          params: {
+            name: 'semcanvas_create',
+            arguments: { path: 'arch.semcanvas', goal: 'Clobber' },
+          },
+        },
+        tmpDir
+      );
+      assert.equal((dupResp?.result as { isError?: boolean }).isError, true);
+
+      // Validate via MCP
+      const valResp = handleMcpRequest(
+        {
+          jsonrpc: '2.0',
+          id: 7,
+          method: 'tools/call',
+          params: { name: 'semcanvas_validate', arguments: { path: 'arch.semcanvas', lint: true } },
+        },
+        tmpDir
+      );
+      const valPayload = JSON.parse(
+        ((valResp?.result as { content: { text: string }[] }).content[0]).text
+      );
+      assert.equal(valPayload.valid, true);
+      assert.equal(valPayload.clean, true);
+
+      // Export Markdown via MCP
+      const mdResp = handleMcpRequest(
+        {
+          jsonrpc: '2.0',
+          id: 8,
+          method: 'tools/call',
+          params: { name: 'semcanvas_export_markdown', arguments: { path: 'arch.semcanvas', outPath: 'arch.md' } },
+        },
+        tmpDir
+      );
+      const mdPayload = JSON.parse(
+        ((mdResp?.result as { content: { text: string }[] }).content[0]).text
+      );
+      assert.ok(mdPayload.markdown.includes('Compare auth designs'));
+      assert.ok(fs.existsSync(path.join(tmpDir, 'arch.md')));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('v0.3.0 Pro Licensing, Brand Kits, Custom Personas, Encrypted HTML & Presentation Mode', () => {
+  it('verifies offline Ed25519 SC1 keys and rejects tampered signatures', async () => {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const pubSpkiB64 = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    const toB64Url = (buf: Buffer) =>
+      buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+
+    const payload = {
+      v: 1,
+      id: 'SC-TEST-001',
+      tier: 'pro',
+      seats: 1,
+      holder: 'Ada Lovelace',
+      issuedAt: '2026-12-11',
+    };
+    const payloadB64 = toB64Url(Buffer.from(JSON.stringify(payload), 'utf8'));
+    const sig = crypto.sign(null, Buffer.from(`SC1.${payloadB64}`, 'utf8'), privateKey);
+    const key = `SC1.${payloadB64}.${toB64Url(sig)}`;
+
+    const ok = await verifyProLicenseKey(key, pubSpkiB64);
+    assert.equal(ok.valid, true);
+    assert.equal(ok.payload?.id, 'SC-TEST-001');
+    assert.equal(ok.payload?.holder, 'Ada Lovelace');
+
+    const tampered = `${key.slice(0, -4)}AAAA`;
+    const bad = await verifyProLicenseKey(tampered, pubSpkiB64);
+    assert.equal(bad.valid, false);
+  });
+
+  it('validates Polar SC- license keys via validatePolarLicenseKey & activateProLicenseKey', async () => {
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          status: 'granted',
+          display_key: 'SC-POLAR-999',
+          limit_activations: 5,
+          created_at: '2026-12-11T10:00:00Z',
+          customer: { name: 'Grace Hopper' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )) as unknown as typeof fetch;
+
+    const res = await validatePolarLicenseKey('SC-ABCD-1234', mockFetch);
+    assert.equal(res.valid, true);
+    assert.equal(res.payload?.id, 'SC-POLAR-999');
+    assert.equal(res.payload?.holder, 'Grace Hopper');
+
+    const viaActivate = await activateProLicenseKey('SC-ABCD-1234', {
+      validatePolar: k => validatePolarLicenseKey(k, mockFetch),
+    });
+    assert.equal(viaActivate.valid, true);
+  });
+
+  it('strips private persona prompts/samples on persistence and supports <writing_sample> + JSON backup', () => {
+    const personal = {
+      id: 'pers_joe',
+      name: 'Joe - Architecture',
+      description: 'Hates hidden distributed state.',
+      mode: 'challenge' as const,
+      writingSample: 'Keep it boring and observable.',
+      scope: 'personal' as const,
+    };
+    const board = { ...personal, id: 'pers_board', scope: 'board' as const };
+
+    assert.equal(persistedPromptForPersona(personal), '');
+    assert.ok(persistedPromptForPersona(board).includes('Hates hidden distributed state.'));
+
+    const prompt = customLensPrompt(
+      buildPersonaLensPrompt(personal),
+      [{ id: 'c1', title: 'Cache', text: 'Add Redis cluster.' }],
+      undefined,
+      personal.writingSample
+    );
+    assert.ok(prompt.includes('<writing_sample>'));
+    assert.ok(prompt.includes('Keep it boring and observable.'));
+
+    const roundTrip = parsePersonasBackup(serializePersonasBackup([personal]));
+    assert.equal(roundTrip.length, 1);
+    assert.equal(roundTrip[0].name, 'Joe - Architecture');
+  });
+
+  it('sanitizes Brand Kits (blocking javascript: CTA URLs) and round-trips .semcanvas-kit.json', () => {
+    const safe = sanitizeExportBrand({
+      accentColor: '#1a73e8',
+      footerText: 'Acme Strategy',
+      ctaLabel: 'Book Call',
+      ctaUrl: 'javascript:alert(1)',
+      hideAttribution: true,
+    });
+    assert.equal(safe?.accentColor, '#1a73e8');
+    assert.equal(safe?.ctaUrl, undefined);
+    assert.equal(safe?.hideAttribution, true);
+
+    const kitJson = serializeBrandKitJson({
+      id: 'kit_acme',
+      name: 'Acme Brand',
+      accentColor: '#1a73e8',
+      footerText: 'Acme Confidential',
+      ctaLabel: 'Visit',
+      ctaUrl: 'https://acme.example',
+      hideAttribution: true,
+    });
+    const parsed = parseBrandKitJson(kitJson);
+    assert.equal(parsed.name, 'Acme Brand');
+    assert.equal(parsed.ctaUrl, 'https://acme.example');
+  });
+
+  it('encrypts and decrypts Interactive HTML offline via PBKDF2-SHA256 + AES-GCM-256 with zero plaintext leak', async () => {
+    const board = applyAgentOperations(createEmptyCanvas(), {
+      setGoal: 'Top Secret Q4 Acquisition',
+      addCards: [
+        { ref: 'a', title: 'Confidential Target', summary: 'Project Falcon valuation.', text: 'Offer $42M.' },
+      ],
+    }).doc;
+    const rawJson = serializeCanvas(board);
+
+    const env = await encryptCanvasPayload(rawJson, 'hunter2-secret', 10_000);
+    const decrypted = await decryptCanvasPayload(env, 'hunter2-secret');
+    assert.equal(decrypted, rawJson);
+    await assert.rejects(() => decryptCanvasPayload(env, 'wrong-password'));
+
+    const html = await buildEncryptedInteractiveHtml({
+      canvasJson: rawJson,
+      title: 'Confidential Board',
+      theme: 'warm-editorial',
+      viewerCss: 'body{}',
+      viewerJs: 'console.log(1);',
+      password: 'hunter2-secret',
+      iterations: 10_000,
+    });
+    assert.ok(html.includes('id="semcanvas-encrypted"'));
+    assert.equal(html.includes('Project Falcon'), false, 'Encrypted HTML must contain zero plaintext prose');
+    assert.equal(html.includes('Top Secret Q4 Acquisition'), false, 'Encrypted HTML must contain zero plaintext goal');
+  });
+
+  it('persists Schema v2 boardLenses & presentationStops deterministically and auto-generates walkthrough stops', () => {
+    const base = applyAgentOperations(createEmptyCanvas(), {
+      setGoal: 'Q3 Roadmap',
+      addCards: [
+        { ref: 'a', title: 'API Speed', summary: 'Cut latency.', text: 'Details A' },
+        { ref: 'b', title: 'Mobile UX', summary: 'Fix layout.', text: 'Details B' },
+      ],
+      addGroups: [{ label: 'Core Work', cardIds: ['a', 'b'] }],
+      addQuadrantView: {
+        name: 'Effort x Impact',
+        xLow: 'Low Effort',
+        xHigh: 'High Effort',
+        yLow: 'Low Impact',
+        yHigh: 'High Impact',
+        scores: [
+          { cardId: 'a', x: 0.2, y: 0.9 },
+          { cardId: 'b', x: 0.4, y: 0.8 },
+        ],
+      },
+    }).doc;
+
+    const stops = buildAutoPresentationStops(base);
+    assert.ok(stops.length >= 3, 'Should generate overview + group + quadrant view stops');
+    base.presentationStops = stops;
+    base.boardLenses = [
+      {
+        id: 'pers_exec',
+        name: 'Board Exec',
+        description: 'Focuses on ROI.',
+        mode: 'challenge',
+        scope: 'board',
+      },
+    ];
+
+    const serialized = serializeCanvas(base);
+    const parsed = parseCanvasDocument(serialized);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.doc.presentationStops?.length, stops.length);
+      assert.equal(parsed.doc.boardLenses?.length, 1);
+      assert.equal(parsed.doc.boardLenses?.[0].name, 'Board Exec');
+    }
+
+    assert.equal(BUILTIN_PLAYBOOKS.length, 4);
+    assert.equal(BUILTIN_PLAYBOOKS[0].proOnly, false);
+    assert.equal(BUILTIN_PLAYBOOKS[1].proOnly, true);
   });
 });

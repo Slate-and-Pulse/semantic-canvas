@@ -1,11 +1,25 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
-import { buildInteractiveHtml, slugifyExportFilename } from '../shared/htmlExport';
+import {
+  buildEncryptedInteractiveHtml,
+  buildInteractiveHtml,
+  slugifyExportFilename,
+} from '../shared/htmlExport';
+import { validatePolarLicenseKey } from '../shared/license';
 import { HostToWebviewMessage, WebviewToHostMessage } from '../shared/protocol';
 import { createEmptyCanvas, serializeCanvas } from '../shared/schema';
 import { openMarkdownDocument, saveMarkdownDocument } from './export';
 import { WithCanvasFn, importPicker, importUrlCommand, openSource } from './import';
-import { LlmQueue, configureProviderCommand, getHostConfigState, selectModelCommand, setThemeId } from './lm';
+import {
+  LlmQueue,
+  configureProviderCommand,
+  getHostConfigState,
+  selectModelCommand,
+  setStoredBrandKits,
+  setStoredPersonalPersonas,
+  setStoredProLicense,
+  setThemeId,
+} from './lm';
 
 export const VIEW_TYPE = 'semanticCanvas.editor';
 
@@ -256,21 +270,51 @@ export class CanvasEditorManager implements vscode.CustomTextEditorProvider {
             const extPkg = vscode.extensions.getExtension('micstn.semantic-canvas')?.packageJSON as
               | { version?: string }
               | undefined;
-            const html = buildInteractiveHtml({
+            const exportOpts = {
               canvasJson: String(msg.text || ''),
               title: boardTitle,
               theme: msg.theme ?? cfg.theme,
               viewerCss: dec.decode(viewerCssBytes),
               viewerJs: dec.decode(viewerJsBytes),
               logoDataUri,
-              version: extPkg?.version || '0.2.7',
-            });
+              version: extPkg?.version || '0.3.0',
+              brand: msg.brand,
+              watermarkPreview: msg.watermarkPreview,
+            };
+            const html =
+              typeof msg.password === 'string' && msg.password.trim()
+                ? await buildEncryptedInteractiveHtml({
+                    ...exportOpts,
+                    password: msg.password.trim(),
+                  })
+                : buildInteractiveHtml(exportOpts);
             await vscode.workspace.fs.writeFile(targetUri, new TextEncoder().encode(html));
             vscode.window.showInformationMessage(
               `Exported interactive HTML to ${targetUri.path.split('/').pop()}`
             );
             break;
           }
+          case 'validateProLicense': {
+            const result = await validatePolarLicenseKey(String(msg.key || ''));
+            post({ type: 'proLicenseResult', id: msg.id, result });
+            break;
+          }
+          case 'saveProLicense':
+            await setStoredProLicense(msg.key, msg.payload);
+            await this.broadcastConfig();
+            break;
+          case 'clearProLicense':
+            await setStoredProLicense(null, null);
+            await this.broadcastConfig();
+            break;
+          case 'savePersonalPersonas':
+            await setStoredPersonalPersonas(msg.personas || []);
+            await this.broadcastConfig();
+            break;
+          case 'saveBrandKits':
+            await setStoredBrandKits(msg.brandKits || []);
+            await this.broadcastConfig();
+            break;
         }
       } catch (err) {
         this.log(

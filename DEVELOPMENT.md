@@ -14,7 +14,7 @@ Whenever a new version is ready, package the `.vsix`, uninstall any prior build,
 cd /home/micstn/workspace/semantic_canvas
 mise exec -- npm run package
 code --uninstall-extension micstn.semantic-canvas
-code --install-extension semantic-canvas-0.2.9.vsix --force
+code --install-extension dist/vsix/semantic-canvas-0.3.0.vsix --force
 ```
 
 Then reload VS Code so it picks up the updated extension:
@@ -25,7 +25,7 @@ Then reload VS Code so it picks up the updated extension:
 ### Alternative (VS Code UI - no CLI needed)
 1. Open the **Extensions** view (`Ctrl+Shift+X` / `⌘⇧X`).
 2. Click **`⋯`** at the top-right of the Extensions pane → **`Install from VSIX…`**.
-3. Pick `/home/micstn/workspace/semantic_canvas/semantic-canvas-0.2.9.vsix` and reload VS Code.
+3. Pick `/home/micstn/workspace/semantic_canvas/dist/vsix/semantic-canvas-0.3.0.vsix` and reload VS Code.
 
 ---
 
@@ -73,5 +73,5 @@ When iterating on code, you do **not** need to package or reinstall a `.vsix` on
 | Headless Chromium Playwright webview tests | `mise exec -- npm run test:webview` |
 | Headless Chromium Playwright web app tests | `mise exec -- npm run test:web` |
 | **Run full test suite (all of the above)** | `mise exec -- npm test` |
-| **Build distributable `.vsix` package** | `mise exec -- npm run package` |
+| **Build distributable `.vsix` package (`dist/vsix/`)** | `mise exec -- npm run package` |
 | **Test CLI harness directly** | `mise exec -- node dist/cli.js --help` |

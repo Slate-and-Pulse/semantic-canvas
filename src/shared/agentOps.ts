@@ -167,6 +167,357 @@ export interface CanvasValidationIssue {
   message: string;
 }
 
+export interface ValidateCanvasOptions {
+  /** Include blind-agent quality checks (missing goal, empty titles/summaries, duplicate titles, unstructured boards). */
+  lint?: boolean;
+}
+
+export interface ValidateAgentOpsOptions {
+  /** Additional top-level wrapper keys accepted by callers (e.g. 'path', 'goal', 'overwrite', 'openInEditor', 'returnDigest', 'exportHtmlPath', 'exportTheme'). */
+  extraAllowedTopKeys?: readonly string[];
+}
+
+const ALLOWED_TOP_OP_KEYS = new Set([
+  'setGoal',
+  'addCards',
+  'updateCards',
+  'deleteCardIds',
+  'addEdges',
+  'removeEdgeIds',
+  'addGroups',
+  'assignToGroup',
+  'importMarkdown',
+  'addQuadrantView',
+  'layout',
+]);
+
+const TOP_KEY_SUGGESTIONS: Record<string, string> = {
+  goal: 'setGoal',
+  cards: 'addCards',
+  nodes: 'addCards',
+  createCards: 'addCards',
+  editCards: 'updateCards',
+  deleteCards: 'deleteCardIds',
+  removeCards: 'deleteCardIds',
+  removeCardIds: 'deleteCardIds',
+  edges: 'addEdges',
+  links: 'addEdges',
+  addLinks: 'addEdges',
+  deleteEdges: 'removeEdgeIds',
+  deleteEdgeIds: 'removeEdgeIds',
+  removeLinks: 'removeEdgeIds',
+  groups: 'addGroups',
+  createGroups: 'addGroups',
+  quadrant: 'addQuadrantView',
+  quadrantView: 'addQuadrantView',
+  markdown: 'importMarkdown',
+};
+
+const ALLOWED_ADD_CARD_KEYS = new Set([
+  'ref',
+  'title',
+  'summary',
+  'text',
+  'accent',
+  'role',
+  'x',
+  'y',
+  'width',
+  'source',
+]);
+
+const CARD_KEY_SUGGESTIONS: Record<string, string> = {
+  id: 'ref',
+  cardId: 'ref',
+  name: 'title',
+  label: 'title',
+  heading: 'title',
+  body: 'text',
+  content: 'text',
+  markdown: 'text',
+  bodyMarkdown: 'text',
+  description: 'summary',
+  color: 'accent',
+  w: 'width',
+  tag: 'role',
+};
+
+const ALLOWED_UPDATE_CARD_KEYS = new Set([
+  'id',
+  'title',
+  'summary',
+  'text',
+  'appendText',
+  'accent',
+  'role',
+  'x',
+  'y',
+  'width',
+  'summaryPinned',
+]);
+
+const UPDATE_CARD_SUGGESTIONS: Record<string, string> = {
+  cardId: 'id',
+  ref: 'id',
+  name: 'title',
+  label: 'title',
+  body: 'text',
+  content: 'text',
+  markdown: 'text',
+  bodyMarkdown: 'text',
+  color: 'accent',
+  w: 'width',
+};
+
+const ALLOWED_EDGE_KEYS = new Set(['from', 'to', 'label', 'kind', 'style']);
+const EDGE_KEY_SUGGESTIONS: Record<string, string> = {
+  source: 'from',
+  fromId: 'from',
+  start: 'from',
+  target: 'to',
+  toId: 'to',
+  end: 'to',
+  title: 'label',
+  text: 'label',
+  type: 'kind',
+};
+
+const ALLOWED_GROUP_KEYS = new Set(['label', 'overview', 'cardIds', 'kind']);
+const GROUP_KEY_SUGGESTIONS: Record<string, string> = {
+  name: 'label',
+  title: 'label',
+  description: 'overview',
+  summary: 'overview',
+  cards: 'cardIds',
+  members: 'cardIds',
+  ids: 'cardIds',
+};
+
+const ALLOWED_ASSIGN_KEYS = new Set(['groupId', 'cardIds']);
+const ALLOWED_IMPORT_MD_KEYS = new Set(['markdown', 'name', 'mode']);
+const ALLOWED_QUADRANT_KEYS = new Set(['name', 'xLow', 'xHigh', 'yLow', 'yHigh', 'scores', 'activate']);
+const ALLOWED_SCORE_KEYS = new Set(['cardId', 'x', 'y']);
+const VALID_LAYOUTS = new Set(['none', 'tidy', 'groups']);
+const VALID_GROUP_KINDS = new Set(['theme', 'import', 'manual', 'unfold']);
+const VALID_EDGE_STYLES = new Set(['solid', 'dashed']);
+
+function assertPlainObject(val: unknown, context: string): Record<string, unknown> {
+  if (typeof val !== 'object' || val === null || Array.isArray(val)) {
+    throw new Error(`${context} must be a JSON object.`);
+  }
+  return val as Record<string, unknown>;
+}
+
+function assertAllowedKeys(
+  obj: Record<string, unknown>,
+  allowed: Set<string>,
+  suggestions: Record<string, string>,
+  context: string
+): void {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      const hint = suggestions[key];
+      const validList = [...allowed].join(', ');
+      if (hint && allowed.has(hint)) {
+        throw new Error(
+          `Unknown field "${key}" on ${context}; did you mean "${hint}"? Valid fields: ${validList}.`
+        );
+      }
+      throw new Error(`Unknown field "${key}" on ${context}. Valid fields: ${validList}.`);
+    }
+  }
+}
+
+/**
+ * Strictly validates an AgentBatchOperations payload so AI agents receive immediate,
+ * actionable errors with typo suggestions instead of silently dropped fields.
+ */
+export function validateAgentBatchOperations(
+  rawOps: unknown,
+  opts: ValidateAgentOpsOptions = {}
+): void {
+  const obj = assertPlainObject(rawOps, 'operations');
+  const allowedTop = new Set(ALLOWED_TOP_OP_KEYS);
+  for (const extra of opts.extraAllowedTopKeys || []) {
+    allowedTop.add(extra);
+  }
+  assertAllowedKeys(obj, allowedTop, TOP_KEY_SUGGESTIONS, 'operations');
+
+  if (obj.setGoal !== undefined && obj.setGoal !== null && typeof obj.setGoal !== 'string') {
+    throw new Error('Field "setGoal" must be a string or null.');
+  }
+
+  if (obj.layout !== undefined) {
+    if (typeof obj.layout !== 'string' || !VALID_LAYOUTS.has(obj.layout)) {
+      throw new Error(
+        `Invalid layout "${String(obj.layout)}". Expected one of: none, tidy, groups.`
+      );
+    }
+  }
+
+  if (obj.addCards !== undefined) {
+    if (!Array.isArray(obj.addCards)) {
+      throw new Error('Field "addCards" must be an array.');
+    }
+    obj.addCards.forEach((raw, idx) => {
+      const card = assertPlainObject(raw, `addCards[${idx}]`);
+      assertAllowedKeys(card, ALLOWED_ADD_CARD_KEYS, CARD_KEY_SUGGESTIONS, `addCards[${idx}]`);
+      if (card.accent !== undefined) {
+        if (!normalizeAccent(card.accent)) {
+          throw new Error(
+            `Invalid accent "${String(card.accent)}" on addCards[${idx}]. Expected one of: blue, teal, amber, rose, purple.`
+          );
+        }
+      }
+      if (card.x !== undefined && (typeof card.x !== 'number' || !Number.isFinite(card.x))) {
+        throw new Error(`Field "x" on addCards[${idx}] must be a finite number.`);
+      }
+      if (card.y !== undefined && (typeof card.y !== 'number' || !Number.isFinite(card.y))) {
+        throw new Error(`Field "y" on addCards[${idx}] must be a finite number.`);
+      }
+      if (card.width !== undefined && (typeof card.width !== 'number' || !Number.isFinite(card.width))) {
+        throw new Error(`Field "width" on addCards[${idx}] must be a finite number.`);
+      }
+      const hasContent =
+        (typeof card.title === 'string' && card.title.trim().length > 0) ||
+        (typeof card.summary === 'string' && card.summary.trim().length > 0) ||
+        (typeof card.text === 'string' && card.text.trim().length > 0);
+      if (!hasContent) {
+        throw new Error(
+          `addCards[${idx}] must provide at least one of "title", "summary", or "text".`
+        );
+      }
+    });
+  }
+
+  if (obj.updateCards !== undefined) {
+    if (!Array.isArray(obj.updateCards)) {
+      throw new Error('Field "updateCards" must be an array.');
+    }
+    obj.updateCards.forEach((raw, idx) => {
+      const upd = assertPlainObject(raw, `updateCards[${idx}]`);
+      assertAllowedKeys(upd, ALLOWED_UPDATE_CARD_KEYS, UPDATE_CARD_SUGGESTIONS, `updateCards[${idx}]`);
+      if (typeof upd.id !== 'string' || !upd.id.trim()) {
+        throw new Error(`updateCards[${idx}] requires a non-empty string "id".`);
+      }
+      if (upd.accent !== undefined && upd.accent !== null && !normalizeAccent(upd.accent)) {
+        throw new Error(
+          `Invalid accent "${String(upd.accent)}" on updateCards[${idx}]. Expected one of: blue, teal, amber, rose, purple, or null.`
+        );
+      }
+    });
+  }
+
+  if (obj.deleteCardIds !== undefined) {
+    if (!Array.isArray(obj.deleteCardIds) || !obj.deleteCardIds.every(x => typeof x === 'string')) {
+      throw new Error('Field "deleteCardIds" must be an array of card ID strings.');
+    }
+  }
+
+  if (obj.addEdges !== undefined) {
+    if (!Array.isArray(obj.addEdges)) {
+      throw new Error('Field "addEdges" must be an array.');
+    }
+    obj.addEdges.forEach((raw, idx) => {
+      const edge = assertPlainObject(raw, `addEdges[${idx}]`);
+      assertAllowedKeys(edge, ALLOWED_EDGE_KEYS, EDGE_KEY_SUGGESTIONS, `addEdges[${idx}]`);
+      if (typeof edge.from !== 'string' || !edge.from.trim()) {
+        throw new Error(`addEdges[${idx}] requires a non-empty string "from".`);
+      }
+      if (typeof edge.to !== 'string' || !edge.to.trim()) {
+        throw new Error(`addEdges[${idx}] requires a non-empty string "to".`);
+      }
+      if (edge.kind !== undefined && (typeof edge.kind !== 'string' || !VALID_EDGE_KINDS.has(edge.kind as Edge['kind']))) {
+        throw new Error(
+          `Invalid edge kind "${String(edge.kind)}" on addEdges[${idx}]. Expected one of: ${[...VALID_EDGE_KINDS].join(', ')}.`
+        );
+      }
+      if (edge.style !== undefined && (typeof edge.style !== 'string' || !VALID_EDGE_STYLES.has(edge.style))) {
+        throw new Error(
+          `Invalid edge style "${String(edge.style)}" on addEdges[${idx}]. Expected "solid" or "dashed".`
+        );
+      }
+    });
+  }
+
+  if (obj.removeEdgeIds !== undefined) {
+    if (!Array.isArray(obj.removeEdgeIds) || !obj.removeEdgeIds.every(x => typeof x === 'string')) {
+      throw new Error('Field "removeEdgeIds" must be an array of edge ID strings.');
+    }
+  }
+
+  if (obj.addGroups !== undefined) {
+    if (!Array.isArray(obj.addGroups)) {
+      throw new Error('Field "addGroups" must be an array.');
+    }
+    obj.addGroups.forEach((raw, idx) => {
+      const grp = assertPlainObject(raw, `addGroups[${idx}]`);
+      assertAllowedKeys(grp, ALLOWED_GROUP_KEYS, GROUP_KEY_SUGGESTIONS, `addGroups[${idx}]`);
+      if (typeof grp.label !== 'string' || !grp.label.trim()) {
+        throw new Error(`addGroups[${idx}] requires a non-empty string "label".`);
+      }
+      if (!Array.isArray(grp.cardIds) || !grp.cardIds.every(x => typeof x === 'string')) {
+        throw new Error(`addGroups[${idx}] requires "cardIds" as an array of card ID or ref strings.`);
+      }
+      if (grp.kind !== undefined && (typeof grp.kind !== 'string' || !VALID_GROUP_KINDS.has(grp.kind))) {
+        throw new Error(
+          `Invalid group kind "${String(grp.kind)}" on addGroups[${idx}]. Expected one of: theme, import, manual, unfold.`
+        );
+      }
+    });
+  }
+
+  if (obj.assignToGroup !== undefined) {
+    if (!Array.isArray(obj.assignToGroup)) {
+      throw new Error('Field "assignToGroup" must be an array.');
+    }
+    obj.assignToGroup.forEach((raw, idx) => {
+      const item = assertPlainObject(raw, `assignToGroup[${idx}]`);
+      assertAllowedKeys(item, ALLOWED_ASSIGN_KEYS, { id: 'groupId', cards: 'cardIds' }, `assignToGroup[${idx}]`);
+      if (typeof item.groupId !== 'string' || !item.groupId.trim()) {
+        throw new Error(`assignToGroup[${idx}] requires a non-empty string "groupId".`);
+      }
+      if (!Array.isArray(item.cardIds) || !item.cardIds.every(x => typeof x === 'string')) {
+        throw new Error(`assignToGroup[${idx}] requires "cardIds" as an array of strings.`);
+      }
+    });
+  }
+
+  if (obj.importMarkdown !== undefined) {
+    const imp = assertPlainObject(obj.importMarkdown, 'importMarkdown');
+    assertAllowedKeys(imp, ALLOWED_IMPORT_MD_KEYS, { text: 'markdown', content: 'markdown', title: 'name' }, 'importMarkdown');
+    if (typeof imp.markdown !== 'string' || !imp.markdown.trim()) {
+      throw new Error('importMarkdown requires a non-empty string "markdown".');
+    }
+    if (imp.mode !== undefined && !['auto', 'list', 'sections'].includes(String(imp.mode))) {
+      throw new Error(`Invalid importMarkdown.mode "${String(imp.mode)}". Expected auto, list, or sections.`);
+    }
+  }
+
+  if (obj.addQuadrantView !== undefined) {
+    const qv = assertPlainObject(obj.addQuadrantView, 'addQuadrantView');
+    assertAllowedKeys(qv, ALLOWED_QUADRANT_KEYS, { title: 'name', label: 'name' }, 'addQuadrantView');
+    for (const reqField of ['name', 'xLow', 'xHigh', 'yLow', 'yHigh'] as const) {
+      if (typeof qv[reqField] !== 'string' || !(qv[reqField] as string).trim()) {
+        throw new Error(`addQuadrantView requires a non-empty string "${reqField}".`);
+      }
+    }
+    if (!Array.isArray(qv.scores)) {
+      throw new Error('addQuadrantView requires "scores" as an array of { cardId, x, y }.');
+    }
+    qv.scores.forEach((raw, idx) => {
+      const sc = assertPlainObject(raw, `addQuadrantView.scores[${idx}]`);
+      assertAllowedKeys(sc, ALLOWED_SCORE_KEYS, { id: 'cardId', ref: 'cardId' }, `addQuadrantView.scores[${idx}]`);
+      if (typeof sc.cardId !== 'string' || !sc.cardId.trim()) {
+        throw new Error(`addQuadrantView.scores[${idx}] requires string "cardId".`);
+      }
+      if (typeof sc.x !== 'number' || !Number.isFinite(sc.x) || typeof sc.y !== 'number' || !Number.isFinite(sc.y)) {
+        throw new Error(`addQuadrantView.scores[${idx}] requires finite numeric "x" and "y" values (0..1).`);
+      }
+    });
+  }
+}
+
 function normalizeAccent(val: unknown): SemanticAccent | undefined {
   if (typeof val !== 'string') return undefined;
   const clean = val.trim().toLowerCase() as SemanticAccent;
@@ -328,8 +679,8 @@ export function buildMarkdownFromCanvas(
     for (const e of relevantEdges) {
       const a = cardById.get(e.from)?.title || e.from;
       const b = cardById.get(e.to)?.title || e.to;
-      const lbl = e.label ? ` — *${e.label}*` : '';
-      lines.push(`- **${a}** → **${b}**${lbl}`);
+      const lbl = e.label ? ` - *${e.label}*` : '';
+      lines.push(`- **${a}** -> **${b}**${lbl}`);
     }
     lines.push('');
   }
@@ -504,8 +855,12 @@ export function importMarkdownIntoDoc(
  */
 export function applyAgentOperations(
   doc: CanvasDocument,
-  ops: AgentBatchOperations
+  ops: AgentBatchOperations,
+  options?: { strict?: boolean; extraAllowedTopKeys?: readonly string[] }
 ): AgentBatchResult {
+  if (options?.strict) {
+    validateAgentBatchOperations(ops, { extraAllowedTopKeys: options.extraAllowedTopKeys });
+  }
   const next = cloneDoc(doc);
   const refMap: Record<string, string> = {};
   const addedCardIds: string[] = [];
@@ -875,11 +1230,16 @@ export function applyAgentOperations(
 }
 
 /**
- * Validates Schema v2 invariants and spatial hygiene (overlaps, integer coords, dangling refs).
+ * Validates Schema v2 invariants and spatial hygiene (overlaps, integer coords, dangling refs),
+ * plus optional blind-agent quality lint checks when `opts.lint` is true.
  */
-export function validateCanvas(doc: CanvasDocument): CanvasValidationIssue[] {
+export function validateCanvas(
+  doc: CanvasDocument,
+  opts: ValidateCanvasOptions = {}
+): CanvasValidationIssue[] {
   const issues: CanvasValidationIssue[] = [];
   const cardIds = new Set<string>();
+  const normalizedTitles = new Map<string, string>();
 
   for (const c of doc.cards) {
     if (cardIds.has(c.id)) {
@@ -900,6 +1260,43 @@ export function validateCanvas(doc: CanvasDocument): CanvasValidationIssue[] {
         message: `Card ${c.id} has invalid accent "${c.attributes.accent}"`,
       });
     }
+
+    if (opts.lint) {
+      const cleanTitle = (c.title || '').trim();
+      const bodyText = c.parts.map(p => p.text.trim()).filter(Boolean).join('\n');
+      if (!cleanTitle || /^untitled$/i.test(cleanTitle)) {
+        issues.push({
+          severity: 'warning',
+          code: 'empty_title',
+          message: `Card ${c.id} has an empty or placeholder title (Abstract zoom tier needs a 2-5 word title).`,
+        });
+      } else {
+        const key = cleanTitle.toLowerCase();
+        const prev = normalizedTitles.get(key);
+        if (prev) {
+          issues.push({
+            severity: 'warning',
+            code: 'duplicate_card_title',
+            message: `Cards ${prev} and ${c.id} share the identical title "${cleanTitle}".`,
+          });
+        } else {
+          normalizedTitles.set(key, c.id);
+        }
+      }
+      if (!bodyText) {
+        issues.push({
+          severity: 'warning',
+          code: 'empty_card_body',
+          message: `Card ${c.id} ("${cleanTitle || 'Untitled'}") has no prose body text.`,
+        });
+      } else if (bodyText.length >= 80 && !(c.summary || '').trim()) {
+        issues.push({
+          severity: 'warning',
+          code: 'missing_summary',
+          message: `Card ${c.id} ("${cleanTitle || 'Untitled'}") has detailed prose but an empty summary (breaks Summary zoom tier).`,
+        });
+      }
+    }
   }
 
   for (const e of doc.edges) {
@@ -908,6 +1305,13 @@ export function validateCanvas(doc: CanvasDocument): CanvasValidationIssue[] {
         severity: 'error',
         code: 'dangling_edge',
         message: `Edge ${e.id} references missing card (${e.from} -> ${e.to})`,
+      });
+    }
+    if (!VALID_EDGE_KINDS.has(e.kind)) {
+      issues.push({
+        severity: 'warning',
+        code: 'invalid_edge_kind',
+        message: `Edge ${e.id} has unrecognized kind "${e.kind}"`,
       });
     }
   }
@@ -921,6 +1325,45 @@ export function validateCanvas(doc: CanvasDocument): CanvasValidationIssue[] {
           message: `Group ${g.id} ("${g.label}") references missing card ${id}`,
         });
       }
+    }
+  }
+
+  if (Array.isArray(doc.views) && doc.views.length > 0) {
+    const viewIds = new Set(doc.views.map(v => v.id));
+    if (doc.activeViewId && !viewIds.has(doc.activeViewId)) {
+      issues.push({
+        severity: 'warning',
+        code: 'invalid_active_view',
+        message: `activeViewId "${doc.activeViewId}" does not match any saved view.`,
+      });
+    }
+    for (const v of doc.views) {
+      for (const id of Object.keys(v.positions || {})) {
+        if (!cardIds.has(id)) {
+          issues.push({
+            severity: 'warning',
+            code: 'dangling_view_ref',
+            message: `Saved view "${v.name}" (${v.id}) references missing card ${id}`,
+          });
+        }
+      }
+    }
+  }
+
+  if (opts.lint) {
+    if (doc.cards.length >= 3 && !(doc.goal || '').trim()) {
+      issues.push({
+        severity: 'warning',
+        code: 'missing_goal',
+        message: `Board has ${doc.cards.length} cards but no Canvas Goal (set "setGoal" to ground AI lenses and synthesis).`,
+      });
+    }
+    if (doc.cards.length >= 8 && doc.groups.length === 0 && doc.edges.length === 0) {
+      issues.push({
+        severity: 'warning',
+        code: 'oversized_unstructured_board',
+        message: `Board has ${doc.cards.length} cards with zero groups and zero links (consider clustering with addGroups or linking with addEdges).`,
+      });
     }
   }
 

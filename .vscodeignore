@@ -6,6 +6,11 @@ test/**
 scripts/**
 dist/test/**
 dist/web/**
+dist/vsix/**
+dist/qa-visual/**
+dist/polar-assets/**
+.npmignore
+server.json
 source_materials/**
 node_modules/**
 .mise.toml

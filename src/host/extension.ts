@@ -20,6 +20,7 @@ import {
   extractErrorCode,
   getHostConfigState,
   getThemeId,
+  initGlobalState,
   initSecretStorage,
   pickModel,
   selectModelCommand,
@@ -28,6 +29,7 @@ import {
 
 export function activate(ctx: vscode.ExtensionContext): void {
   initSecretStorage(ctx.secrets ?? null);
+  initGlobalState(ctx.globalState ?? null);
   const output = vscode.window.createOutputChannel('Semantic Canvas');
   const log = (line: string) => output.appendLine(line);
   const manager = new CanvasEditorManager(ctx.extensionUri, log);
@@ -76,6 +78,7 @@ export const _test = {
   extractErrorCode,
   getHostConfigState,
   getThemeId,
+  initGlobalState,
   initSecretStorage,
   openMarkdownDocument,
   setThemeId,

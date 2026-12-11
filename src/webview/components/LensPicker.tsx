@@ -1,14 +1,25 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
+import { CustomPersona, PERSONA_MODE_META } from '../../shared/personas';
 import { CORE_PERSONA_LENS_IDS, LensPreset, resolveLensPresetId } from '../../shared/schema';
 
 export interface LensPickerProps {
   presets: LensPreset[];
+  customPersonas?: CustomPersona[];
   onPick: (presetId: string | null, label: string, prompt: string) => void;
+  onPickCustomPersona?: (persona: CustomPersona) => void;
+  onManagePersonas?: () => void;
   onClose: () => void;
 }
 
-export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
+export function LensPicker({
+  presets,
+  customPersonas = [],
+  onPick,
+  onPickCustomPersona,
+  onManagePersonas,
+  onClose,
+}: LensPickerProps) {
   const [customPrompt, setCustomPrompt] = useState('');
   const [showMore, setShowMore] = useState(false);
   const [hoveredDesc, setHoveredDesc] = useState<string | null>(null);
@@ -63,6 +74,42 @@ export function LensPicker({ presets, onPick, onClose }: LensPickerProps) {
           </button>
         )}
       </div>
+      {(customPersonas.length > 0 || onManagePersonas) && (
+        <div class="lens-picker-saved">
+          {customPersonas.length > 0 && (
+            <div class="lens-picker-grid">
+              {customPersonas.map(cp => (
+                <button
+                  key={cp.id}
+                  type="button"
+                  data-custom-reviewer={cp.id}
+                  title={`${PERSONA_MODE_META[cp.mode].label}: ${cp.description}`}
+                  onMouseEnter={() =>
+                    setHoveredDesc(`${PERSONA_MODE_META[cp.mode].label}: ${cp.description}`)
+                  }
+                  onMouseLeave={() => setHoveredDesc(null)}
+                  onClick={() => onPickCustomPersona?.(cp)}
+                >
+                  {cp.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {onManagePersonas && (
+            <button
+              type="button"
+              class="lens-manage-btn"
+              data-lens-manage-custom="1"
+              onClick={() => {
+                onClose();
+                onManagePersonas();
+              }}
+            >
+              + Saved stakeholder lenses...
+            </button>
+          )}
+        </div>
+      )}
       <div class="lens-picker-hint" data-lens-hint="1">
         {hoveredDesc || 'Reframe in place without duplicating - hover a lens to preview its angle.'}
       </div>

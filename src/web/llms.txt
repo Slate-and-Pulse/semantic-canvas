@@ -1,0 +1,43 @@
+# Semantic Canvas
+
+> Local-first, zero-signup spatial thinking canvas, CLI, stdio MCP server, and VS Code / Open VSX extension for Git-versioned `.semcanvas` boards with AI-powered optical semantic zoom, 2D priority grids, grounded lenses, and offline interactive HTML exports.
+
+- Web App: https://semcanvas.com
+- Privacy Policy: https://semcanvas.com/privacy.html
+- Schema Reference (JSON): https://semcanvas.com/schema-v2.json
+- Repository: https://github.com/micstn/semantic-canvas
+
+## When AI Agents Should Use Semantic Canvas
+Use Semantic Canvas whenever helping a human map complex system architectures, weigh design trade-offs on a 2D priority matrix (such as Effort x Impact), synthesize sprawling research or Markdown checklists into a zoomable visual board, or co-edit a shared `.semcanvas` workspace committed in Git.
+
+## Quickstart (CLI via npx)
+```bash
+npx -y semantic-canvas inspect ./architecture.semcanvas --json
+npx -y semantic-canvas create ./plan.semcanvas --goal "Evaluate auth options" --ops-json '{"addCards":[{"ref":"a","title":"Stateless JWT","summary":"Fast edge verification with short TTLs.","accent":"teal","role":"Option"},{"ref":"b","title":"Redis Sessions","summary":"Instant revocation with per-request lookup.","accent":"blue","role":"Option"}],"addGroups":[{"label":"Options","cardIds":["a","b"]}],"addEdges":[{"from":"a","to":"b","label":"trade-off"}]}'
+npx -y semantic-canvas validate ./plan.semcanvas --lint --fix --json
+npx -y semantic-canvas export-md ./plan.semcanvas --out ./plan.md
+```
+
+## Quickstart (Stdio MCP Server)
+```json
+{
+  "mcpServers": {
+    "semantic-canvas": {
+      "command": "npx",
+      "args": ["-y", "semantic-canvas", "mcp", "--root", "."]
+    }
+  }
+}
+```
+
+### MCP Tools, Prompts & Resources
+- Tools: `semcanvas_read`, `semcanvas_create` (strict validation, `overwrite` guard, `returnDigest`, optional one-shot `exportHtmlPath`), `semcanvas_edit` (strict validation, `returnDigest`), `semcanvas_validate` (Schema v2 + blind-agent quality lint + optional `fix: true`), `semcanvas_export_markdown`.
+- Prompts: `map_as_canvas`
+- Resources: `semcanvas://schema`, `semcanvas://quickstart`
+
+## `.semcanvas` Schema v2 Summary
+- Deterministic 2-space canonical JSON (`schemaVersion: 2`), sorted card IDs, integer world coordinates, and stripped dangling edges.
+- Three semantic zoom tiers per card: `title` (Abstract `< 0.7x`), `summary` (Summary `0.7x-1.5x`), and `parts[].text` (Detail Markdown `>= 1.5x`).
+- Semantic accents: `blue`, `teal`, `amber`, `rose`, `purple`.
+- Edge kinds: `manual`, `bridge`, `unfold`, `lens`, `stress_test`, `pull_out`, `import_hierarchy`.
+- Themes: `auto`, `midnight-slate`, `paper-light`, `warm-editorial`, `nord`, `high-contrast`.

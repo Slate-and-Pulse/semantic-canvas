@@ -2,7 +2,7 @@
   "name": "semantic-canvas",
   "displayName": "Semantic Canvas",
   "description": "AI-powered spatial thinking canvas for VS Code, Cursor & Open VSX. Zoom automatically generates the right abstraction level, challenge ideas with lenses, and co-edit Git-versioned boards with AI agents.",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "publisher": "micstn",
   "icon": "assets/icon.png",
   "license": "SEE LICENSE IN LICENSE",
@@ -43,7 +43,8 @@
   ],
   "main": "./dist/extension.js",
   "bin": {
-    "semcanvas": "./dist/cli.js"
+    "semcanvas": "./dist/cli.js",
+    "semantic-canvas": "./dist/cli.js"
   },
   "capabilities": {
     "virtualWorkspaces": true,
@@ -165,7 +166,7 @@
         "canBeReferencedInPrompt": true,
         "icon": "$(new-file)",
         "userDescription": "Create a new .semcanvas workspace with auto-laid-out cards, groups, links, or a 2D Quadrant view.",
-        "modelDescription": "Create a new Schema v2 Semantic Canvas (.semcanvas) file and open it in VS Code. Supports setting a Canvas Goal, adding cards (with optional `ref` aliases so groups, links, and quadrant scores in the same call can reference them), creating groups, adding labeled manual links, importing Markdown lists/docs, and creating a 2D Quadrant Saved View — all with guaranteed zero spatial overlaps.",
+        "modelDescription": "Create a new Schema v2 Semantic Canvas (.semcanvas) file and open it in VS Code. Refuses to overwrite existing files unless overwrite:true is passed. Strict validation rejects unknown fields with typo hints. Supports setting a Canvas Goal, adding cards (with local `ref` aliases so groups, links, and quadrant scores wire up in one call), creating groups, adding labeled links, importing Markdown lists/docs, and creating a 2D Quadrant Saved View - all with guaranteed zero spatial overlaps. Example: {\"path\":\"plan.semcanvas\",\"goal\":\"Compare auth options\",\"addCards\":[{\"ref\":\"a\",\"title\":\"JWT\",\"summary\":\"Fast edge checks.\",\"text\":\"15m TTL.\",\"accent\":\"teal\",\"role\":\"Option\"}],\"addGroups\":[{\"label\":\"Options\",\"cardIds\":[\"a\"]}],\"layout\":\"groups\"}.",
         "tags": [
           "semantic-canvas",
           "canvas",
@@ -371,6 +372,14 @@
             "openInEditor": {
               "type": "boolean",
               "description": "Whether to open the newly created canvas in VS Code immediately (default true)."
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Must be true to overwrite an existing .semcanvas file (default false)."
+            },
+            "returnDigest": {
+              "type": "boolean",
+              "description": "When true, include the compact semantic digest in the response (default false)."
             }
           }
         }
@@ -668,6 +677,42 @@
                 "tidy",
                 "groups"
               ]
+            },
+            "returnDigest": {
+              "type": "boolean",
+              "description": "When true, include the updated compact semantic digest in the response (default false)."
+            }
+          }
+        }
+      },
+      {
+        "name": "semcanvas_validate",
+        "displayName": "Validate Semantic Canvas",
+        "toolReferenceName": "semcanvasValidate",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(checklist)",
+        "userDescription": "Validate Schema v2 integrity and run blind-agent quality checks on a .semcanvas board.",
+        "modelDescription": "Validate the active or specified .semcanvas board for Schema v2 integrity (overlaps, dangling edges/groups/views, non-integer coordinates) and blind-agent quality lint warnings (missing Canvas Goal, empty titles, missing Summary tier sentences, duplicate titles, unstructured boards). Pass fix:true to auto-resolve overlaps and rewrite canonical JSON.",
+        "tags": [
+          "semantic-canvas",
+          "canvas",
+          "validate",
+          "lint"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Optional workspace-relative path to a .semcanvas file. Omit to validate the active canvas."
+            },
+            "lint": {
+              "type": "boolean",
+              "description": "Include blind-agent quality lint warnings (default true)."
+            },
+            "fix": {
+              "type": "boolean",
+              "description": "Auto-resolve spatial overlaps and rewrite canonical Schema v2 JSON (default false)."
             }
           }
         }
@@ -809,7 +854,7 @@
             {
               "id": "curious-9yo",
               "label": "Curious 9-Year-Old",
-              "prompt": "Adopt the analytical habit of a relentlessly curious 9-year-old asking \"why does that have to be true?\" repeatedly. Strip away sophistication, jargon, and inherited conventions to expose the root cause, deeper purpose, or shaky foundation underneath. Write in clear, grounded prose — never talk like a cartoon child.",
+              "prompt": "Adopt the analytical habit of a relentlessly curious 9-year-old asking \"why does that have to be true?\" repeatedly. Strip away sophistication, jargon, and inherited conventions to expose the root cause, deeper purpose, or shaky foundation underneath. Write in clear, grounded prose - never talk like a cartoon child.",
               "bestFor": "Uncovering first principles, root causes, and shaky assumptions"
             },
             {
@@ -896,8 +941,11 @@
     "test:host": "node --test dist/test/host.test.js",
     "test:webview": "node test/webview.test.mjs",
     "test:web": "node test/web.test.mjs",
+    "qa:static": "node scripts/qa-static.mjs",
+    "qa:visual": "node scripts/qa-visual.mjs",
+    "qa:package": "node scripts/qa-package.mjs",
     "test": "npm run build && npm run typecheck && npm run test:unit && npm run test:host && npm run test:webview && npm run test:web",
-    "package": "npm run build && npx @vscode/vsce package"
+    "package": "npm run build && node -e \"require('node:fs').mkdirSync('dist/vsix', { recursive: true })\" && npx @vscode/vsce package --out dist/vsix"
   },
   "dependencies": {
     "preact": "^10.25.4"

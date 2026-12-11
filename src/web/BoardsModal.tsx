@@ -223,7 +223,7 @@ export function BoardsModal({
               title="Install Semantic Canvas as a local offline-capable app on your device"
               onClick={onInstallPwa}
             >
-              <Icon name="save" size={14} /> Install local app
+              <Icon name="download" size={14} /> Install local app
             </button>
           )}
         </div>

@@ -17,6 +17,8 @@ const MIME_TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 function startStaticServer(rootDir) {
@@ -251,11 +253,13 @@ async function run() {
       'Switching back to Demo mode should update host config'
     );
 
-    // 6. Export Interactive Single-File HTML and verify offline read-only viewer!
+    // 6. Export Interactive Single-File HTML via HtmlExportModal and verify offline read-only viewer!
     await page.click('#more-menu-btn');
+    await page.click('[data-exp="html"]');
+    await page.waitForSelector('#html-export-dialog[open]', { timeout: 5000 });
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.click('[data-exp="html"]'),
+      page.click('[data-html-export-go="1"]'),
     ]);
     const suggestedName = download.suggestedFilename();
     assert.ok(suggestedName.endsWith('.html'), `Expected .html download, got ${suggestedName}`);
@@ -835,6 +839,148 @@ async function run() {
       `Mobile Visual Guide must fit 390x844 cleanly with 7 sections (got ${JSON.stringify(mobileVg)})`
     );
     await mobilePage.click('[data-vg-ok="1"]');
+
+    // v0.2.10: Enterprise trust & agent discoverability assets + clean static fallback removal
+    assert.equal(
+      await page.locator('.sc-static-fallback').count(),
+      0,
+      'Pre-rendered static HTML fallback should be cleanly removed on Preact mount'
+    );
+    const trustChecks = [
+      ['/privacy.html', 'Privacy Policy'],
+      ['/robots.txt', 'Sitemap: https://semcanvas.com/sitemap.xml'],
+      ['/sitemap.xml', 'https://semcanvas.com/privacy.html'],
+      ['/.well-known/security.txt', 'https://semcanvas.com/.well-known/security.txt'],
+      ['/llms.txt', 'semcanvas_create'],
+      ['/schema-v2.json', '"schemaVersion"'],
+    ];
+    for (const [assetPath, expectedText] of trustChecks) {
+      const resp = await page.request.get(`${baseUrl}${assetPath}`);
+      assert.equal(resp.status(), 200, `Expected HTTP 200 for ${assetPath}`);
+      const body = await resp.text();
+      assert.ok(body.includes(expectedText), `Expected "${expectedText}" in ${assetPath}`);
+    }
+
+    // v0.3.0: Pro License modal, Custom Personas, Playbooks, Presentation Mode & Encrypted HTML Preview
+    await page.click('#more-menu-btn');
+    await page.click('[data-menu-pro="1"]');
+    await page.waitForSelector('#pro-license-dialog[open]', { timeout: 5000 });
+    await page.fill('[data-pro-key-input="1"]', 'INVALID-KEY');
+    await page.click('[data-pro-activate="1"]');
+    await page.waitForSelector('[data-pro-error="1"]', { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+
+    // Create 1 free Personal Persona and confirm it appears in LensPicker
+    await page.click('#more-menu-btn');
+    await page.click('[data-menu-personas="1"]');
+    await page.waitForSelector('#personas-dialog[open]', { timeout: 5000 });
+    await page.fill('[data-persona-name="1"]', 'VP of Finance');
+    await page.fill('[data-persona-desc="1"]', 'Focuses on unit economics and payback period.');
+    await page.click('[data-persona-add="1"]');
+    await page.waitForSelector('[data-persona-item]', { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+
+    // Open Presentation Mode (auto-builds stops) and step forward/exit
+    await page.click('#more-menu-btn');
+    await page.click('[data-menu-present="1"]');
+    await page.waitForSelector('#presentation-bar', { timeout: 5000 });
+    const countBefore = await page.locator('[data-present-count="1"]').innerText();
+    assert.ok(countBefore.includes('Stop 1 /'), `Expected Stop 1 / N, got ${countBefore}`);
+    await page.click('[data-present-next="1"]');
+    await page.waitForTimeout(120);
+    const countAfter = await page.locator('[data-present-count="1"]').innerText();
+    assert.ok(countAfter.includes('Stop 2 /'), `Expected Stop 2 / N, got ${countAfter}`);
+    await page.click('[data-present-exit="1"]');
+    await page.waitForTimeout(80);
+
+    // Export Watermarked Pro Preview + AES-GCM Password-Protected Interactive HTML and decrypt offline!
+    await page.click('#more-menu-btn');
+    await page.click('[data-exp="html"]');
+    await page.waitForSelector('#html-export-dialog[open]', { timeout: 5000 });
+    await page.click('[data-html-pro-preview="1"] input');
+    await page.fill('[data-html-password="1"]', 'testpass123');
+    const [encDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('[data-html-export-go="1"]'),
+    ]);
+    const encHtmlPath = path.join(os.tmpdir(), `semcanvas-enc-e2e-${Date.now()}.html`);
+    await encDownload.saveAs(encHtmlPath);
+    const encHtmlRaw = fs.readFileSync(encHtmlPath, 'utf8');
+    assert.ok(encHtmlRaw.includes('id="semcanvas-encrypted"'), 'Exported HTML should contain encrypted envelope');
+
+    const encContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const encPage = await encContext.newPage();
+    await encPage.route('**/*', route => {
+      const reqUrl = route.request().url();
+      if (reqUrl.startsWith('file://') || reqUrl.startsWith('data:')) return route.continue();
+      return route.abort();
+    });
+    await encPage.goto(`file://${encHtmlPath}`, { waitUntil: 'load' });
+    await encPage.waitForSelector('[data-encrypted-gate="1"]', { timeout: 5000 });
+    await encPage.fill('[data-unlock-password="1"]', 'wrong-pass');
+    await encPage.click('[data-unlock-submit="1"]');
+    await encPage.waitForSelector('[data-unlock-error="1"]', { timeout: 5000 });
+    await encPage.fill('[data-unlock-password="1"]', 'testpass123');
+    await encPage.click('[data-unlock-submit="1"]');
+    await encPage.waitForSelector('#viewer-title-pill', { timeout: 8000 });
+    assert.ok((await encPage.locator('.card').count()) >= 1, 'Decrypted HTML should render canvas cards');
+    assert.equal(await encPage.locator('[data-pro-preview-banner="1"]').count(), 1, 'Watermarked Pro Preview banner should render');
+    assert.equal(await encPage.locator('[data-viewer-present="1"]').count(), 1, 'Exported HTML should show Play Walkthrough button');
+    await encContext.close();
+    fs.unlinkSync(encHtmlPath);
+
+    // 13. Browser PWA Install Recommendation: top-bar Install pill, guide dialog, beforeinstallprompt & mobile strip
+    await page.waitForSelector('#install-app-btn', { timeout: 5000 });
+    await page.click('#install-app-btn');
+    await page.waitForSelector('#install-app-dialog[open]', { timeout: 5000 });
+    const installTitle = await page.locator('#sc-install-title').innerText();
+    assert.ok(installTitle.includes('Install Semantic Canvas'), `Expected install dialog title, got ${installTitle}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+    assert.equal(await page.locator('#install-app-dialog[open]').count(), 0, 'Install dialog should close on Escape');
+
+    // Synthetic beforeinstallprompt should invoke native prompt() and auto-hide button when accepted
+    const promptCalled = await page.evaluate(async () => {
+      let called = false;
+      const evt = new Event('beforeinstallprompt', { cancelable: true });
+      Object.defineProperty(evt, 'prompt', {
+        value: async () => {
+          called = true;
+        },
+      });
+      Object.defineProperty(evt, 'userChoice', {
+        value: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+      });
+      window.dispatchEvent(evt);
+      document.getElementById('install-app-btn')?.click();
+      await new Promise(r => setTimeout(r, 80));
+      return called;
+    });
+    assert.equal(promptCalled, true, 'Clicking #install-app-btn should invoke captured beforeinstallprompt.prompt()');
+    assert.equal(
+      await page.locator('#install-app-btn').count(),
+      0,
+      'Install button should auto-hide once PWA installation is accepted'
+    );
+
+    // Mobile slim install strip renders cleanly with zero overflow and persists dismissal
+    await mobilePage.waitForSelector('[data-install-strip="1"]', { timeout: 5000 });
+    const mobileStripOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    assert.ok(mobileStripOverflow <= 2, `Mobile install strip caused horizontal overflow: +${mobileStripOverflow}px`);
+    await mobilePage.click('[data-install-strip-dismiss="1"]');
+    await mobilePage.waitForTimeout(60);
+    assert.equal(await mobilePage.locator('[data-install-strip="1"]').count(), 0, 'Mobile install strip should dismiss on click');
+    await mobilePage.reload({ waitUntil: 'networkidle' });
+    await mobilePage.waitForTimeout(150);
+    assert.equal(
+      await mobilePage.locator('[data-install-strip="1"]').count(),
+      0,
+      'Dismissed mobile install strip should stay hidden after reload'
+    );
 
     assert.deepEqual(mobileErrors, [], `Unexpected mobile errors: ${mobileErrors.join('; ')}`);
     assert.deepEqual(errors, [], `Unexpected web app errors: ${errors.join('; ')}`);

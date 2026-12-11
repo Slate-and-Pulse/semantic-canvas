@@ -1,3 +1,5 @@
+import { CustomPersona, normalizePersonaList } from './personas';
+
 export const SCHEMA_VERSION = 2 as const;
 
 export type CardKind =
@@ -230,6 +232,19 @@ export interface HistoryEntry {
   snapshot: HistorySnapshot;
 }
 
+export type PresentationTargetType = 'overview' | 'card' | 'group' | 'view';
+export type PresentationZoomTier = 'abstract' | 'summary' | 'detail';
+
+export interface PresentationStop {
+  id: string;
+  title: string;
+  targetType: PresentationTargetType;
+  targetId?: string;
+  viewId?: string;
+  zoomTier?: PresentationZoomTier;
+  note?: string;
+}
+
 export interface CanvasDocument {
   schemaVersion: typeof SCHEMA_VERSION;
   canvasId: string;
@@ -239,6 +254,8 @@ export interface CanvasDocument {
   edges: Edge[];
   views?: CanvasView[];
   activeViewId?: string;
+  boardLenses?: CustomPersona[];
+  presentationStops?: PresentationStop[];
   history: HistoryEntry[];
 }
 
@@ -653,6 +670,18 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
         ? views[0].id
         : undefined;
 
+  const boardLenses = Array.isArray(obj.boardLenses)
+    ? normalizePersonaList(obj.boardLenses, 'board').map(p => ({ ...p, scope: 'board' as const }))
+    : undefined;
+  const presentationStops = Array.isArray(obj.presentationStops)
+    ? normalizePresentationStops(
+        obj.presentationStops,
+        seenCardIds,
+        validGroupIds,
+        new Set((views || []).map(v => v.id))
+      )
+    : undefined;
+
   return {
     ok: true,
     doc: {
@@ -663,10 +692,129 @@ export function parseCanvasDocument(raw: string): ParseDocumentResult {
       groups,
       edges,
       ...(views && views.length > 0 ? { views, activeViewId } : {}),
+      ...(boardLenses && boardLenses.length > 0 ? { boardLenses } : {}),
+      ...(presentationStops && presentationStops.length > 0 ? { presentationStops } : {}),
       history,
     },
     ...(warnings.length > 0 ? { warnings } : {}),
   };
+}
+
+function normalizePresentationStops(
+  raw: unknown,
+  validCardIds: Set<string>,
+  validGroupIds: Set<string>,
+  validViewIds: Set<string>
+): PresentationStop[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: PresentationStop[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    const id =
+      typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 64) : generateId('stop');
+    if (seen.has(id)) continue;
+    const targetType: PresentationTargetType =
+      r.targetType === 'card' ||
+      r.targetType === 'group' ||
+      r.targetType === 'view' ||
+      r.targetType === 'overview'
+        ? r.targetType
+        : 'overview';
+    const targetId = typeof r.targetId === 'string' && r.targetId.trim() ? r.targetId.trim() : undefined;
+    if (targetType === 'card' && (!targetId || !validCardIds.has(targetId))) continue;
+    if (targetType === 'group' && (!targetId || !validGroupIds.has(targetId))) continue;
+    if (targetType === 'view' && targetId && validViewIds.size > 0 && !validViewIds.has(targetId)) {
+      continue;
+    }
+    const viewId =
+      typeof r.viewId === 'string' && r.viewId.trim() && (validViewIds.size === 0 || validViewIds.has(r.viewId.trim()))
+        ? r.viewId.trim()
+        : undefined;
+    const zoomTier: PresentationZoomTier | undefined =
+      r.zoomTier === 'abstract' || r.zoomTier === 'summary' || r.zoomTier === 'detail'
+        ? r.zoomTier
+        : undefined;
+    const title =
+      typeof r.title === 'string' && r.title.trim() ? r.title.trim().slice(0, 80) : 'Walkthrough Stop';
+    const note =
+      typeof r.note === 'string' && r.note.trim() ? r.note.trim().slice(0, 280) : undefined;
+    seen.add(id);
+    out.push({
+      id,
+      title,
+      targetType,
+      ...(targetId ? { targetId } : {}),
+      ...(viewId ? { viewId } : {}),
+      ...(zoomTier ? { zoomTier } : {}),
+      ...(note ? { note } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Auto-generates an executive walkthrough path across the current board:
+ * Overview -> Themes/Groups (or key cards) -> Saved 2D Quadrants / Axes.
+ */
+export function buildAutoPresentationStops(doc: CanvasDocument): PresentationStop[] {
+  const stops: PresentationStop[] = [];
+  const defaultViewId = doc.views?.[0]?.id;
+  stops.push({
+    id: generateId('stop'),
+    title: 'Big Picture Overview',
+    targetType: 'overview',
+    ...(defaultViewId ? { viewId: defaultViewId } : {}),
+    zoomTier: 'abstract',
+    ...(doc.goal ? { note: doc.goal.slice(0, 220) } : {}),
+  });
+
+  if (doc.groups.length > 0) {
+    for (const g of doc.groups.slice(0, 6)) {
+      stops.push({
+        id: generateId('stop'),
+        title: g.label,
+        targetType: 'group',
+        targetId: g.id,
+        ...(defaultViewId ? { viewId: defaultViewId } : {}),
+        zoomTier: 'summary',
+        ...(g.overview ? { note: g.overview.slice(0, 220) } : {}),
+      });
+    }
+  } else {
+    for (const c of doc.cards.slice(0, 5)) {
+      stops.push({
+        id: generateId('stop'),
+        title: c.title || 'Card',
+        targetType: 'card',
+        targetId: c.id,
+        ...(defaultViewId ? { viewId: defaultViewId } : {}),
+        zoomTier: 'detail',
+        ...(c.summary ? { note: c.summary.slice(0, 220) } : {}),
+      });
+    }
+  }
+
+  for (const v of doc.views || []) {
+    if (v.kind === 'quadrant' || v.kind === 'axis') {
+      stops.push({
+        id: generateId('stop'),
+        title: v.name,
+        targetType: 'view',
+        targetId: v.id,
+        viewId: v.id,
+        zoomTier: 'summary',
+        note: v.quadrant
+          ? `${v.quadrant.xLow} -> ${v.quadrant.xHigh} vs ${v.quadrant.yLow} -> ${v.quadrant.yHigh}`
+          : v.axis
+            ? `${v.axis.low} <-> ${v.axis.high}`
+            : undefined,
+      });
+    }
+  }
+
+  return stops;
 }
 
 function normalizeAxisVisual(a: unknown): AxisVisualData | null {
@@ -883,6 +1031,18 @@ export function serializeCanvas(doc: CanvasDocument): string {
       cleanViews![0].kind !== 'freeform' ||
       cleanViews![0].name !== 'Concept Map');
 
+  const cleanBoardLenses = Array.isArray(doc.boardLenses)
+    ? normalizePersonaList(doc.boardLenses, 'board').map(p => ({ ...p, scope: 'board' as const }))
+    : [];
+  const cleanStops = Array.isArray(doc.presentationStops)
+    ? normalizePresentationStops(
+        doc.presentationStops,
+        activeCardIds,
+        new Set(cleanGroups.map(g => g.id)),
+        new Set((cleanViews || []).map(v => v.id))
+      )
+    : [];
+
   const cleanGoal = doc.goal?.trim().slice(0, 600);
   const out: CanvasDocument = {
     schemaVersion: SCHEMA_VERSION,
@@ -899,6 +1059,8 @@ export function serializeCanvas(doc: CanvasDocument): string {
             : cleanViews[0].id,
         }
       : {}),
+    ...(cleanBoardLenses.length > 0 ? { boardLenses: cleanBoardLenses } : {}),
+    ...(cleanStops.length > 0 ? { presentationStops: cleanStops } : {}),
     history: doc.history,
   };
   return JSON.stringify(out, null, 2) + '\n';

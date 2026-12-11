@@ -41,7 +41,7 @@ jobs:
           PKG_VERSION=$(node -p "require('./package.json').version")
           TAG="v${PKG_VERSION}"
           echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
-          echo "vsix_file=semantic-canvas-${PKG_VERSION}.vsix" >> "$GITHUB_OUTPUT"
+          echo "vsix_file=dist/vsix/semantic-canvas-${PKG_VERSION}.vsix" >> "$GITHUB_OUTPUT"
 
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             if [[ "${GITHUB_REF_NAME}" != "${TAG}" ]]; then
@@ -99,14 +99,20 @@ jobs:
       - name: Run full verification suite
         run: npm test
 
+      - name: QA static & policy gate
+        run: npm run qa:static
+
       - name: Package VSIX
         run: npm run package
+
+      - name: QA package & MCP artifact gate
+        run: npm run qa:package -- --require-vsix
 
       - name: Upload verified VSIX
         uses: actions/upload-artifact@v4
         with:
           name: release-vsix-${{ needs.check-release.outputs.version }}
-          path: semantic-canvas-${{ needs.check-release.outputs.version }}.vsix
+          path: ${{ needs.check-release.outputs.vsix_file }}
           retention-days: 30
 
   publish:
@@ -140,7 +146,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: release-vsix-${{ needs.verify-and-package.outputs.version }}
-          path: .
+          path: dist/vsix
 
       - name: Extract release notes from CHANGELOG.md
         id: notes

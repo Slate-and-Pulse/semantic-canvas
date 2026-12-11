@@ -180,5 +180,5 @@ npm install
 npm run build        # Bundle extension host + Preact webview via esbuild
 npm run typecheck    # Strict TypeScript check (tsc --noEmit)
 npm test             # Build + typecheck + unit + host + Playwright webview suite
-npm run package      # Build a distributable .vsix package
+npm run package      # Build a distributable .vsix package in dist/vsix/
 ```

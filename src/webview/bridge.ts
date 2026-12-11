@@ -1,3 +1,4 @@
+import { LicenseVerificationResult } from '../shared/license';
 import { repairJsonPrompt } from '../shared/prompts';
 import {
   HostKind,
@@ -78,6 +79,7 @@ const pendingLlm = new Map<
     info: QueueJobInfo;
   }
 >();
+const pendingLicense = new Map<number, (result: LicenseVerificationResult) => void>();
 const listeners = new Set<(msg: HostToWebviewMessage) => void>();
 const queueListeners = new Set<(state: { running: QueueJobInfo[]; queued: QueueJobInfo[] }) => void>();
 let lastHostQueueSnapshot: { running: QueueJobInfo[]; queued: QueueJobInfo[] } | null = null;
@@ -98,6 +100,15 @@ function handleIncomingHostMessage(msg: HostToWebviewMessage): void {
   if (msg.type === 'queueState') {
     lastHostQueueSnapshot = { running: msg.running || [], queued: msg.queued || [] };
     notifyQueueListeners();
+    return;
+  }
+
+  if (msg.type === 'proLicenseResult') {
+    const resolve = pendingLicense.get(msg.id);
+    if (resolve) {
+      pendingLicense.delete(msg.id);
+      resolve(msg.result);
+    }
     return;
   }
 
@@ -256,6 +267,22 @@ export interface SavedViewState {
   S: number;
   PX: number;
   PY: number;
+}
+
+export function requestValidateProLicense(key: string): Promise<LicenseVerificationResult> {
+  const id = ++requestCounter;
+  return new Promise<LicenseVerificationResult>(resolve => {
+    const timer = window.setTimeout(() => {
+      if (pendingLicense.delete(id)) {
+        resolve({ valid: false, reason: 'License validation timed out.' });
+      }
+    }, 15000);
+    pendingLicense.set(id, result => {
+      window.clearTimeout(timer);
+      resolve(result);
+    });
+    postToHost({ type: 'validateProLicense', id, key });
+  });
 }
 
 export function loadSavedViewState(): SavedViewState | null {

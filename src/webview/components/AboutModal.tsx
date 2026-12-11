@@ -12,7 +12,7 @@ export interface AboutModalProps {
 
 declare const __APP_VERSION__: string | undefined;
 
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.9';
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.0';
 
 export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: AboutModalProps) {
   const isTouchDevice =
@@ -120,6 +120,13 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
         </details>
 
         <div class="import-sheet-footer">
+          <a
+            class="btn-ghost"
+            id="about-contact-link"
+            href="mailto:contact@semcanvas.com"
+          >
+            contact@semcanvas.com
+          </a>
           <a
             class="btn-ghost"
             id="about-feedback-link"

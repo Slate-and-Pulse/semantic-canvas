@@ -61,6 +61,7 @@ const ICON_PATHS = {
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   external: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3',
+  download: 'M12 3v12m-5-4 5 5 5-5M5 20h14',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

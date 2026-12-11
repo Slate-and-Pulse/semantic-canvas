@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://semcanvas.com/schema-v2.json",
+  "title": "Semantic Canvas Document (Schema v2)",
+  "description": "Deterministic, Git-friendly spatial thinking board format used by Semantic Canvas Web PWA, VS Code / Open VSX extension, CLI, and stdio MCP server.",
+  "type": "object",
+  "required": ["schemaVersion", "canvasId", "cards", "groups", "edges"],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "canvasId": {
+      "type": "string",
+      "description": "Stable canvas identifier."
+    },
+    "goal": {
+      "type": "string",
+      "description": "Optional Canvas Goal / grounding context statement."
+    },
+    "activeViewId": {
+      "type": "string",
+      "description": "ID of the currently active Saved Spatial View."
+    },
+    "views": {
+      "type": "array",
+      "description": "Saved Spatial Views (Concept Map, 2D Quadrants, 1D Axes) sharing card prose with independent coordinates.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "kind", "positions"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "kind": { "type": "string", "enum": ["freeform", "quadrant", "axis", "theme"] },
+          "positions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "integer" },
+                "y": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "x", "y", "title", "summary", "parts"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["note", "merged", "synthesis", "bridge", "distilled", "unfolded", "lens", "stress_test"] },
+          "x": { "type": "integer" },
+          "y": { "type": "integer" },
+          "width": { "type": "integer", "minimum": 220, "maximum": 720 },
+          "groupId": { "type": ["string", "null"] },
+          "title": { "type": "string", "description": "Short 2-5 word Abstract zoom title." },
+          "summary": { "type": "string", "description": "One standalone sentence for Summary zoom." },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "text"],
+              "properties": {
+                "id": { "type": "string" },
+                "text": { "type": "string", "description": "Full Markdown prose shown at Detail zoom." }
+              }
+            }
+          },
+          "attributes": {
+            "type": "object",
+            "properties": {
+              "accent": { "type": "string", "enum": ["blue", "teal", "amber", "rose", "purple"] },
+              "role": { "type": "string", "maxLength": 40 }
+            }
+          }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "kind", "cardIds"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "kind": { "type": "string", "enum": ["theme", "import", "manual", "unfold"] },
+          "overview": { "type": "string" },
+          "cardIds": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "from", "to", "kind"],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "kind": { "type": "string", "enum": ["manual", "bridge", "unfold", "lens", "stress_test", "pull_out", "import_hierarchy"] },
+          "style": { "type": "string", "enum": ["solid", "dashed"] },
+          "label": { "type": "string" }
+        }
+      }
+    }
+  }
+}
