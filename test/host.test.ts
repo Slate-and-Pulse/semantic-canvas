@@ -810,4 +810,124 @@ describe('extension host', () => {
     assert.ok(savedHtml.includes('data:image/png;base64,'));
     assert.ok(savedHtml.includes('Architecture Review'));
   });
+
+  it('registers semcanvas_validate, enforces overwrite guard, and rejects unknown agent fields (v0.2.10)', async () => {
+    assert.ok(state.tools.semcanvas_validate, 'semcanvas_validate LM tool should be registered');
+
+    // Create refuses to overwrite an already-existing file unless overwrite:true
+    await assert.rejects(
+      () =>
+        state.tools.semcanvas_create.invoke({
+          input: { path: 'design.semcanvas', goal: 'Accidental clobber' },
+        }),
+      /already exists/
+    );
+
+    // Strict validation catches typo field names with actionable suggestions
+    await assert.rejects(
+      () =>
+        state.tools.semcanvas_edit.invoke({
+          input: { path: 'design.semcanvas', cards: [{ title: 'Oops' }] },
+        }),
+      /did you mean "addCards"/
+    );
+
+    // Validate returns structured valid/issues report
+    const valRes = await state.tools.semcanvas_validate.invoke({
+      input: { path: 'design.semcanvas', lint: true },
+    });
+    const parsed = JSON.parse(valRes.content[0].value);
+    assert.equal(parsed.valid, true);
+    assert.equal(parsed.errorCount, 0);
+  });
+
+  it('proxies Polar Pro license validation, persists Pro state in globalState, and exports encrypted HTML (v0.3.0)', async () => {
+    const globalMap = new Map<string, unknown>();
+    const fakeGlobalState = {
+      get: <T,>(k: string) => globalMap.get(k) as T | undefined,
+      update: async (k: string, v: unknown) => {
+        if (v === undefined) globalMap.delete(k);
+        else globalMap.set(k, v);
+      },
+      keys: () => [...globalMap.keys()],
+    };
+    ext._test.initGlobalState(fakeGlobalState as never);
+
+    // 1. Polar validation proxy via extension host (webview CSP stays offline!)
+    const prevFetch = global.fetch;
+    global.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          status: 'granted',
+          display_key: 'SC-HOST-777',
+          limit_activations: 5,
+          created_at: '2026-12-11T00:00:00Z',
+          customer: { name: 'VS Code Pro User' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )) as unknown as typeof fetch;
+
+    ed.posted.length = 0;
+    await ed.send({ type: 'validateProLicense', id: 42, key: 'SC-HOST-777' });
+    global.fetch = prevFetch;
+
+    const valMsg = ed.posted.find(m => m.type === 'proLicenseResult') as
+      | { id: number; result: { valid: boolean; payload?: { id: string; tier: string; seats: number; issuedAt: string; v: 1 } } }
+      | undefined;
+    assert.equal(valMsg?.id, 42);
+    assert.equal(valMsg?.result.valid, true);
+    assert.equal(valMsg?.result.payload?.id, 'SC-HOST-777');
+
+    // 2. Persist Pro license, personal personas, and brand kits in globalState
+    ed.posted.length = 0;
+    await ed.send({
+      type: 'saveProLicense',
+      key: 'SC-HOST-777',
+      payload: valMsg!.result.payload!,
+    });
+    await ed.send({
+      type: 'savePersonalPersonas',
+      personas: [
+        {
+          id: 'pers_cfo',
+          name: 'CFO',
+          description: 'Asks for ROI.',
+          mode: 'challenge',
+          scope: 'personal',
+        },
+      ],
+    });
+    const cfgMsg = [...ed.posted].reverse().find(m => m.type === 'config') as
+      | { config: { proLicense?: { id: string }; personalPersonas?: { name: string }[] } }
+      | undefined;
+    assert.equal(cfgMsg?.config.proLicense?.id, 'SC-HOST-777');
+    assert.equal(cfgMsg?.config.personalPersonas?.[0]?.name, 'CFO');
+
+    // 3. Export AES-GCM password-protected HTML via host
+    const viewerJsUri = Uri.joinPath(ctx.extensionUri, 'dist', 'viewer.js');
+    const viewerCssUri = Uri.joinPath(ctx.extensionUri, 'dist', 'canvas.css');
+    state.virtualFs.set(viewerJsUri.toString(), new TextEncoder().encode('window.__V__=1;'));
+    state.virtualFs.set(viewerCssUri.toString(), new TextEncoder().encode('body{}'));
+    await ed.send({
+      type: 'exportHtml',
+      text: JSON.stringify({
+        schemaVersion: 2,
+        canvasId: 'cv_secret',
+        goal: 'Secret Acquisition Plan',
+        cards: [],
+        groups: [],
+        edges: [],
+        history: [],
+      }),
+      title: 'Encrypted Board',
+      theme: 'midnight-slate',
+      password: 'secret-passphrase',
+    });
+    const encUri = Uri.joinPath(Uri.parse('file://ws'), 'encrypted-board.html');
+    const encHtml = new TextDecoder().decode(state.virtualFs.get(encUri.toString())!);
+    assert.ok(encHtml.includes('id="semcanvas-encrypted"'));
+    assert.equal(encHtml.includes('Secret Acquisition Plan'), false);
+
+    ext._test.initGlobalState(null);
+  });
 });

@@ -97,6 +97,12 @@ export interface TopToolbarProps {
   onConfigureProvider: () => void;
   onSelectTheme: (theme: ThemeId) => void;
   onWebAction?: (action: WebShellAction) => void;
+  hasPresentationStops?: boolean;
+  presenting?: boolean;
+  onOpenPlaybooks?: () => void;
+  onOpenPersonas?: () => void;
+  onTogglePresent?: () => void;
+  onOpenPro?: () => void;
 }
 
 export function TopToolbar({
@@ -146,6 +152,12 @@ export function TopToolbar({
   onConfigureProvider,
   onSelectTheme,
   onWebAction,
+  hasPresentationStops,
+  presenting,
+  onOpenPlaybooks,
+  onOpenPersonas,
+  onTogglePresent,
+  onOpenPro,
 }: TopToolbarProps) {
   const trimmedGoal = goalText.trim();
   const activeTheme = normalizeThemeId(hostConfig.theme);
@@ -198,6 +210,17 @@ export function TopToolbar({
             <span class="viewer-title-text">{hostConfig.boardTitle || 'Semantic Canvas'}</span>
             <span class="viewer-ro-badge">Read-only</span>
           </div>
+        )}
+        {isViewer && hasPresentationStops && onTogglePresent && (
+          <button
+            type="button"
+            class={presenting ? 'active-top-btn' : undefined}
+            data-viewer-present="1"
+            title="Play guided walkthrough"
+            onClick={onTogglePresent}
+          >
+            {presenting ? 'Exit Walkthrough' : 'Play Walkthrough'}
+          </button>
         )}
         {!isViewer && (
           <div class="mode-switch" role="tablist" aria-label="Canvas mode">
@@ -387,6 +410,20 @@ export function TopToolbar({
             Try semcanvas.com ↗
           </a>
         )}
+        {isWeb && hostConfig.canInstallPwa && onWebAction && (
+          <button
+            id="install-app-btn"
+            type="button"
+            class="install-app-btn"
+            aria-label="Install Semantic Canvas app"
+            title="Install Semantic Canvas locally for offline desktop or home-screen use"
+            data-install-app-btn="1"
+            onClick={() => onWebAction('installPwa')}
+          >
+            <Icon name="download" size={14} />
+            <span class="install-app-label">Install</span>
+          </button>
+        )}
         <div class="bar-sep" role="separator" aria-orientation="vertical" />
         {!isViewer && (
           <button
@@ -502,6 +539,49 @@ export function TopToolbar({
             </button>
           </div>
 
+          {!isViewer && (onOpenPlaybooks || onOpenPersonas || onTogglePresent) && (
+            <>
+              <div class="cm-section-hd">Workflows &amp; Present</div>
+              <div class="cm-list">
+                {onOpenPlaybooks && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="cm-item"
+                    data-menu-playbooks="1"
+                    disabled={isEmptyCanvas}
+                    onClick={onOpenPlaybooks}
+                  >
+                    <Icon name="sparkle" /> Playbooks (Multi-Step AI)...
+                  </button>
+                )}
+                {onOpenPersonas && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="cm-item"
+                    data-menu-personas="1"
+                    onClick={onOpenPersonas}
+                  >
+                    <Icon name="lens" /> My Personas...
+                  </button>
+                )}
+                {onTogglePresent && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="cm-item"
+                    data-menu-present="1"
+                    disabled={isEmptyCanvas}
+                    onClick={onTogglePresent}
+                  >
+                    <Icon name="quadrant" /> {presenting ? 'Exit Presentation Mode' : 'Present (Walkthrough)...'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
           {!isViewer && (
             <>
               <div class="cm-section-hd">AI Engine</div>
@@ -603,10 +683,25 @@ export function TopToolbar({
                     data-menu-install-pwa="1"
                     onClick={() => onWebAction('installPwa')}
                   >
-                    <Icon name="save" /> Install local app…
+                    <Icon name="download" /> Install local app…
                   </button>
                 )}
               </>
+            )}
+            {!isViewer && onOpenPro && (
+              <button
+                type="button"
+                role="menuitem"
+                class="cm-item"
+                data-menu-pro="1"
+                onClick={onOpenPro}
+              >
+                <Icon name="sparkle" />
+                <span>Semantic Canvas Pro</span>
+                <span class={hostConfig.proLicense ? 'sc-pro-pill-active' : 'sc-pro-tag'}>
+                  {hostConfig.proLicense ? 'Active' : 'PRO'}
+                </span>
+              </button>
             )}
             <button
               id="about-btn"

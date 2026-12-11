@@ -2,6 +2,50 @@
 
 All notable changes to **Semantic Canvas** are documented in this file.
 
+## [0.3.0] - 2026-12-11
+
+**Semantic Canvas Pro MVP**: zero-backend offline-capable licensing (Polar + Ed25519), One-Click Multi-Step Playbooks, Custom Stakeholder Personas ("My Personas" with automatic privacy stripping), White-Label Brand Kits & AES-GCM-256 Password-Protected Offline HTML exports, Watermarked Pro Preview ("Try Before You Buy"), and Presentation / Walkthrough Mode across Web PWA, VS Code / Open VSX, Interactive HTML Viewer, and CLI.
+
+### Added
+- **Unified Zero-Backend Pro Licensing (`src/shared/license.ts`, `scripts/mint-license.mjs`, `ProLicenseModal.tsx`):**
+  - Supports both **Polar built-in license keys (`SC-...`)** (validated once and cached locally so Pro continues working 100% offline) and **offline Ed25519 signed keys (`SC1.<payload>.<sig>`)** verified via Web Crypto `crypto.subtle`.
+  - Routes VS Code Polar validation through the extension host (`validateProLicense` / `proLicenseResult`) so the VS Code webview keeps its strict offline CSP, persisting licenses across sessions in `globalState` (VS Code) and `localStorage` (Web).
+- **One-Click Multi-Step Playbooks (`src/shared/playbooks.ts`, `PlaybooksModal.tsx`):**
+  - 4 transparent, undoable multi-step AI pipelines running 100% on the user's connected AI engine (Copilot, Gemini, OpenAI, Anthropic, OpenRouter, Ollama, or Demo mode) with live progress bar and Cancel support: **Messy Notes -> Priority Plan** (Free), **Proposal & Architecture Red-Team** (Pro), **Multi-Stakeholder Perspective Matrix** (Pro), and **Launch Readiness Check** (Pro).
+- **Custom Stakeholder Personas ("My Personas" & Board Personas - `src/shared/personas.ts`, `PersonasModal.tsx`):**
+  - Create custom reviewer/rewrite personas (`challenge`, `rewrite_for`, `voice`) with optional communication samples (`<writing_sample>` passive prompt tag).
+  - **Personal Personas** stay strictly on-device (1 free, unlimited in Pro) and automatically strip private profile descriptions and writing samples when persisting generated lens outputs into `.semcanvas` cards. **Board Personas** (`doc.boardLenses[]`, Pro) save deterministically inside `.semcanvas` for team sharing, with 1-click JSON export/import.
+- **White-Label Brand Kits & AES-GCM-256 Password-Protected Offline HTML (`src/shared/brandKits.ts`, `src/shared/htmlExport.ts`, `HtmlExportModal.tsx`, `src/web/viewerMain.tsx`):**
+  - Upgraded **Export Interactive HTML** into a native `<dialog>` studio with reusable **Saved Brand Kits** (`.semcanvas-kit.json`, custom logo, custom accent color, custom footer & CTA button, white-label attribution removal), **client-side PBKDF2-SHA256 + AES-GCM-256 encryption** (zero plaintext JSON in exported `.html`; decrypts 100% offline in any browser), and a **Watermarked Pro Preview** toggle for Free users.
+  - Added `--password` and `--brand-kit` flags to `semcanvas export-html` in the CLI.
+- **Presentation / Walkthrough Mode (`src/shared/schema.ts`, `PresentationBar.tsx`, `src/web/viewerMain.tsx`):**
+  - Added additive Schema v2 `presentationStops[]` with 1-click **Auto-Build** walkthrough generation (Overview -> Groups/Cards -> Saved 2D Views), manual `+ Stop` authoring, speaker notes, reorder/delete, smooth zoom-tier & view transitions, keyboard navigation (`ArrowLeft`/`ArrowRight`/`Space`/`Esc`), Full Screen toggle, and embedded **Play Walkthrough** playback inside exported Interactive HTML files (3 stops Free, unlimited in Pro).
+- **Browser Local PWA Install Prompt & Support Contact (`src/web/pwaInstall.ts`, `src/web/InstallAppDialog.tsx`, `TopToolbar.tsx`, `AboutModal.tsx`):**
+  - Added an accented **Install** pill in the browser top toolbar (collapsing to an icon on compact viewports), early `beforeinstallprompt` capture, tailored native `<dialog>` install guide for iOS Safari / desktop browsers, and a slim dismissible mobile install strip (all auto-hidden once running as an installed PWA).
+  - Added `contact@semcanvas.com` in the About modal, Privacy Policy, and `security.txt`.
+
+## [0.2.10] - 2026-12-11
+
+Pro-readiness hardening release: enterprise web filter & crawlability trust assets for `semcanvas.com`, zero-dependency stdio MCP server (`semcanvas mcp` + `server.json`), strict agent op validation & blind-agent quality linter (`semcanvas_validate`), CLI Interactive HTML export, and automated static/visual/package QA gates wired into CI.
+
+### Added
+- **Enterprise Web Filter & Agent Discoverability Assets (`src/web/` + `esbuild.config.mjs`):**
+  - Pre-rendered semantic HTML fallback inside `<div id="app">` in `src/web/index.html` (cleanly replaced via `root.replaceChildren()` on Preact mount) plus JSON-LD `SoftwareApplication` metadata and canonical link so corporate URL-categorization crawlers (Zscaler, FortiGuard, Palo Alto) see rich B2B productivity context without executing JavaScript.
+  - Added static trust & discovery pages: `/privacy.html`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, `/llms.txt`, and `/schema-v2.json`.
+  - Omitted `dist/web/web.js.map` (~1.5 MB) from production `--web-only` builds.
+- **Zero-Dependency Stdio MCP Server & Registry Manifest (`src/mcp/mcpServer.ts`, `src/cli/semcanvas.ts`, `server.json`, `.npmignore`):**
+  - Added `semcanvas mcp [--root <dir>]` exposing 5 tools (`semcanvas_read`, `semcanvas_create`, `semcanvas_edit`, `semcanvas_validate`, `semcanvas_export_markdown`), the `map_as_canvas` prompt, and `semcanvas://schema` + `semcanvas://quickstart` resources over JSON-RPC 2.0 stdio with strict workspace root confinement.
+  - Added `semcanvas export-html` CLI subcommand and optional one-shot `exportHtmlPath` on MCP `semcanvas_create` / `semcanvas_edit`.
+  - Added `server.json` for official MCP registries, `.npmignore` for clean npm CLI/MCP tarballs, and `"semantic-canvas"` alongside `"semcanvas"` in `package.json` `bin`.
+- **Strict Agent Validation & Blind-Agent Quality Linter (`src/shared/agentOps.ts`, `src/host/agentTools.ts`, `package.json`):**
+  - Added `validateAgentBatchOperations()` rejecting unknown fields with typo suggestions (e.g. `cards` -> `addCards`, `body` -> `text`, `color` -> `accent`, `source` -> `from`, `cardId` -> `id`) across VS Code LM tools, MCP, and CLI.
+  - Registered native VS Code tool `semcanvas_validate` (`#semcanvasValidate`) and CLI `validate --lint` checking Schema v2 integrity plus blind-agent quality warnings (missing Canvas Goal, empty or duplicate card titles, missing Summary tier sentences, dangling view refs, unstructured boards).
+  - Added `overwrite: true` guard on `semcanvas_create` (preventing accidental clobbers) and optional `returnDigest: true` on `semcanvas_create` / `semcanvas_edit`.
+- **Automated QA Gates in CI (`scripts/qa-static.mjs`, `scripts/qa-visual.mjs`, `scripts/qa-package.mjs`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`):**
+  - `npm run qa:static`: validates CSS custom properties across all 5 explicit themes, manifest version parity across 8 files, compiled bundle size ceilings, zero forbidden unsafe DOM sinks, zero em-dashes on public/CLI/MCP/skill surfaces, and enterprise trust assets.
+  - `npm run qa:visual`: captures standardized Playwright screenshots across desktop (`1360x860`), mobile (`390x844`), all 5 themes, and `/privacy.html` with overflow and zero-pageerror checks.
+  - `npm run qa:package`: validates VSIX archive entries, `npm pack --dry-run` tarball hygiene, and clean-directory CLI + stdio MCP smoke boot.
+
 ## [0.2.9] - 2026-12-03
 
 UX, ergonomics, mental-model clarity, and comprehensive documentation polish (zero new feature bloat): 7-part Schematic Visual Guide (both in-app and in `docs/`), consistent `Card` vocabulary, slimmed **Discover & Tidy** vs. **Arrange Mode** flow, subtle clickable AI status pill, interactive `Undo` & `Connect AI` toasts, Card Editor & keyboard ergonomics fixes, and a complete 6-guide user documentation suite.

@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ParsedUnfoldItem, splitSentences } from '../../shared/parsers';
+import { CustomPersona } from '../../shared/personas';
 import { Card, LensPreset, SemanticAccent, UnfoldMode } from '../../shared/schema';
 import { Icon } from '../icons';
 import { DEFAULT_CARD_WIDTH } from '../layout';
@@ -85,6 +86,9 @@ export interface CardViewProps {
   onDismissContinuation: (cardId: string) => void;
   onOpenThread: (cardId: string) => void;
   onApplyLens: (cardId: string, presetId: string | null, label: string, prompt: string) => void;
+  customPersonas?: CustomPersona[];
+  onApplyCustomPersona?: (cardId: string, persona: CustomPersona) => void;
+  onManagePersonas?: () => void;
   onSetActiveLensIndex: (cardId: string, idx: number) => void;
   onDetachLens: (cardId: string, lensIdx: number) => void;
   onToggleBranchCollapse: (cardId: string) => void;
@@ -507,9 +511,16 @@ export function CardView(props: CardViewProps) {
           {props.activeMenu === 'lens' && (
             <LensPicker
               presets={props.lensPresets}
+              customPersonas={props.customPersonas}
               onPick={(presetId, label, prompt) =>
                 props.onApplyLens(card.id, presetId, label, prompt)
               }
+              onPickCustomPersona={
+                props.onApplyCustomPersona
+                  ? p => props.onApplyCustomPersona!(card.id, p)
+                  : undefined
+              }
+              onManagePersonas={props.onManagePersonas}
               onClose={() => props.onToggleMenu(card.id, 'lens')}
             />
           )}

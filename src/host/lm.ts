@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
+import { BrandKit, normalizeBrandKitList } from '../shared/brandKits';
 import { runDemoPrompt } from '../shared/demoProvider';
+import { ProLicensePayload, isValidLicensePayload } from '../shared/license';
+import { CustomPersona, normalizePersonaList } from '../shared/personas';
 import {
   AUTO_FALLBACK_EXTERNAL_ORDER,
   EXTERNAL_PROVIDER_CATALOG,
@@ -18,9 +21,60 @@ import { ThemeId, normalizeThemeId } from '../shared/themes';
 export const DEMO_MODEL_FAMILY = 'demo';
 
 let secretStorage: vscode.SecretStorage | null = null;
+let globalStateStore: vscode.Memento | null = null;
+
+const GLOBAL_PRO_LICENSE_KEY = 'semanticCanvas.proLicense.v1';
+const GLOBAL_PERSONAL_PERSONAS_KEY = 'semanticCanvas.personalPersonas.v1';
+const GLOBAL_BRAND_KITS_KEY = 'semanticCanvas.brandKits.v1';
 
 export function initSecretStorage(secrets: vscode.SecretStorage | null): void {
   secretStorage = secrets;
+}
+
+export function initGlobalState(state: vscode.Memento | null): void {
+  globalStateStore = state;
+}
+
+export function getStoredProLicense(): ProLicensePayload | null {
+  if (!globalStateStore) return null;
+  const entry = globalStateStore.get<{ key?: string; payload?: unknown }>(GLOBAL_PRO_LICENSE_KEY);
+  return entry && isValidLicensePayload(entry.payload) ? entry.payload : null;
+}
+
+export async function setStoredProLicense(
+  key: string | null,
+  payload: ProLicensePayload | null
+): Promise<void> {
+  if (!globalStateStore) return;
+  if (!key || !payload) {
+    await globalStateStore.update(GLOBAL_PRO_LICENSE_KEY, undefined);
+    return;
+  }
+  await globalStateStore.update(GLOBAL_PRO_LICENSE_KEY, { key: key.trim(), payload });
+}
+
+export function getStoredPersonalPersonas(): CustomPersona[] {
+  if (!globalStateStore) return [];
+  return normalizePersonaList(globalStateStore.get(GLOBAL_PERSONAL_PERSONAS_KEY), 'personal');
+}
+
+export async function setStoredPersonalPersonas(personas: CustomPersona[]): Promise<void> {
+  if (!globalStateStore) return;
+  const clean = normalizePersonaList(personas, 'personal').map(p => ({
+    ...p,
+    scope: 'personal' as const,
+  }));
+  await globalStateStore.update(GLOBAL_PERSONAL_PERSONAS_KEY, clean);
+}
+
+export function getStoredBrandKits(): BrandKit[] {
+  if (!globalStateStore) return [];
+  return normalizeBrandKitList(globalStateStore.get(GLOBAL_BRAND_KITS_KEY));
+}
+
+export async function setStoredBrandKits(kits: BrandKit[]): Promise<void> {
+  if (!globalStateStore) return;
+  await globalStateStore.update(GLOBAL_BRAND_KITS_KEY, normalizeBrandKitList(kits));
 }
 
 function secretKeyName(provider: ExternalLlmProviderId): string {
@@ -340,6 +394,9 @@ export async function getHostConfigState(): Promise<HostConfigState> {
     theme: getThemeId(),
     providerId,
     hostKind: 'vscode',
+    proLicense: getStoredProLicense(),
+    personalPersonas: getStoredPersonalPersonas(),
+    brandKits: getStoredBrandKits(),
   };
 }
 

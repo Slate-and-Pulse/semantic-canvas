@@ -1,5 +1,30 @@
+import {
+  BrandKit,
+  ExportBrandConfig,
+  loadStoredBrandKits,
+  saveStoredBrandKits,
+} from '../shared/brandKits';
 import { runDemoPrompt } from '../shared/demoProvider';
-import { buildInteractiveHtml, slugifyExportFilename } from '../shared/htmlExport';
+import {
+  buildEncryptedInteractiveHtml,
+  buildInteractiveHtml,
+  slugifyExportFilename,
+} from '../shared/htmlExport';
+import {
+  ProLicensePayload,
+  clearStoredLicenseKey,
+  loadStoredLicenseKey,
+  loadStoredLicensePayload,
+  saveStoredLicenseKey,
+  saveStoredLicensePayload,
+  validatePolarLicenseKey,
+  verifyProLicenseKey,
+} from '../shared/license';
+import {
+  CustomPersona,
+  loadStoredPersonalPersonas,
+  saveStoredPersonalPersonas,
+} from '../shared/personas';
 import {
   AUTO_FALLBACK_EXTERNAL_ORDER,
   ExternalLlmProviderId,
@@ -22,6 +47,12 @@ import { DEFAULT_LENS_PRESETS, createEmptyCanvas, parseCanvasDocument, serialize
 import { ThemeId, normalizeThemeId } from '../shared/themes';
 import { HostAdapter } from '../webview/bridge';
 import { completeOpenRouterPkceCallbackIfPresent } from './openrouterPkce';
+import {
+  clearCapturedInstallPrompt,
+  getCapturedInstallPrompt,
+  getPwaInstalledState,
+  subscribePwaInstallState,
+} from './pwaInstall';
 import {
   StoredBoardRecord,
   WebAiProviderSettings,
@@ -61,14 +92,10 @@ interface WindowWithFsApi extends Window {
   showSaveFilePicker?: (options?: Record<string, unknown>) => Promise<FileSystemFileHandleLike>;
 }
 
-interface BeforeInstallPromptEventLike extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
 export interface WebShellUiState {
   connectAiOpen: boolean;
   boardsOpen: boolean;
+  installDialogOpen: boolean;
   markdownPreview: { title: string; content: string } | null;
   aiSettings: WebAiProviderSettings;
   boards: StoredBoardRecord[];
@@ -76,6 +103,7 @@ export interface WebShellUiState {
   activeBoardName: string;
   fileBacked: boolean;
   canInstallPwa: boolean;
+  pwaInstalled: boolean;
   pkceStatusMessage: string | null;
 }
 
@@ -170,6 +198,9 @@ export class WebHostController {
   private boardsCache: StoredBoardRecord[] = [];
   private aiSettings: WebAiProviderSettings = loadWebAiSettings();
   private activeTheme: ThemeId = loadWebTheme();
+  private proLicense: ProLicensePayload | null = loadStoredLicensePayload(loadStoredLicenseKey());
+  private personalPersonas: CustomPersona[] = loadStoredPersonalPersonas();
+  private brandKits: BrandKit[] = loadStoredBrandKits();
 
   private undoStack: string[] = [];
   private redoStack: string[] = [];
@@ -181,18 +212,20 @@ export class WebHostController {
   private readonly runningJobs = new Map<number, PendingLlmJob>();
 
   private viewerAssetCache: { css: string; js: string; logoDataUri: string } | null = null;
-  private deferredInstallPrompt: BeforeInstallPromptEventLike | null = null;
+  private pwaInstalled = getPwaInstalledState();
 
   private uiState: WebShellUiState = {
     connectAiOpen: false,
     boardsOpen: false,
+    installDialogOpen: false,
     markdownPreview: null,
     aiSettings: this.aiSettings,
     boards: [],
     activeBoardId: null,
     activeBoardName: 'Untitled Board',
     fileBacked: false,
-    canInstallPwa: false,
+    canInstallPwa: !this.pwaInstalled,
+    pwaInstalled: this.pwaInstalled,
     pkceStatusMessage: null,
   };
 
@@ -211,17 +244,21 @@ export class WebHostController {
     };
 
     if (typeof window !== 'undefined') {
-      window.addEventListener('beforeinstallprompt', e => {
-        e.preventDefault();
-        this.deferredInstallPrompt = e as BeforeInstallPromptEventLike;
-        this.updateUiState({ canInstallPwa: true });
+      subscribePwaInstallState((_prompt, installed) => {
+        const wasInstalled = this.pwaInstalled;
+        this.pwaInstalled = installed;
+        this.updateUiState({
+          pwaInstalled: installed,
+          canInstallPwa: !installed,
+          ...(installed ? { installDialogOpen: false } : {}),
+        });
         this.broadcastConfig();
-      });
-      window.addEventListener('appinstalled', () => {
-        this.deferredInstallPrompt = null;
-        this.updateUiState({ canInstallPwa: false });
-        this.broadcastConfig();
-        this.emit({ type: 'notify', message: 'Semantic Canvas installed locally on your device.' });
+        if (installed && !wasInstalled) {
+          this.emit({
+            type: 'notify',
+            message: 'Semantic Canvas installed locally on your device.',
+          });
+        }
       });
     }
   }
@@ -283,7 +320,7 @@ export class WebHostController {
         boardTitle: this.remoteView.title,
         fileBacked: false,
         remoteSourceUrl: this.remoteView.sourceUrl,
-        canInstallPwa: Boolean(this.deferredInstallPrompt),
+        canInstallPwa: !this.pwaInstalled,
       };
     }
 
@@ -323,7 +360,10 @@ export class WebHostController {
       readOnly: false,
       boardTitle: this.activeBoard?.name || 'Untitled Board',
       fileBacked: Boolean(this.activeFileHandle),
-      canInstallPwa: Boolean(this.deferredInstallPrompt),
+      canInstallPwa: !this.pwaInstalled,
+      proLicense: this.proLicense,
+      personalPersonas: this.personalPersonas,
+      brandKits: this.brandKits,
     };
   }
 
@@ -451,6 +491,15 @@ export class WebHostController {
       fileBacked: false,
     });
 
+    const savedKey = loadStoredLicenseKey();
+    if (savedKey && savedKey.startsWith('SC1.') && !this.proLicense) {
+      const verified = await verifyProLicenseKey(savedKey);
+      if (verified.valid && verified.payload) {
+        saveStoredLicensePayload(savedKey, verified.payload);
+        this.proLicense = verified.payload;
+      }
+    }
+
     this.broadcastConfig();
     this.emit({ type: 'load', text: board.text, fitView: true });
 
@@ -563,7 +612,46 @@ export class WebHostController {
       }
 
       case 'exportHtml':
-        await this.handleExportHtml(msg.text, msg.title, msg.theme, msg.suggestedName);
+        await this.handleExportHtml(
+          msg.text,
+          msg.title,
+          msg.theme,
+          msg.suggestedName,
+          msg.brand,
+          msg.password,
+          msg.watermarkPreview
+        );
+        return;
+
+      case 'validateProLicense': {
+        const result = await validatePolarLicenseKey(String(msg.key || ''));
+        this.emit({ type: 'proLicenseResult', id: msg.id, result });
+        return;
+      }
+
+      case 'saveProLicense':
+        saveStoredLicenseKey(msg.key);
+        saveStoredLicensePayload(msg.key, msg.payload);
+        this.proLicense = msg.payload;
+        this.broadcastConfig();
+        return;
+
+      case 'clearProLicense':
+        clearStoredLicenseKey();
+        this.proLicense = null;
+        this.broadcastConfig();
+        return;
+
+      case 'savePersonalPersonas':
+        saveStoredPersonalPersonas(msg.personas || []);
+        this.personalPersonas = loadStoredPersonalPersonas();
+        this.broadcastConfig();
+        return;
+
+      case 'saveBrandKits':
+        saveStoredBrandKits(msg.brandKits || []);
+        this.brandKits = loadStoredBrandKits();
+        this.broadcastConfig();
         return;
 
       case 'webAction':
@@ -867,25 +955,36 @@ export class WebHostController {
     canvasJson: string,
     title?: string,
     theme?: ThemeId,
-    suggestedName?: string
+    suggestedName?: string,
+    brand?: ExportBrandConfig,
+    password?: string,
+    watermarkPreview?: boolean
   ): Promise<void> {
     try {
       const assets = await this.loadViewerAssets();
       const boardTitle = (title || this.activeBoard?.name || 'Semantic Canvas').trim();
-      const html = buildInteractiveHtml({
+      const exportOpts = {
         canvasJson,
         title: boardTitle,
         theme: theme ?? this.activeTheme,
         viewerCss: assets.css,
         viewerJs: assets.js,
         logoDataUri: assets.logoDataUri,
-        version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.7',
-      });
+        version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.0',
+        brand,
+        watermarkPreview,
+      };
+      const isEncrypted = Boolean(password && password.trim());
+      const html = isEncrypted
+        ? await buildEncryptedInteractiveHtml({ ...exportOpts, password: password!.trim() })
+        : buildInteractiveHtml(exportOpts);
       const filename = suggestedName || `${slugifyExportFilename(boardTitle)}.html`;
       triggerBrowserDownload(filename, html, 'text/html;charset=utf-8');
       this.emit({
         type: 'notify',
-        message: `Exported interactive HTML (${filename}) — opens offline in any browser.`,
+        message: isEncrypted
+          ? `Exported password-protected HTML (${filename}) - decrypts offline in any browser.`
+          : `Exported interactive HTML (${filename}) - opens offline in any browser.`,
       });
     } catch (err) {
       this.emit({
@@ -923,28 +1022,23 @@ export class WebHostController {
   }
 
   async triggerPwaInstall(): Promise<void> {
-    if (!this.deferredInstallPrompt) {
-      this.emit({
-        type: 'notify',
-        message: 'Use your browser menu ("Install app" or "Add to Home Screen") to install locally.',
-      });
+    const promptEvt = getCapturedInstallPrompt();
+    if (!promptEvt) {
+      this.updateUiState({ installDialogOpen: true, boardsOpen: false, connectAiOpen: false });
       return;
     }
-    const promptEvt = this.deferredInstallPrompt;
     try {
       await promptEvt.prompt();
       const choice = await promptEvt.userChoice;
-      if (choice.outcome === 'accepted') {
-        this.deferredInstallPrompt = null;
-        this.updateUiState({ canInstallPwa: false });
-        this.broadcastConfig();
-      }
+      clearCapturedInstallPrompt(choice.outcome === 'accepted');
     } catch {
-      this.emit({
-        type: 'notify',
-        message: 'Use your browser menu ("Install app" or "Add to Home Screen") to install locally.',
-      });
+      clearCapturedInstallPrompt(false);
+      this.updateUiState({ installDialogOpen: true, boardsOpen: false, connectAiOpen: false });
     }
+  }
+
+  closeInstallDialog(): void {
+    this.updateUiState({ installDialogOpen: false });
   }
 
   private async refreshBoardsCache(): Promise<void> {

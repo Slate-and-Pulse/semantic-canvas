@@ -712,7 +712,13 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
 
   /* ---------------- In-Place Optical Lens Carousel (Single & Multi-Card) ---------------- */
   const applyLensToCards = useCallback(
-    async (cardIds: string[], presetId: string | null, label: string, promptText: string) => {
+    async (
+      cardIds: string[],
+      presetId: string | null,
+      label: string,
+      promptText: string,
+      opts?: { writingSample?: string; persistedPrompt?: string }
+    ) => {
       setSelLensOpen(false);
       setCardMenus(prev => {
         const next = { ...prev };
@@ -720,17 +726,24 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
         return next;
       });
 
+      const persistedPrompt =
+        opts?.persistedPrompt !== undefined ? opts.persistedPrompt : promptText;
+
       const runOne = async (cardId: string) => {
         const curDoc = docRef.current;
         if (!curDoc) return;
         const card = curDoc.cards.find(c => c.id === cardId);
         if (!card) return;
         const resolvedPreset = resolveLensPresetId(presetId);
-        const lensHash = computeCardContentHash(card, curDoc.goal, promptText);
+        const lensHash = computeCardContentHash(
+          card,
+          curDoc.goal,
+          `${promptText}|${opts?.writingSample || ''}`
+        );
         const cachedIdx = (card.lenses || []).findIndex(
           l =>
             ((resolvedPreset && resolveLensPresetId(l.presetId) === resolvedPreset) ||
-              (!presetId && l.prompt === promptText)) &&
+              (!presetId && l.prompt === persistedPrompt)) &&
             l.sourceHash === lensHash
         );
         if (cachedIdx >= 0) {
@@ -742,7 +755,8 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
           const prompt = customLensPrompt(
             promptText,
             [{ id: card.id, title: card.title, text: card.parts.map(p => p.text).join('\n') }],
-            buildCanvasContextForCards(curDoc, [cardId], 2000)
+            buildCanvasContextForCards(curDoc, [cardId], 2000),
+            opts?.writingSample
           );
           const parsed = await requestStructuredLlm({
             prompt,
@@ -761,13 +775,13 @@ export function useAiOperations(opts: UseAiOperationsOptions) {
             const existingIdx = lenses.findIndex(
               l =>
                 (resolvedPreset && resolveLensPresetId(l.presetId) === resolvedPreset) ||
-                (!presetId && l.prompt === promptText)
+                (!presetId && l.prompt === persistedPrompt)
             );
             const viewObj: CardLensView = {
               id: existingIdx >= 0 ? lenses[existingIdx].id : generateId('ln'),
               presetId,
               label,
-              prompt: promptText,
+              prompt: persistedPrompt,
               title: parsed.title,
               summary: parsed.summary,
               body: parsed.body,

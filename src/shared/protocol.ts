@@ -1,3 +1,6 @@
+import { BrandKit, ExportBrandConfig } from './brandKits';
+import { LicenseVerificationResult, ProLicensePayload } from './license';
+import { CustomPersona } from './personas';
 import { CardSource, LensPreset } from './schema';
 import { ThemeId } from './themes';
 
@@ -45,6 +48,11 @@ export interface HostConfigState {
   fileBacked?: boolean;
   remoteSourceUrl?: string;
   canInstallPwa?: boolean;
+  proLicense?: ProLicensePayload | null;
+  personalPersonas?: CustomPersona[];
+  brandKits?: BrandKit[];
+  exportBrand?: ExportBrandConfig;
+  watermarkPreview?: boolean;
 }
 
 export type WebviewToHostMessage =
@@ -66,7 +74,21 @@ export type WebviewToHostMessage =
   | { type: 'saveMarkdown'; content: string; suggestedName?: string }
   | { type: 'copyText'; text: string }
   | { type: 'exportJson'; text: string; suggestedName?: string }
-  | { type: 'exportHtml'; text: string; suggestedName?: string; title?: string; theme?: ThemeId }
+  | {
+      type: 'exportHtml';
+      text: string;
+      suggestedName?: string;
+      title?: string;
+      theme?: ThemeId;
+      brand?: ExportBrandConfig;
+      password?: string;
+      watermarkPreview?: boolean;
+    }
+  | { type: 'validateProLicense'; id: number; key: string }
+  | { type: 'saveProLicense'; key: string; payload: ProLicensePayload }
+  | { type: 'clearProLicense' }
+  | { type: 'savePersonalPersonas'; personas: CustomPersona[] }
+  | { type: 'saveBrandKits'; brandKits: BrandKit[] }
   | { type: 'webAction'; action: WebShellAction };
 
 export type HostToWebviewMessage =
@@ -74,6 +96,7 @@ export type HostToWebviewMessage =
   | { type: 'saved' }
   | { type: 'config'; config: HostConfigState }
   | { type: 'llm'; id: number; text?: string; error?: string; code?: string }
+  | { type: 'proLicenseResult'; id: number; result: LicenseVerificationResult }
   | { type: 'queueState'; running: QueueJobInfo[]; queued: QueueJobInfo[] }
   | { type: 'addNote'; text: string; src: CardSource | null }
   | { type: 'importText'; text: string; name: string; src: CardSource | null }

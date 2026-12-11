@@ -1,4 +1,4 @@
-const CACHE_NAME = 'semcanvas-pwa-v0.2.8';
+const CACHE_NAME = 'semcanvas-pwa-v0.3.0';
 const CORE_ASSETS = [
   './',
   './index.html',

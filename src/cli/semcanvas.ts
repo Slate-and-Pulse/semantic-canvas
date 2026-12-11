@@ -1,10 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  exportCanvasToEncryptedHtmlNode,
+  exportCanvasToInteractiveHtmlNode,
+  runStdioMcpServer,
+} from '../mcp/mcpServer';
+import { parseBrandKitJson } from '../shared/brandKits';
+import {
   AgentBatchOperations,
   applyAgentOperations,
   buildMarkdownFromCanvas,
   summarizeCanvasForAgent,
+  validateAgentBatchOperations,
   validateCanvas,
 } from '../shared/agentOps';
 import {
@@ -15,25 +22,29 @@ import {
 } from '../shared/schema';
 
 declare const __APP_VERSION__: string | undefined;
-const CLI_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.2.9';
+const CLI_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.0';
 
 function printHelp(): void {
-  process.stdout.write(`Semantic Canvas CLI Harness v${CLI_VERSION}
+  process.stdout.write(`Semantic Canvas CLI & MCP Harness v${CLI_VERSION}
 
 Usage:
+  semcanvas mcp [--root <dir>]
   semcanvas inspect <file.semcanvas> [--full] [--cards id1,id2] [--group id] [--query text] [--json]
   semcanvas create <file.semcanvas> [--goal "..."] [--ops <file|->] [--ops-json '{...}'] [--md <file.md>] [--force]
   semcanvas edit <file.semcanvas> [--ops <file|->] [--ops-json '{...}'] [--goal "..."] [--tidy]
   semcanvas import-md <file.semcanvas> <source.md|-> [--mode auto|list|sections] [--goal "..."]
   semcanvas export-md <file.semcanvas> [--out <file.md>] [--cards id1,id2] [--group id]
-  semcanvas validate <file.semcanvas> [--fix] [--json]
+  semcanvas export-html <file.semcanvas> [--out <file.html>] [--theme auto|midnight-slate|paper-light|warm-editorial|nord|high-contrast] [--title "..."] [--password "..."] [--brand-kit <file.semcanvas-kit.json>]
+  semcanvas validate <file.semcanvas> [--lint] [--fix] [--json]
   semcanvas --version | --help
 
 Examples:
+  semcanvas mcp --root .
   semcanvas inspect architecture.semcanvas --json
   semcanvas create plan.semcanvas --goal "Evaluate auth options" --ops-json '{"addCards":[{"ref":"a","title":"JWT","summary":"Stateless tokens"}],"addGroups":[{"label":"Options","cardIds":["a"]}]}'
   semcanvas import-md sprint.semcanvas tasks.md --mode list
-  semcanvas validate plan.semcanvas --fix
+  semcanvas export-html plan.semcanvas --out plan.html --theme warm-editorial
+  semcanvas validate plan.semcanvas --lint --fix
 `);
 }
 
@@ -61,7 +72,7 @@ function parseArgs(argv: string[]): ParsedArgs {
         if (
           next !== undefined &&
           !next.startsWith('--') &&
-          !['full', 'json', 'tidy', 'force', 'fix', 'help', 'version'].includes(key)
+          !['full', 'json', 'tidy', 'force', 'fix', 'lint', 'help', 'version'].includes(key)
         ) {
           flags[key] = next;
           i += 1;
@@ -119,7 +130,7 @@ function loadOps(flags: Record<string, string | boolean>): AgentBatchOperations 
   return ops;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { positional, flags } = parseArgs(process.argv.slice(2));
   if (flags.version) {
     process.stdout.write(`${CLI_VERSION}\n`);
@@ -131,6 +142,15 @@ function main(): void {
   }
 
   const cmd = positional[0];
+
+  if (cmd === 'mcp') {
+    const rootDir =
+      typeof flags.root === 'string' && flags.root.trim()
+        ? path.resolve(flags.root.trim())
+        : process.cwd();
+    runStdioMcpServer(rootDir);
+    return;
+  }
 
   if (cmd === 'inspect') {
     const target = positional[1];
@@ -195,6 +215,7 @@ function main(): void {
         mode: (typeof flags.mode === 'string' ? flags.mode : 'auto') as 'auto' | 'list' | 'sections',
       };
     }
+    validateAgentBatchOperations(ops);
     const res = applyAgentOperations(createEmptyCanvas(), ops);
     writeCanvasFile(target, res.doc);
     process.stdout.write(
@@ -220,6 +241,7 @@ function main(): void {
     if (!target) throw new Error('Missing <file.semcanvas> path.');
     const doc = readCanvasFile(target);
     const ops = loadOps(flags);
+    validateAgentBatchOperations(ops);
     const res = applyAgentOperations(doc, ops);
     writeCanvasFile(target, res.doc);
     process.stdout.write(
@@ -301,24 +323,62 @@ function main(): void {
     return;
   }
 
+  if (cmd === 'export-html') {
+    const target = positional[1];
+    if (!target) throw new Error('Missing <file.semcanvas> path.');
+    const doc = readCanvasFile(target);
+    const title =
+      typeof flags.title === 'string' && flags.title.trim()
+        ? flags.title.trim()
+        : path.basename(target, '.semcanvas');
+    const brand =
+      typeof flags['brand-kit'] === 'string' && flags['brand-kit'].trim()
+        ? parseBrandKitJson(fs.readFileSync(flags['brand-kit'].trim(), 'utf8'))
+        : undefined;
+    const password = typeof flags.password === 'string' && flags.password.trim() ? flags.password.trim() : '';
+    const html = password
+      ? await exportCanvasToEncryptedHtmlNode(doc, {
+          title,
+          theme: typeof flags.theme === 'string' ? flags.theme : undefined,
+          brand,
+          password,
+        })
+      : exportCanvasToInteractiveHtmlNode(doc, {
+          title,
+          theme: typeof flags.theme === 'string' ? flags.theme : undefined,
+          brand,
+        });
+    const outPath =
+      typeof flags.out === 'string' && flags.out.trim()
+        ? flags.out.trim()
+        : target.replace(/\.semcanvas$/i, '') + '.html';
+    fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+    fs.writeFileSync(outPath, html, 'utf8');
+    process.stdout.write(
+      `Exported ${password ? 'Encrypted ' : ''}Interactive HTML to ${outPath} (${Buffer.byteLength(html, 'utf8')} bytes)\n`
+    );
+    return;
+  }
+
   if (cmd === 'validate') {
     const target = positional[1];
     if (!target) throw new Error('Missing <file.semcanvas> path.');
+    const lint = flags.lint === true;
     let doc = readCanvasFile(target);
-    let issues = validateCanvas(doc);
+    let issues = validateCanvas(doc, { lint });
     let fixed = false;
     if (flags.fix === true && issues.length > 0) {
       const hasOverlaps = issues.some(i => i.code === 'card_overlap');
       const res = applyAgentOperations(doc, { layout: hasOverlaps ? 'tidy' : 'none' });
       writeCanvasFile(target, res.doc);
       doc = readCanvasFile(target);
-      issues = validateCanvas(doc);
+      issues = validateCanvas(doc, { lint });
       fixed = true;
     }
     if (flags.json) {
-      process.stdout.write(JSON.stringify({ file: target, valid: issues.length === 0, fixed, issues }, null, 2) + '\n');
+      process.stdout.write(JSON.stringify({ file: target, valid: issues.length === 0, fixed, lint, issues }, null, 2) + '\n');
     } else if (issues.length === 0) {
-      process.stdout.write(`OK: ${target}${fixed ? ' (auto-fixed)' : ''} — Schema v2 valid, zero overlaps.\n`);
+      process.stdout.write(`OK: ${target}${fixed ? ' (auto-fixed)' : ''} - Schema v2 valid, zero overlaps.\n`);
     } else {
       for (const issue of issues) {
         process.stdout.write(`[${issue.severity}] ${issue.code}: ${issue.message}\n`);
@@ -333,10 +393,8 @@ function main(): void {
   throw new Error(`Unknown command "${cmd}". Run "semcanvas --help" for usage.`);
 }
 
-try {
-  main();
-} catch (err) {
+main().catch(err => {
   const msg = err instanceof Error ? err.message : String(err);
   process.stderr.write(`Error: ${msg}\n`);
   process.exit(1);
-}
+});

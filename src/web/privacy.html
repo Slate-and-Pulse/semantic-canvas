@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#14171f">
+  <meta
+    name="description"
+    content="Semantic Canvas Privacy Policy: local-first architecture, zero telemetry, no cloud database, direct user-chosen AI connections, and offline interactive HTML exports."
+  >
+  <link rel="canonical" href="https://semcanvas.com/privacy.html">
+  <title>Privacy Policy | Semantic Canvas</title>
+  <link rel="icon" type="image/png" href="./icon.png">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --text: #1b2230;
+      --muted: #525f75;
+      --accent: #0b63ce;
+      --code-bg: #eef1f5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11151d;
+        --surface: #181e2a;
+        --border: #2d3748;
+        --text: #e6edf7;
+        --muted: #93a1b5;
+        --accent: #58a6ff;
+        --code-bg: #202938;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .page {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text);
+      text-decoration: none;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 0.92rem;
+    }
+    a {
+      color: var(--accent);
+      text-underline-offset: 2px;
+    }
+    a:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+    main {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 30px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.85rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .updated {
+      margin: 0 0 22px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    h2 {
+      margin: 26px 0 10px;
+      font-size: 1.18rem;
+      line-height: 1.3;
+    }
+    p, li {
+      font-size: 0.96rem;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    li + li {
+      margin-top: 6px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--code-bg);
+    }
+    footer {
+      margin-top: 24px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <a class="brand" href="./">Semantic Canvas</a>
+      <nav aria-label="Primary">
+        <a href="./">Open App</a>
+        <a href="https://github.com/micstn/semantic-canvas" rel="noopener noreferrer">GitHub Repository</a>
+        <a href="./.well-known/security.txt">Security</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Effective Date: December 11, 2026 &middot; Applies to <code>semcanvas.com</code>, the Semantic Canvas CLI, stdio MCP server, and VS Code / Open VSX extension.</p>
+
+      <p>
+        Semantic Canvas is built as a <strong>local-first, zero-telemetry</strong> visual thinking tool.
+        Your boards, notes, cards, links, and <code>.semcanvas</code> files remain on your device unless you
+        explicitly choose to call an external AI provider or share an exported file.
+      </p>
+
+      <h2>1. Zero Cloud Database &amp; Client-Side Processing</h2>
+      <ul>
+        <li>Semantic Canvas has no user accounts, no login wall, and no cloud backend storing your boards or personal data.</li>
+        <li>All spatial layout, optical semantic zoom, Markdown rendering, local search, and exports (Interactive HTML and Markdown) execute 100% locally in your browser, Node.js CLI, or VS Code host.</li>
+        <li>Exported single-file Interactive HTML boards work completely offline with zero external runtime dependencies.</li>
+      </ul>
+
+      <h2>2. Zero Analytics, Tracking, or Advertising</h2>
+      <p>
+        <code>semcanvas.com</code> does not embed third-party analytics scripts, advertising trackers, session
+        recorders, or behavioral telemetry. Static application files are served as an installable Progressive Web App
+        (PWA) so the canvas continues functioning offline after initial load.
+      </p>
+
+      <h2>3. Local Device Storage</h2>
+      <ul>
+        <li><strong>Web App:</strong> Boards, preferences, and any optional API keys you configure are stored strictly inside your browser's local <code>IndexedDB</code> and <code>localStorage</code>. You can clear them at any time via the app or browser site settings.</li>
+        <li><strong>VS Code / Open VSX Extension:</strong> Boards live as plain <code>.semcanvas</code> JSON files in your workspace. Optional API keys are stored strictly in VS Code's encrypted OS keychain (<code>SecretStorage</code>) and are never written to <code>settings.json</code> or board files.</li>
+      </ul>
+
+      <h2>4. Direct User-Chosen AI Connections (No Proxy Server)</h2>
+      <p>Semantic Canvas never proxies your prompts or API keys through our servers. Outbound network calls happen only when you explicitly invoke an action:</p>
+      <ul>
+        <li><strong>AI Operations:</strong> When you run an AI feature (summaries, lenses, unfold, ask, or arrange) with a live model, requests go directly from your device to the provider you chose (VS Code / GitHub Copilot, Google Gemini, OpenAI, Anthropic, OpenRouter, or your local Ollama / LM Studio endpoint). Built-in <strong>Demo Mode</strong> runs 100% offline with zero network calls.</li>
+        <li><strong>Shared URL Loading (<code>?src=</code>) &amp; URL Import:</strong> When you explicitly open a public <code>?src=</code> board URL or import a web article URL, your client fetches that URL directly.</li>
+      </ul>
+
+      <h2>5. Contact &amp; Security</h2>
+      <p>
+        Questions, privacy inquiries, or support requests can be emailed to
+        <a href="mailto:contact@semcanvas.com"><code>contact@semcanvas.com</code></a>, filed via the public repository at
+        <a href="https://github.com/micstn/semantic-canvas/issues" rel="noopener noreferrer">github.com/micstn/semantic-canvas</a>,
+        or reported via <a href="./.well-known/security.txt"><code>/.well-known/security.txt</code></a>.
+      </p>
+    </main>
+
+    <footer>
+      <p>Semantic Canvas &middot; Local-First AI Spatial Thinking Canvas</p>
+    </footer>
+  </div>
+</body>
+</html>

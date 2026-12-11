@@ -1,0 +1,7 @@
+Contact: mailto:contact@semcanvas.com
+Contact: https://github.com/micstn/semantic-canvas/security/advisories/new
+Contact: https://github.com/micstn/semantic-canvas/issues
+Expires: 2028-01-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://semcanvas.com/.well-known/security.txt
+Policy: https://semcanvas.com/privacy.html

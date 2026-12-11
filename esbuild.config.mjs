@@ -28,8 +28,17 @@ function copyAssets() {
   if (fs.existsSync(builtViewer)) {
     fs.copyFileSync(builtViewer, path.join(webOutDir, 'viewer.js'));
   }
-  // Copy static PWA shell files into dist/web/ (with version-stamped asset URLs & cache key)
-  for (const webFile of ['index.html', 'manifest.webmanifest', 'sw.js']) {
+  // Copy static PWA shell & enterprise trust/discovery files into dist/web/
+  for (const webFile of [
+    'index.html',
+    'manifest.webmanifest',
+    'sw.js',
+    'privacy.html',
+    'robots.txt',
+    'sitemap.xml',
+    'llms.txt',
+    'schema-v2.json',
+  ]) {
     const srcWeb = path.resolve('src/web', webFile);
     if (fs.existsSync(srcWeb)) {
       let contents = fs.readFileSync(srcWeb, 'utf8');
@@ -47,6 +56,16 @@ function copyAssets() {
       }
       fs.writeFileSync(path.join(webOutDir, webFile), contents, 'utf8');
     }
+  }
+  const srcSecurityTxt = path.resolve('src/web/.well-known/security.txt');
+  if (fs.existsSync(srcSecurityTxt)) {
+    const wellKnownOut = path.join(webOutDir, '.well-known');
+    fs.mkdirSync(wellKnownOut, { recursive: true });
+    fs.copyFileSync(srcSecurityTxt, path.join(wellKnownOut, 'security.txt'));
+  }
+  if (webOnly) {
+    const webMap = path.join(webOutDir, 'web.js.map');
+    if (fs.existsSync(webMap)) fs.unlinkSync(webMap);
   }
   // Emit GitHub Pages custom domain CNAME for semcanvas.com + .nojekyll
   fs.writeFileSync(path.join(webOutDir, 'CNAME'), 'semcanvas.com\n', 'utf8');
@@ -124,7 +143,7 @@ const webAppConfig = {
   format: 'iife',
   target: 'es2022',
   outfile: 'dist/web/web.js',
-  sourcemap: true,
+  sourcemap: !webOnly,
   jsx: 'automatic',
   jsxImportSource: 'preact',
   define: {
