@@ -848,7 +848,7 @@ async function run() {
       'Pre-rendered static HTML fallback should be cleanly removed on Preact mount'
     );
     const trustChecks = [
-      ['/about.html', 'Pay once, own forever'],
+      ['/about.html', 'Instant, Free Local Install Directly From Your Browser'],
       ['/pricing.html', 'Get Semantic Canvas Pro ($39 One-Time)'],
       ['/privacy.html', 'Privacy Policy'],
       ['/robots.txt', 'Sitemap: https://semcanvas.com/sitemap.xml'],
