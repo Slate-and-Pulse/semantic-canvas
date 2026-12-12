@@ -2,6 +2,11 @@ const CACHE_NAME = 'semcanvas-pwa-v0.3.0';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './landing.js',
+  './app/',
+  './app/index.html',
+  './pricing.html',
+  './privacy.html',
   './web.js',
   './viewer.js',
   './canvas.css',
@@ -62,6 +67,9 @@ self.addEventListener('fetch', event => {
         caches.match(req, { ignoreSearch: true }).then(hit => {
           if (hit) return hit;
           if (req.mode === 'navigate') {
+            if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
+              return caches.match('./app/index.html', { ignoreSearch: true });
+            }
             return caches.match('./index.html', { ignoreSearch: true });
           }
           return new Response('Offline', { status: 503, statusText: 'Offline' });

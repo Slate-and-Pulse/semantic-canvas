@@ -39,7 +39,10 @@ function startStaticServer(rootDir) {
     const server = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
       const safeRel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
-      const fullPath = path.resolve(rootDir, safeRel);
+      let fullPath = path.resolve(rootDir, safeRel);
+      if (fullPath.startsWith(rootDir) && fs.existsSync(fullPath) && fs.statSync(fullPath).isDirectory()) {
+        fullPath = path.join(fullPath, 'index.html');
+      }
       if (!fullPath.startsWith(rootDir) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
         res.writeHead(404);
         res.end('Not found');
@@ -82,12 +85,14 @@ async function run() {
   let server = null;
   let targetUrl = explicitUrl;
   if (!targetUrl) {
-    if (!fs.existsSync(path.join(WEB_DIR, 'index.html'))) {
-      throw new Error('dist/web/index.html not found. Run "npm run build" first or pass --url https://semcanvas.com.');
+    if (!fs.existsSync(path.join(WEB_DIR, 'app/index.html'))) {
+      throw new Error('dist/web/app/index.html not found. Run "npm run build" first or pass --url https://semcanvas.com/app/.');
     }
     const started = await startStaticServer(WEB_DIR);
     server = started.server;
-    targetUrl = started.url;
+    targetUrl = `${started.url}/app/`;
+  } else if (/^https?:\/\/[^/]+\/?$/.test(targetUrl)) {
+    targetUrl = `${targetUrl.replace(/\/$/, '')}/app/`;
   }
 
   const browser = await chromium.launch({ headless: true });

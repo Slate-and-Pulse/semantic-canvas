@@ -931,9 +931,9 @@ export class WebHostController {
   private async loadViewerAssets(): Promise<{ css: string; js: string; logoDataUri: string }> {
     if (this.viewerAssetCache) return this.viewerAssetCache;
     const [cssRes, jsRes, logoRes] = await Promise.all([
-      fetch('./canvas.css'),
-      fetch('./viewer.js'),
-      fetch('./sc_logo.png').catch(() => null),
+      fetch('/canvas.css'),
+      fetch('/viewer.js'),
+      fetch('/sc_logo.png').catch(() => null),
     ]);
     if (!cssRes.ok || !jsRes.ok) {
       throw new Error('Could not load viewer bundle assets for Interactive HTML export.');

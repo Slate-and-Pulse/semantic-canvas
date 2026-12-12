@@ -225,7 +225,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   } else if (window.location.protocol === 'https:') {
     window.addEventListener('load', () => {
       void navigator.serviceWorker
-        .register('./sw.js', { updateViaCache: 'none' })
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then(reg => {
           document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {

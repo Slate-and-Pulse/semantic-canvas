@@ -122,10 +122,10 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
         <div class="import-sheet-footer">
           {isWeb && (
             <>
-              <a class="btn-ghost" href="./about.html" target="_blank" rel="noopener noreferrer">
+              <a class="btn-ghost" href="/" target="_blank" rel="noopener noreferrer">
                 Overview
               </a>
-              <a class="btn-ghost" href="./pricing.html" target="_blank" rel="noopener noreferrer">
+              <a class="btn-ghost" href="/pricing.html" target="_blank" rel="noopener noreferrer">
                 Pricing
               </a>
             </>

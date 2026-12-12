@@ -254,7 +254,8 @@ function checkUnsafeSinks() {
 function checkEmDashes() {
   const strictTargets = [
     path.join(ROOT, 'src/web/index.html'),
-    path.join(ROOT, 'src/web/about.html'),
+    path.join(ROOT, 'src/web/app/index.html'),
+    path.join(ROOT, 'src/web/landing.js'),
     path.join(ROOT, 'src/web/pricing.html'),
     path.join(ROOT, 'src/web/privacy.html'),
     path.join(ROOT, 'src/web/llms.txt'),
@@ -289,9 +290,17 @@ function checkEmDashes() {
 // ---------------------------------------------------------------------------
 function checkEnterpriseTrustAssets() {
   const indexHtml = fs.readFileSync(path.join(ROOT, 'src/web/index.html'), 'utf8');
-  const appInner = indexHtml.match(/<div id="app"[^>]*>([\s\S]*?)<\/div>\s*<script/i);
+  if (!/<h1\b/i.test(indexHtml) || !/privacy\.html/i.test(indexHtml) || !/href="\.\/app\/"/i.test(indexHtml)) {
+    fail('src/web/index.html must include semantic landing <h1>, privacy.html link, and ./app/ workspace launch link');
+  }
+  const appIndexHtml = fs.readFileSync(path.join(ROOT, 'src/web/app/index.html'), 'utf8');
+  const appInner = appIndexHtml.match(/<div id="app"[^>]*>([\s\S]*?)<\/div>\s*<script/i);
   if (!appInner || !/<h1\b/i.test(appInner[1]) || !/privacy\.html/i.test(appInner[1])) {
-    fail('src/web/index.html must include pre-rendered semantic HTML with <h1> and privacy.html link inside <div id="app">');
+    fail('src/web/app/index.html must include pre-rendered semantic HTML with <h1> and privacy.html link inside <div id="app">');
+  }
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/web/manifest.webmanifest'), 'utf8'));
+  if (manifest.start_url !== '/app/') {
+    fail(`src/web/manifest.webmanifest start_url must be "/app/", found "${manifest.start_url}"`);
   }
   const ldJsonMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
   if (!ldJsonMatch) {
@@ -308,7 +317,8 @@ function checkEnterpriseTrustAssets() {
   }
 
   const requiredAssets = [
-    'src/web/about.html',
+    'src/web/app/index.html',
+    'src/web/landing.js',
     'src/web/pricing.html',
     'src/web/privacy.html',
     'src/web/robots.txt',
@@ -329,7 +339,9 @@ function checkEnterpriseTrustAssets() {
 
   if (fs.existsSync(path.join(ROOT, 'dist/web'))) {
     for (const rel of [
-      'about.html',
+      'index.html',
+      'landing.js',
+      'app/index.html',
       'pricing.html',
       'privacy.html',
       'robots.txt',
@@ -348,7 +360,7 @@ function checkEnterpriseTrustAssets() {
   }
 
   if (errors.length === 0) {
-    pass('Enterprise trust & discoverability static assets verified (index.html JSON-LD + semantic fallback, about.html, pricing.html, privacy.html, showcase WebPs, robots.txt, sitemap.xml, security.txt, llms.txt, schema-v2.json)');
+    pass('Enterprise trust & discoverability static assets verified (landing index.html + JSON-LD, app/index.html, landing.js, pricing.html, privacy.html, showcase WebPs, robots.txt, sitemap.xml, security.txt, llms.txt, schema-v2.json)');
   }
 }
 
