@@ -28,6 +28,7 @@ const MIME_BY_EXT = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
 };
@@ -130,7 +131,7 @@ async function run() {
     await assertNoOverflow(page, 'canvas-mobile-390x844');
     await snap('08-canvas-mobile-390x844.png');
 
-    // 4. Static privacy page
+    // 4. Static companion pages (privacy, overview/about, pricing desktop + mobile)
     await page.setViewportSize({ width: 1360, height: 860 });
     const privRes = await page.goto(`${url}/privacy.html`, { waitUntil: 'networkidle' });
     if (!privRes || privRes.status() !== 200) {
@@ -138,6 +139,25 @@ async function run() {
     }
     await assertNoOverflow(page, 'privacy-1360x860');
     await snap('09-privacy-1360x860.png');
+
+    const aboutRes = await page.goto(`${url}/about.html`, { waitUntil: 'networkidle' });
+    if (!aboutRes || aboutRes.status() !== 200) {
+      throw new Error(`Expected HTTP 200 for /about.html, got ${aboutRes?.status()}`);
+    }
+    await assertNoOverflow(page, 'about-1360x860');
+    await snap('10-about-1360x860.png');
+
+    const pricingRes = await page.goto(`${url}/pricing.html`, { waitUntil: 'networkidle' });
+    if (!pricingRes || pricingRes.status() !== 200) {
+      throw new Error(`Expected HTTP 200 for /pricing.html, got ${pricingRes?.status()}`);
+    }
+    await assertNoOverflow(page, 'pricing-1360x860');
+    await snap('11-pricing-1360x860.png');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(100);
+    await assertNoOverflow(page, 'pricing-mobile-390x844');
+    await snap('12-pricing-mobile-390x844.png');
 
     if (pageErrors.length > 0) {
       throw new Error(`Uncaught pageerror(s) during visual capture: ${pageErrors.join(' | ')}`);

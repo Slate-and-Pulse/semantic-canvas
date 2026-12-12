@@ -43,18 +43,28 @@
         "Self-contained offline Interactive Single-File HTML export and Markdown synthesis",
         "Deterministic Schema v2 .semcanvas JSON with CLI, stdio MCP server, and VS Code / Open VSX extension"
       ],
-      "codeRepository": "https://github.com/micstn/semantic-canvas",
+      "codeRepository": "https://github.com/Slate-and-Pulse/semantic-canvas",
       "publisher": {
         "@type": "Organization",
-        "name": "Semantic Canvas",
-        "url": "https://github.com/micstn/semantic-canvas"
+        "name": "Slate & Pulse",
+        "url": "https://github.com/Slate-and-Pulse/semantic-canvas"
       },
-      "offers": {
-        "@type": "Offer",
-        "name": "Free Edition",
-        "price": "0",
-        "priceCurrency": "USD"
-      }
+      "offers": [
+        {
+          "@type": "Offer",
+          "name": "Free Forever",
+          "price": "0",
+          "priceCurrency": "USD",
+          "url": "https://semcanvas.com/"
+        },
+        {
+          "@type": "Offer",
+          "name": "Semantic Canvas Pro (One-Time License)",
+          "price": "39",
+          "priceCurrency": "USD",
+          "url": "https://semcanvas.com/pricing.html"
+        }
+      ]
     }
   </script>
 </head>
@@ -64,42 +74,46 @@
       <header class="sc-static-header">
         <a class="sc-static-brand" href="./">Semantic Canvas</a>
         <nav class="sc-static-nav" aria-label="Primary">
+          <a href="./about.html">Overview</a>
+          <a href="./pricing.html">Pricing</a>
           <a href="./privacy.html">Privacy Policy</a>
-          <a href="https://github.com/micstn/semantic-canvas" rel="noopener noreferrer">GitHub Repository</a>
+          <a href="https://github.com/Slate-and-Pulse/semantic-canvas" rel="noopener noreferrer">GitHub</a>
           <a href="./llms.txt">AI Agent Docs</a>
         </nav>
       </header>
       <main class="sc-static-main">
         <h1>Semantic Canvas</h1>
         <p class="sc-static-lead">
-          Local-first spatial thinking and decision canvas for engineers, architects, product managers,
-          researchers, and strategists. Organize messy notes into clear visual structures with AI-powered
-          optical semantic zoom, 2D priority matrices, grounded reviewer lenses, and portable Git-friendly
-          <code>.semcanvas</code> files.
+          Local-first spatial thinking and decision canvas that works 100% offline with no account
+          required. Zoom out for high-level concepts, zoom in for full Markdown notes, plot ideas on
+          2D priority grids, and share interactive offline boards. Free forever core; optional $39
+          one-time Pro upgrade (no subscriptions).
         </p>
         <noscript>
           <p class="sc-static-notice">
             Semantic Canvas runs entirely on your device using client-side JavaScript. Enable JavaScript to launch
-            the interactive canvas, or use the zero-dependency CLI, MCP server, and VS Code extension from GitHub.
+            the interactive canvas, or read the <a href="./about.html">overview</a> and <a href="./pricing.html">pricing</a>.
           </p>
         </noscript>
         <section>
-          <h2>Local-First Visual Thinking &amp; Human + AI Co-Editing</h2>
+          <h2>Local-First Visual Thinking &amp; Pay-Once Pro Upgrade</h2>
           <ul>
             <li><strong>Optical Semantic Zoom:</strong> Zoom out to see high-level concept titles and groups; zoom in for one-sentence summaries and full editable Markdown checklists and prose.</li>
-            <li><strong>Private &amp; Local by Default:</strong> No account, no cloud database, and zero tracking. Boards live locally in your browser or as plain <code>.semcanvas</code> files on disk.</li>
+            <li><strong>Works 100% Offline, No Account:</strong> No login wall, no cloud database, and zero tracking. Your boards stay locally on your device.</li>
             <li><strong>Arrange Mode &amp; Saved Views:</strong> View the same cards as a Concept Map, an Effort x Impact 2D priority matrix, or a 1D spectrum without duplicating text.</li>
-            <li><strong>Your Own AI Model:</strong> Connect GitHub Copilot in VS Code, your own Gemini / OpenAI / Anthropic / OpenRouter key, local Ollama, or built-in offline Demo mode.</li>
-            <li><strong>Shareable Offline Deliverables &amp; Agent Parity:</strong> Export self-contained offline Interactive HTML or Markdown, and co-edit boards with AI agents via native VS Code tools, CLI, and stdio MCP.</li>
+            <li><strong>Optional AI, Your Choice of Model:</strong> Works with zero AI, offline Demo mode, your own API key, local Ollama, or GitHub Copilot in VS Code.</li>
+            <li><strong>Pay Once, Own Forever ($39 Pro):</strong> Free core forever. Optional $39 one-time Pro license (up to 5 devices) unlocks Multi-Step Playbooks, unlimited Custom Personas, White-Label Brand Kits, Password-Protected Offline HTML (AES-GCM-256), and unlimited Presentation Walkthroughs. See <a href="./pricing.html">Pricing</a>.</li>
           </ul>
         </section>
       </main>
       <footer class="sc-static-footer">
         <p>
-          Semantic Canvas.
+          Semantic Canvas by Slate &amp; Pulse.
+          <a href="./about.html">Overview</a> &middot;
+          <a href="./pricing.html">Pricing</a> &middot;
           <a href="./privacy.html">Privacy Policy</a> &middot;
-          <a href="https://github.com/micstn/semantic-canvas" rel="noopener noreferrer">Source &amp; Documentation on GitHub</a> &middot;
-          <a href="./.well-known/security.txt">Security Contact</a>
+          <a href="https://github.com/Slate-and-Pulse/semantic-canvas" rel="noopener noreferrer">GitHub</a> &middot;
+          <a href="./.well-known/security.txt">Security</a>
         </p>
       </footer>
     </div>

@@ -254,6 +254,8 @@ function checkUnsafeSinks() {
 function checkEmDashes() {
   const strictTargets = [
     path.join(ROOT, 'src/web/index.html'),
+    path.join(ROOT, 'src/web/about.html'),
+    path.join(ROOT, 'src/web/pricing.html'),
     path.join(ROOT, 'src/web/privacy.html'),
     path.join(ROOT, 'src/web/llms.txt'),
     path.join(ROOT, 'src/web/schema-v2.json'),
@@ -306,12 +308,17 @@ function checkEnterpriseTrustAssets() {
   }
 
   const requiredAssets = [
+    'src/web/about.html',
+    'src/web/pricing.html',
     'src/web/privacy.html',
     'src/web/robots.txt',
     'src/web/sitemap.xml',
     'src/web/.well-known/security.txt',
     'src/web/llms.txt',
     'src/web/schema-v2.json',
+    'src/web/img/showcase-canvas.webp',
+    'src/web/img/showcase-quadrant.webp',
+    'src/web/img/showcase-export.webp',
   ];
   for (const rel of requiredAssets) {
     const abs = path.join(ROOT, rel);
@@ -322,12 +329,17 @@ function checkEnterpriseTrustAssets() {
 
   if (fs.existsSync(path.join(ROOT, 'dist/web'))) {
     for (const rel of [
+      'about.html',
+      'pricing.html',
       'privacy.html',
       'robots.txt',
       'sitemap.xml',
       'llms.txt',
       'schema-v2.json',
       '.well-known/security.txt',
+      'img/showcase-canvas.webp',
+      'img/showcase-quadrant.webp',
+      'img/showcase-export.webp',
     ]) {
       if (!fs.existsSync(path.join(ROOT, 'dist/web', rel))) {
         fail(`dist/web/${rel} was not copied by esbuild.config.mjs`);
@@ -336,7 +348,7 @@ function checkEnterpriseTrustAssets() {
   }
 
   if (errors.length === 0) {
-    pass('Enterprise trust & discoverability static assets verified (index.html JSON-LD + semantic fallback, privacy.html, robots.txt, sitemap.xml, security.txt, llms.txt, schema-v2.json)');
+    pass('Enterprise trust & discoverability static assets verified (index.html JSON-LD + semantic fallback, about.html, pricing.html, privacy.html, showcase WebPs, robots.txt, sitemap.xml, security.txt, llms.txt, schema-v2.json)');
   }
 }
 
