@@ -7,13 +7,13 @@
   <meta name="theme-color" content="#14171f">
   <meta
     name="description"
-    content="Semantic Canvas is a local-first visual thinking canvas that works 100% offline. Zoom from high-level ideas to full Markdown notes, plot 2D priority grids, and share interactive offline boards. Free core, optional $39 one-time Pro upgrade."
+    content="Semantic Canvas is a free, local-first visual thinking canvas you can launch in your browser in seconds or install directly from the browser with no app store. Also available as a VS Code extension with built-in AI endpoints and AI-generated boards."
   >
   <link rel="canonical" href="https://semcanvas.com/about.html">
-  <meta property="og:title" content="Semantic Canvas - Local-First Visual Thinking Canvas">
+  <meta property="og:title" content="Semantic Canvas - Free Local-First Visual Thinking Canvas">
   <meta
     property="og:description"
-    content="Map ideas, pressure-test decisions, and zoom from overview to full notes. Works 100% offline with no account required. Pay once, own forever."
+    content="Start free in your browser in seconds, install directly from the browser with no app store, or use the VS Code extension with free AI endpoints and AI-generated canvases."
   >
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://semcanvas.com/about.html">
@@ -177,8 +177,8 @@
     }
     .hero {
       text-align: center;
-      max-width: 780px;
-      margin: 0 auto 32px;
+      max-width: 790px;
+      margin: 0 auto 30px;
     }
     .kicker {
       display: inline-block;
@@ -199,9 +199,9 @@
     }
     .lead {
       margin: 0 auto 22px;
-      font-size: 1.08rem;
+      font-size: 1.07rem;
       color: var(--muted);
-      max-width: 660px;
+      max-width: 680px;
     }
     .hero-actions {
       display: flex;
@@ -210,8 +210,14 @@
       gap: 12px;
       margin-bottom: 16px;
     }
-    .trust-line {
+    .trust-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 18px;
       margin: 0;
+      padding: 0;
+      list-style: none;
       font-size: 0.88rem;
       color: var(--muted);
     }
@@ -248,7 +254,7 @@
     .section-intro {
       margin: 0 0 22px;
       color: var(--muted);
-      max-width: 700px;
+      max-width: 720px;
     }
     .grid-3 {
       display: grid;
@@ -276,28 +282,81 @@
       font-size: 0.94rem;
       color: var(--muted);
     }
-    .promise-box {
+    .spotlight-box {
       background: var(--surface);
-      border: 1px solid var(--accent);
+      border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 24px 26px;
+      padding: 26px 28px;
+    }
+    .spotlight-hd {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .spotlight-hd h2 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+    }
+    .spotlight-hd p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 640px;
+      font-size: 0.96rem;
+    }
+    .spotlight-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .spotlight-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .spotlight-list li {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 0.92rem;
+    }
+    .spotlight-list strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--text);
+    }
+    .spotlight-list span {
+      color: var(--muted);
+    }
+    .install-strip {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 18px;
     }
-    .promise-copy {
-      max-width: 640px;
+    .install-strip-copy {
+      max-width: 650px;
     }
-    .promise-copy h2 {
+    .install-strip-copy h2 {
       margin: 0 0 6px;
-      font-size: 1.3rem;
+      font-size: 1.25rem;
     }
-    .promise-copy p {
+    .install-strip-copy p {
       margin: 0;
       color: var(--muted);
-      font-size: 0.96rem;
+      font-size: 0.94rem;
     }
     .dev-box {
       background: var(--surface-soft);
@@ -307,7 +366,7 @@
     }
     .dev-box h2 {
       margin: 0 0 8px;
-      font-size: 1.2rem;
+      font-size: 1.18rem;
     }
     .dev-box p {
       margin: 0 0 12px;
@@ -357,28 +416,37 @@
       </a>
       <nav aria-label="Primary">
         <a class="nav-link" href="./about.html" aria-current="page">Overview</a>
-        <a class="nav-link" href="./pricing.html">Pricing</a>
+        <a class="nav-link" href="#vscode">VS Code Extension</a>
         <a class="nav-link" href="./privacy.html">Privacy</a>
-        <a class="btn-primary btn-sm" href="./">Open App</a>
+        <a class="btn-primary btn-sm" href="./">Open Free in Browser</a>
       </nav>
     </header>
 
     <main>
       <section class="hero">
-        <span class="kicker">Local-First Visual Thinking &middot; Crafted by Slate &amp; Pulse</span>
+        <span class="kicker">Free Local-First Visual Thinking &middot; Crafted by Slate &amp; Pulse</span>
         <h1>Zoom from big-picture ideas to full notes without losing the thread.</h1>
         <p class="lead">
           Semantic Canvas turns sprawling notes, proposals, and decisions into a calm spatial board.
-          Zoom out for clean concepts, zoom in for full Markdown details, plot trade-offs on 2D
-          priority grids, and share interactive boards that open offline anywhere.
+          Start using it free right in your browser in a few seconds - or install it directly from
+          the browser as a standalone local app with no app store or account needed.
         </p>
         <div class="hero-actions">
-          <a class="btn-primary" href="./">Launch Semantic Canvas (Free)</a>
-          <a class="btn-secondary" href="./pricing.html">See Free vs. Pro ($39 One-Time)</a>
+          <a class="btn-primary" href="./">Start Free in Browser (Seconds)</a>
+          <a
+            class="btn-secondary"
+            href="https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Get VS Code Extension &#8599;
+          </a>
         </div>
-        <p class="trust-line">
-          No account required. Works 100% offline. Your files never leave your device.
-        </p>
+        <ul class="trust-pills" aria-label="Key guarantees">
+          <li>Free to use immediately</li>
+          <li>Installs straight from your browser (no app store)</li>
+          <li>Works 100% offline &middot; no account required</li>
+        </ul>
       </section>
 
       <figure class="shot-frame">
@@ -394,6 +462,73 @@
           one-sentence summaries in the middle, and full editable Markdown checklists up close.
         </figcaption>
       </figure>
+
+      <section class="section">
+        <div class="install-strip">
+          <div class="install-strip-copy">
+            <h2>Instant, Free Local Install Directly From Your Browser</h2>
+            <p>
+              Click <strong>Open Free in Browser</strong> to try a live board in seconds with zero
+              sign-up. Whenever you want it on your desktop or home screen, click the
+              <strong>Install</strong> button in the top bar: installation happens immediately in
+              your browser (you are never sent to an external marketplace), stays free, and runs
+              100% offline with your files kept on your device.
+            </p>
+          </div>
+          <a class="btn-primary btn-sm" href="./">Try It Now</a>
+        </div>
+      </section>
+
+      <section class="section" id="vscode" aria-labelledby="vscode-heading">
+        <div class="spotlight-box">
+          <div class="spotlight-hd">
+            <div>
+              <h2 id="vscode-heading">Also Built for VS Code: Free AI Endpoints &amp; AI-Generated Canvases</h2>
+              <p>
+                Whether you are a developer mapping architecture or a corporate analyst, PM, or
+                consultant organizing strategy docs inside VS Code, the extension lets you use
+                existing AI access directly and lets AI assistants generate and update boards for
+                you.
+              </p>
+            </div>
+            <div class="spotlight-actions">
+              <a
+                class="btn-primary btn-sm"
+                href="https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Install in VS Code &#8599;
+              </a>
+            </div>
+          </div>
+          <ul class="spotlight-list">
+            <li>
+              <strong>Use Free &amp; Existing Workplace AI Endpoints</strong>
+              <span>
+                Connects directly to VS Code's built-in language models - including GitHub Copilot's
+                free tier or your company's approved Copilot seat - with zero extra API keys to buy
+                or manage. You can also connect local models or your own API keys anytime.
+              </span>
+            </li>
+            <li>
+              <strong>Let AI Generate &amp; Co-Edit Boards</strong>
+              <span>
+                Ask Copilot or your favorite AI assistant to turn a codebase, RFC, meeting notes, or
+                folder of docs into a structured <code>.semcanvas</code> board automatically, then
+                rearrange, challenge, and refine it visually while AI reads your edits back.
+              </span>
+            </li>
+            <li>
+              <strong>Plain Local Files in Your Workspace</strong>
+              <span>
+                Every board is a clean, Git-friendly file right next to your code and documents. No
+                cloud lock-in, no third-party uploads, and instant version history with your team.
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
 
       <section class="section">
         <h2>Built for Real Thinking, Not Endless Chat Scrolling</h2>
@@ -421,31 +556,30 @@
             <h3>In-Place Reviewer Lenses</h3>
             <p>
               Pressure-test any card through 9 built-in perspectives (Skeptical Reviewer, Systems
-              Thinker, Outside Reader) or your own custom stakeholder personas without cluttering
+              Thinker, Outside Reader) or your own custom stakeholder viewpoints without cluttering
               your board.
             </p>
           </article>
           <article class="card">
             <h3>100% Private &amp; Offline</h3>
             <p>
-              No sign-up wall, no cloud database, and zero tracking. Install Semantic Canvas locally
-              from your browser or open plain board files directly from your computer.
+              No sign-up wall, no cloud database, and zero tracking. Use it straight in the browser,
+              install locally in one click, or open board files directly from your computer.
             </p>
           </article>
           <article class="card">
             <h3>Optional AI, Under Your Control</h3>
             <p>
-              Works great with zero AI, offline Demo mode, or your own AI provider (connect your own
-              API key, local model, or GitHub Copilot in VS Code). Prompts go straight from your
-              device to your chosen model.
+              Works great with zero AI, offline Demo mode, VS Code's built-in Copilot models, local
+              models on your machine, or your own API key. Requests go directly from your device to
+              your chosen model.
             </p>
           </article>
           <article class="card">
-            <h3>Shareable Offline Deliverables</h3>
+            <h3>Shareable Offline HTML Boards</h3>
             <p>
               Export a single self-contained HTML webpage anyone can pan, zoom, search, and step
-              through offline - with optional white-label branding and client-side password
-              encryption in Pro.
+              through offline with no account or internet connection needed.
             </p>
           </article>
         </div>
@@ -469,31 +603,16 @@
           <figure class="shot-frame" style="margin: 0;">
             <img
               src="./img/showcase-export.webp"
-              alt="Semantic Canvas Interactive HTML Export Studio showing White-Label Brand Kits and password-protected offline HTML encryption"
+              alt="Semantic Canvas Interactive HTML Export Studio showing clean offline interactive HTML export options"
               width="1440"
               height="900"
               loading="lazy"
             >
             <figcaption class="shot-caption">
-              Deliver clean offline HTML boards with custom Brand Kits, embedded Presentation
-              Walkthroughs, and optional AES-GCM-256 password encryption.
+              Export self-contained offline HTML boards and guided walkthroughs you can email or
+              host anywhere.
             </figcaption>
           </figure>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="promise-box">
-          <div class="promise-copy">
-            <h2>Pay once, own forever. No subscriptions.</h2>
-            <p>
-              Use the full core canvas, optical zoom, 2D grids, 9 built-in lenses, and offline HTML
-              export free forever. Upgrade once for <strong>$39</strong> to unlock Multi-Step
-              Playbooks, unlimited Custom Personas, White-Label Brand Kits, Password-Protected HTML,
-              and unlimited Presentation Walkthroughs across Web, Desktop, and VS Code.
-            </p>
-          </div>
-          <a class="btn-primary" href="./pricing.html">View Pricing &amp; Pro Features</a>
         </div>
       </section>
 
@@ -501,24 +620,24 @@
         <h2 id="dev-heading">For Developers &amp; AI Agents</h2>
         <p>
           Semantic Canvas stores boards as deterministic, Git-friendly Schema v2 JSON
-          (<code>.semcanvas</code>) so humans and coding agents can co-edit the same visual map.
+          (<code>.semcanvas</code>) so humans and AI agents can generate, validate, and co-edit the
+          same visual map.
         </p>
         <ul>
           <li>
-            <strong>IDE Extension:</strong> Open <code>.semcanvas</code> files natively with GitHub
-            Copilot via the
-            <a href="https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas" target="_blank" rel="noopener noreferrer">VS Code Marketplace</a>
-            or Open VSX.
+            <strong>VS Code &amp; Open VSX Extension:</strong> Native custom editor + built-in
+            Copilot language model tools (<code>semcanvas_create</code>, <code>semcanvas_edit</code>,
+            <code>semcanvas_validate</code>, <code>semcanvas_read</code>).
           </li>
           <li>
             <strong>CLI &amp; Stdio MCP Server:</strong> Run
             <code>npx -y semantic-canvas inspect ./board.semcanvas --json</code> or
-            <code>npx -y semantic-canvas mcp --root .</code> to let Claude Code, Codex, Antigravity,
-            and Copilot create, validate, and edit boards cleanly.
+            <code>npx -y semantic-canvas mcp --root .</code> to connect Claude Code, Codex,
+            Antigravity, or local scripts.
           </li>
           <li>
             <strong>Machine-Readable Docs:</strong> Read <a href="./llms.txt"><code>/llms.txt</code></a>,
-            <a href="./schema-v2.json"><code>/schema-v2.json</code></a>, or the
+            <a href="./schema-v2.json"><code>/schema-v2.json</code></a>, or browse the
             <a href="https://github.com/Slate-and-Pulse/semantic-canvas" target="_blank" rel="noopener noreferrer">GitHub repository</a>.
           </li>
         </ul>
@@ -529,7 +648,7 @@
       <span>Crafted by Slate &amp; Pulse &middot; Support: <a href="mailto:contact@semcanvas.com">contact@semcanvas.com</a></span>
       <div class="footer-links">
         <a href="./">Open App</a>
-        <a href="./pricing.html">Pricing</a>
+        <a href="./pricing.html">Optional Pro</a>
         <a href="./privacy.html">Privacy Policy</a>
         <a href="https://github.com/Slate-and-Pulse/semantic-canvas" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>

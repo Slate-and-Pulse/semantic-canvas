@@ -45,7 +45,7 @@ export function InstallAppDialog({ open, isIos, onClose }: InstallAppDialogProps
     >
       <div class="sc-pro-hd">
         <div>
-          <span class="sc-pro-kicker">Offline Desktop &amp; Mobile App</span>
+          <span class="sc-pro-kicker">Free Browser Install &middot; No App Store</span>
           <h1 id="sc-install-title" class="sc-pro-title">
             Install Semantic Canvas
           </h1>
@@ -62,8 +62,8 @@ export function InstallAppDialog({ open, isIos, onClose }: InstallAppDialogProps
 
       <div class="sc-pro-body">
         <p class="sc-install-lead">
-          Install Semantic Canvas locally on your device for instant app launches, offline access,
-          and full-screen workspace focus with zero cloud accounts.
+          Install Semantic Canvas free directly from your browser (no app store or account required)
+          for instant local launches, full-screen workspace focus, and 100% offline access.
         </p>
 
         {isIos ? (
@@ -108,16 +108,16 @@ export function InstallAppDialog({ open, isIos, onClose }: InstallAppDialogProps
           </p>
         ) : (
           <p class="sc-install-note">
-            Prefer working directly inside your IDE on Git-versioned <code>.semcanvas</code> files?
-            Install the{' '}
+            Using VS Code at work or for coding? The{' '}
             <a
               href="https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas"
               target="_blank"
               rel="noopener noreferrer"
             >
               VS Code &amp; Open VSX extension ↗
-            </a>
-            .
+            </a>{' '}
+            works with free or workplace Copilot models (zero API keys) and lets AI assistants
+            generate and edit <code>.semcanvas</code> boards directly in your workspace.
           </p>
         )}
       </div>

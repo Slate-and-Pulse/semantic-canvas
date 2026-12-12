@@ -416,7 +416,7 @@ export function TopToolbar({
             type="button"
             class="install-app-btn"
             aria-label="Install Semantic Canvas app"
-            title="Install Semantic Canvas locally for offline desktop or home-screen use"
+            title="Free instant install straight from your browser (no app store) - runs locally offline"
             data-install-app-btn="1"
             onClick={() => onWebAction('installPwa')}
           >
