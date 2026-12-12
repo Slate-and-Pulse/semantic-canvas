@@ -1,29 +1,37 @@
 {
+  "id": "/",
   "name": "Semantic Canvas",
   "short_name": "SemCanvas",
-  "description": "AI-powered spatial thinking canvas with optical semantic zoom, 2D quadrants, grounded lenses, and Git-versioned .semcanvas boards.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Free, local-first spatial thinking canvas with optical semantic zoom, 2D quadrants, grounded lenses, and offline interactive HTML exports.",
+  "start_url": "/app/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#14171f",
   "theme_color": "#14171f",
+  "categories": ["productivity", "business", "utilities"],
   "icons": [
     {
-      "src": "./icon.png",
+      "src": "/icon.png",
       "sizes": "256x256",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./sc_logo.png",
+      "src": "/sc_logo.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/sc_logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "file_handlers": [
     {
-      "action": "./",
+      "action": "/app/",
       "accept": {
         "application/json": [".semcanvas"]
       }

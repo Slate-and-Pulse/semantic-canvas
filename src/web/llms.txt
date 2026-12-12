@@ -2,9 +2,9 @@
 
 > Local-first, zero-signup spatial thinking canvas, CLI, stdio MCP server, and VS Code / Open VSX extension for Git-versioned `.semcanvas` boards with AI-powered optical semantic zoom, 2D priority grids, grounded lenses, and offline interactive HTML exports.
 
-- Web App: https://semcanvas.com
-- Overview: https://semcanvas.com/about.html
-- Pricing (Free Forever + $39 One-Time Pro): https://semcanvas.com/pricing.html
+- Overview: https://semcanvas.com/
+- Web App Workspace: https://semcanvas.com/app/
+- Optional Pro Pricing: https://semcanvas.com/pricing.html
 - Privacy Policy: https://semcanvas.com/privacy.html
 - Schema Reference (JSON): https://semcanvas.com/schema-v2.json
 - Repository: https://github.com/Slate-and-Pulse/semantic-canvas

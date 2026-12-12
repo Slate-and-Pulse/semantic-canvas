@@ -28,10 +28,11 @@ function copyAssets() {
   if (fs.existsSync(builtViewer)) {
     fs.copyFileSync(builtViewer, path.join(webOutDir, 'viewer.js'));
   }
-  // Copy static PWA shell & enterprise trust/discovery files into dist/web/
+  // Copy static PWA shell, landing page & enterprise trust/discovery files into dist/web/
   for (const webFile of [
     'index.html',
-    'about.html',
+    'landing.js',
+    'app/index.html',
     'pricing.html',
     'manifest.webmanifest',
     'sw.js',
@@ -44,19 +45,28 @@ function copyAssets() {
     const srcWeb = path.resolve('src/web', webFile);
     if (fs.existsSync(srcWeb)) {
       let contents = fs.readFileSync(srcWeb, 'utf8');
+      const v = encodeURIComponent(pkg.version);
       if (webFile === 'sw.js') {
         contents = contents.replace(/semcanvas-pwa-v[^'"]+/g, `semcanvas-pwa-v${pkg.version}`);
       } else if (webFile === 'index.html') {
-        const v = encodeURIComponent(pkg.version);
         contents = contents
-          .replace(/href="\.\/canvas\.css(?:\?v=[^"]*)?"/, `href="./canvas.css?v=${v}"`)
-          .replace(/src="\.\/web\.js(?:\?v=[^"]*)?"/, `src="./web.js?v=${v}"`)
+          .replace(/src="\.\/landing\.js(?:\?v=[^"]*)?"/, `src="./landing.js?v=${v}"`)
           .replace(
             /href="\.\/manifest\.webmanifest(?:\?v=[^"]*)?"/,
             `href="./manifest.webmanifest?v=${v}"`
           );
+      } else if (webFile === 'app/index.html') {
+        contents = contents
+          .replace(/href="\.\.\/canvas\.css(?:\?v=[^"]*)?"/, `href="../canvas.css?v=${v}"`)
+          .replace(/src="\.\.\/web\.js(?:\?v=[^"]*)?"/, `src="../web.js?v=${v}"`)
+          .replace(
+            /href="\.\.\/manifest\.webmanifest(?:\?v=[^"]*)?"/,
+            `href="../manifest.webmanifest?v=${v}"`
+          );
       }
-      fs.writeFileSync(path.join(webOutDir, webFile), contents, 'utf8');
+      const destWeb = path.join(webOutDir, webFile);
+      fs.mkdirSync(path.dirname(destWeb), { recursive: true });
+      fs.writeFileSync(destWeb, contents, 'utf8');
     }
   }
   const srcSecurityTxt = path.resolve('src/web/.well-known/security.txt');

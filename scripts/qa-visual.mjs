@@ -37,8 +37,11 @@ function startStaticServer(rootDir) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
-      const safeRel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
-      const fullPath = path.resolve(rootDir, safeRel);
+      let safeRel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+      let fullPath = path.resolve(rootDir, safeRel);
+      if (fullPath.startsWith(rootDir) && fs.existsSync(fullPath) && fs.statSync(fullPath).isDirectory()) {
+        fullPath = path.join(fullPath, 'index.html');
+      }
       if (!fullPath.startsWith(rootDir) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
         res.writeHead(404);
         res.end('Not found');
@@ -93,8 +96,22 @@ async function run() {
       await page.waitForTimeout(80);
     };
 
-    // 1. Welcome screen desktop & mobile
-    await page.goto(url, { waitUntil: 'networkidle' });
+    // 0. Static landing page at / (desktop + mobile)
+    const landingRes = await page.goto(`${url}/`, { waitUntil: 'networkidle' });
+    if (!landingRes || landingRes.status() !== 200) {
+      throw new Error(`Expected HTTP 200 for /, got ${landingRes?.status()}`);
+    }
+    await assertNoOverflow(page, 'landing-desktop-1360x860');
+    await snap('00-landing-1360x860.png');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(100);
+    await assertNoOverflow(page, 'landing-mobile-390x844');
+    await snap('00b-landing-mobile-390x844.png');
+
+    // 1. Welcome screen desktop & mobile at /app/
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.goto(`${url}/app/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#empty', { timeout: 10000 });
     await assertNoOverflow(page, 'welcome-desktop-1360x860');
     await snap('01-welcome-1360x860.png');
@@ -131,7 +148,7 @@ async function run() {
     await assertNoOverflow(page, 'canvas-mobile-390x844');
     await snap('08-canvas-mobile-390x844.png');
 
-    // 4. Static companion pages (privacy, overview/about, pricing desktop + mobile)
+    // 4. Static companion pages (privacy, pricing desktop + mobile)
     await page.setViewportSize({ width: 1360, height: 860 });
     const privRes = await page.goto(`${url}/privacy.html`, { waitUntil: 'networkidle' });
     if (!privRes || privRes.status() !== 200) {
@@ -140,24 +157,17 @@ async function run() {
     await assertNoOverflow(page, 'privacy-1360x860');
     await snap('09-privacy-1360x860.png');
 
-    const aboutRes = await page.goto(`${url}/about.html`, { waitUntil: 'networkidle' });
-    if (!aboutRes || aboutRes.status() !== 200) {
-      throw new Error(`Expected HTTP 200 for /about.html, got ${aboutRes?.status()}`);
-    }
-    await assertNoOverflow(page, 'about-1360x860');
-    await snap('10-about-1360x860.png');
-
     const pricingRes = await page.goto(`${url}/pricing.html`, { waitUntil: 'networkidle' });
     if (!pricingRes || pricingRes.status() !== 200) {
       throw new Error(`Expected HTTP 200 for /pricing.html, got ${pricingRes?.status()}`);
     }
     await assertNoOverflow(page, 'pricing-1360x860');
-    await snap('11-pricing-1360x860.png');
+    await snap('10-pricing-1360x860.png');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(100);
     await assertNoOverflow(page, 'pricing-mobile-390x844');
-    await snap('12-pricing-mobile-390x844.png');
+    await snap('11-pricing-mobile-390x844.png');
 
     if (pageErrors.length > 0) {
       throw new Error(`Uncaught pageerror(s) during visual capture: ${pageErrors.join(' | ')}`);

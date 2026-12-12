@@ -33,7 +33,10 @@ function startStaticServer(rootDir) {
         baseDir = examplesDir;
         relPath = relPath.slice('/examples'.length);
       }
-      const filePath = path.resolve(baseDir, `.${relPath}`);
+      let filePath = path.resolve(baseDir, `.${relPath}`);
+      if (filePath.startsWith(baseDir) && fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(filePath, 'index.html');
+      }
       if (!filePath.startsWith(baseDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
         res.writeHead(404);
         res.end('Not Found');
@@ -84,9 +87,14 @@ async function run() {
       }
     });
 
-    // 1. First visit lands cleanly on the standard welcome screen (#empty), and clicking Show demo (#e3) opens all 3 starter demos
+    // 1. Root / serves static landing page and launches cleanly into /app/ welcome screen (#empty)
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-lp-launch="hero"]', { timeout: 10000 });
+    const landingH1 = (await page.locator('h1').textContent()) || '';
+    assert.ok(landingH1.includes('Zoom from big-picture ideas'), `Unexpected landing H1: ${landingH1}`);
+    await page.click('[data-lp-launch="hero"]');
     await page.waitForSelector('#empty', { timeout: 10000 });
+    assert.ok(page.url().includes('/app/'), `Expected launch button to route to /app/, got ${page.url()}`);
     assert.equal(
       await page.locator('#demo-sheet').count(),
       0,
@@ -511,7 +519,7 @@ async function run() {
       }
     });
 
-    await mobilePage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await mobilePage.goto(`${baseUrl}/app/`, { waitUntil: 'networkidle' });
     await mobilePage.waitForSelector('#empty', { timeout: 10000 });
     assert.equal(
       await mobilePage.locator('#demo-sheet').count(),
@@ -848,11 +856,12 @@ async function run() {
       'Pre-rendered static HTML fallback should be cleanly removed on Preact mount'
     );
     const trustChecks = [
-      ['/about.html', 'Instant, Free Local Install Directly From Your Browser'],
+      ['/', 'Instant, Free Local Install Directly From Your Browser'],
+      ['/app/', 'Semantic Canvas Workspace'],
       ['/pricing.html', 'Get Semantic Canvas Pro ($39 One-Time)'],
       ['/privacy.html', 'Privacy Policy'],
       ['/robots.txt', 'Sitemap: https://semcanvas.com/sitemap.xml'],
-      ['/sitemap.xml', 'https://semcanvas.com/pricing.html'],
+      ['/sitemap.xml', 'https://semcanvas.com/app/'],
       ['/.well-known/security.txt', 'https://semcanvas.com/.well-known/security.txt'],
       ['/llms.txt', 'semcanvas_create'],
       ['/schema-v2.json', '"schemaVersion"'],
@@ -1033,7 +1042,7 @@ async function run() {
       });
     });
 
-    await polarPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await polarPage.goto(`${baseUrl}/app/`, { waitUntil: 'networkidle' });
     await polarPage.waitForSelector('#empty', { timeout: 10000 });
     await polarPage.click('#e3');
     await polarPage.waitForSelector('#demo-sheet', { timeout: 5000 });
