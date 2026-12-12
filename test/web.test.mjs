@@ -16,6 +16,7 @@ const MIME_TYPES = {
   '.semcanvas': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
@@ -847,9 +848,11 @@ async function run() {
       'Pre-rendered static HTML fallback should be cleanly removed on Preact mount'
     );
     const trustChecks = [
+      ['/about.html', 'Pay once, own forever'],
+      ['/pricing.html', 'Get Semantic Canvas Pro ($39 One-Time)'],
       ['/privacy.html', 'Privacy Policy'],
       ['/robots.txt', 'Sitemap: https://semcanvas.com/sitemap.xml'],
-      ['/sitemap.xml', 'https://semcanvas.com/privacy.html'],
+      ['/sitemap.xml', 'https://semcanvas.com/pricing.html'],
       ['/.well-known/security.txt', 'https://semcanvas.com/.well-known/security.txt'],
       ['/llms.txt', 'semcanvas_create'],
       ['/schema-v2.json', '"schemaVersion"'],
@@ -981,6 +984,142 @@ async function run() {
       0,
       'Dismissed mobile install strip should stay hidden after reload'
     );
+
+    // 14. Mocked Polar License E2E: checkout link, revoked/expired/granted keys, Pro unlock, offline reload & removal
+    const polarContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const polarPage = await polarContext.newPage();
+    const polarErrors = [];
+    polarPage.on('pageerror', err => polarErrors.push(err.message));
+
+    const polarRequests = [];
+    await polarPage.route('https://api.polar.sh/v1/customer-portal/license-keys/validate', async route => {
+      const body = route.request().postDataJSON() || {};
+      polarRequests.push(body);
+      if (body.key === 'SC-REVOKED-0001') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'revoked', display_key: 'SC-REVOKED-0001' }),
+        });
+      }
+      if (body.key === 'SC-EXPIRED-0001') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'granted',
+            display_key: 'SC-EXPIRED-0001',
+            expires_at: '2020-01-01T00:00:00Z',
+          }),
+        });
+      }
+      if (body.key === 'SC-MOCK-PRO-1234') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'granted',
+            display_key: 'SC-****-1234',
+            limit_activations: 5,
+            created_at: '2026-12-12T09:00:00Z',
+            customer: { email: 'buyer@example.com', name: 'Test Buyer' },
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'License key not found.' }),
+      });
+    });
+
+    await polarPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await polarPage.waitForSelector('#empty', { timeout: 10000 });
+    await polarPage.click('#e3');
+    await polarPage.waitForSelector('#demo-sheet', { timeout: 5000 });
+    await polarPage.click('[data-load-demo="architecture"]');
+    await polarPage.waitForSelector('.card', { timeout: 8000 });
+
+    await polarPage.click('#more-menu-btn');
+    await polarPage.click('[data-menu-pro="1"]');
+    await polarPage.waitForSelector('#pro-license-dialog[open]', { timeout: 5000 });
+    const checkoutHref = await polarPage.locator('.sc-pro-buy').getAttribute('href');
+    assert.ok(
+      checkoutHref && checkoutHref.startsWith('https://buy.polar.sh/polar_cl_'),
+      `Expected live Polar checkout URL, got ${checkoutHref}`
+    );
+
+    // Revoked key rejected cleanly
+    await polarPage.fill('[data-pro-key-input="1"]', 'SC-REVOKED-0001');
+    await polarPage.click('[data-pro-activate="1"]');
+    await polarPage.waitForSelector('[data-pro-error="1"]', { timeout: 5000 });
+    const revokedMsg = await polarPage.locator('[data-pro-error="1"]').innerText();
+    assert.ok(revokedMsg.toLowerCase().includes('revoked'), `Expected revoked message, got ${revokedMsg}`);
+
+    // Expired key rejected cleanly
+    await polarPage.fill('[data-pro-key-input="1"]', 'SC-EXPIRED-0001');
+    await polarPage.click('[data-pro-activate="1"]');
+    await polarPage.waitForTimeout(80);
+    const expiredMsg = await polarPage.locator('[data-pro-error="1"]').innerText();
+    assert.ok(expiredMsg.toLowerCase().includes('expired'), `Expected expired message, got ${expiredMsg}`);
+
+    // Valid granted key activates Pro & sends configured Polar org ID
+    await polarPage.fill('[data-pro-key-input="1"]', 'SC-MOCK-PRO-1234');
+    await polarPage.click('[data-pro-activate="1"]');
+    await polarPage.waitForTimeout(150);
+    assert.equal(await polarPage.locator('#pro-license-dialog[open]').count(), 0, 'Pro dialog should close after activation');
+    const lastReq = polarRequests[polarRequests.length - 1];
+    assert.equal(lastReq.organization_id, '9c59b4d6-f22f-4a84-ab7b-11d1d6a61d16');
+
+    // Confirm Pro Playbooks and White-Label HTML Export unlock
+    await polarPage.click('#more-menu-btn');
+    const proMenuBadge = await polarPage.locator('[data-menu-pro="1"] .sc-pro-pill-active').innerText();
+    assert.equal(proMenuBadge.trim(), 'Active');
+    await polarPage.click('[data-menu-playbooks="1"]');
+    await polarPage.waitForSelector('#playbooks-dialog[open]', { timeout: 5000 });
+    assert.equal(await polarPage.locator('[data-pb-unlock]').count(), 0, 'All Pro playbooks should be unlocked');
+    assert.equal(await polarPage.locator('[data-pb-run]').count(), 4, 'All 4 playbooks should be runnable');
+    await polarPage.keyboard.press('Escape');
+    await polarPage.waitForTimeout(60);
+
+    await polarPage.click('#more-menu-btn');
+    await polarPage.click('[data-exp="html"]');
+    await polarPage.waitForSelector('#html-export-dialog[open]', { timeout: 5000 });
+    assert.equal(
+      await polarPage.locator('[data-html-pro-preview="1"]').count(),
+      0,
+      'Watermarked Pro Preview toggle should disappear for active Pro license'
+    );
+    await polarPage.keyboard.press('Escape');
+    await polarPage.waitForTimeout(60);
+
+    // Offline reload persistence: abort all Polar API calls and reload
+    await polarPage.unroute('https://api.polar.sh/v1/customer-portal/license-keys/validate');
+    let offlinePolarAttempts = 0;
+    await polarPage.route('https://api.polar.sh/**', route => {
+      offlinePolarAttempts += 1;
+      return route.abort('internetdisconnected');
+    });
+    await polarPage.reload({ waitUntil: 'networkidle' });
+    await polarPage.waitForSelector('#more-menu-btn', { timeout: 8000 });
+    await polarPage.click('#more-menu-btn');
+    await polarPage.click('[data-menu-pro="1"]');
+    await polarPage.waitForSelector('[data-pro-active="1"]', { timeout: 5000 });
+    const activeText = await polarPage.locator('[data-pro-active="1"]').innerText();
+    assert.ok(activeText.includes('Test Buyer'), `Expected cached holder after offline reload, got ${activeText}`);
+    assert.equal(offlinePolarAttempts, 0, 'Cached Pro license should not require Polar network call on reload');
+
+    // Removing license cleanly restores Free gating
+    await polarPage.click('[data-pro-remove="1"]');
+    await polarPage.waitForSelector('[data-pro-key-input="1"]', { timeout: 5000 });
+    await polarPage.keyboard.press('Escape');
+    await polarPage.waitForTimeout(60);
+    await polarPage.click('#more-menu-btn');
+    await polarPage.click('[data-menu-playbooks="1"]');
+    await polarPage.waitForSelector('#playbooks-dialog[open]', { timeout: 5000 });
+    assert.equal(await polarPage.locator('[data-pb-unlock]').count(), 3, '3 Pro playbooks should re-lock after removing license');
+    assert.deepEqual(polarErrors, [], `Unexpected Polar E2E errors: ${polarErrors.join('; ')}`);
+    await polarContext.close();
 
     assert.deepEqual(mobileErrors, [], `Unexpected mobile errors: ${mobileErrors.join('; ')}`);
     assert.deepEqual(errors, [], `Unexpected web app errors: ${errors.join('; ')}`);

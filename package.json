@@ -944,6 +944,7 @@
     "qa:static": "node scripts/qa-static.mjs",
     "qa:visual": "node scripts/qa-visual.mjs",
     "qa:package": "node scripts/qa-package.mjs",
+    "test:polar": "node scripts/test-polar.mjs",
     "test": "npm run build && npm run typecheck && npm run test:unit && npm run test:host && npm run test:webview && npm run test:web",
     "package": "npm run build && node -e \"require('node:fs').mkdirSync('dist/vsix', { recursive: true })\" && npx @vscode/vsce package --out dist/vsix"
   },

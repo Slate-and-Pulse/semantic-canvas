@@ -101,7 +101,7 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
                 data-about-install="1"
                 onClick={onInstallPwa}
               >
-                <Icon name="save" size={13} /> Install local app
+                <Icon name="download" size={13} /> Install local app
               </button>
             )}
           </section>
@@ -120,6 +120,16 @@ export function AboutModal({ logoUrl, hostConfig, onInstallPwa, onClose }: About
         </details>
 
         <div class="import-sheet-footer">
+          {isWeb && (
+            <>
+              <a class="btn-ghost" href="./about.html" target="_blank" rel="noopener noreferrer">
+                Overview
+              </a>
+              <a class="btn-ghost" href="./pricing.html" target="_blank" rel="noopener noreferrer">
+                Pricing
+              </a>
+            </>
+          )}
           <a
             class="btn-ghost"
             id="about-contact-link"

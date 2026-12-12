@@ -31,6 +31,8 @@ function copyAssets() {
   // Copy static PWA shell & enterprise trust/discovery files into dist/web/
   for (const webFile of [
     'index.html',
+    'about.html',
+    'pricing.html',
     'manifest.webmanifest',
     'sw.js',
     'privacy.html',
@@ -62,6 +64,17 @@ function copyAssets() {
     const wellKnownOut = path.join(webOutDir, '.well-known');
     fs.mkdirSync(wellKnownOut, { recursive: true });
     fs.copyFileSync(srcSecurityTxt, path.join(wellKnownOut, 'security.txt'));
+  }
+  const srcWebImgDir = path.resolve('src/web/img');
+  if (fs.existsSync(srcWebImgDir)) {
+    const webImgOut = path.join(webOutDir, 'img');
+    fs.mkdirSync(webImgOut, { recursive: true });
+    for (const imgFile of fs.readdirSync(srcWebImgDir)) {
+      const srcImg = path.join(srcWebImgDir, imgFile);
+      if (fs.statSync(srcImg).isFile()) {
+        fs.copyFileSync(srcImg, path.join(webImgOut, imgFile));
+      }
+    }
   }
   if (webOnly) {
     const webMap = path.join(webOutDir, 'web.js.map');

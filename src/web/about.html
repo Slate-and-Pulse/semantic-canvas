@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#14171f">
+  <meta
+    name="description"
+    content="Semantic Canvas is a local-first visual thinking canvas that works 100% offline. Zoom from high-level ideas to full Markdown notes, plot 2D priority grids, and share interactive offline boards. Free core, optional $39 one-time Pro upgrade."
+  >
+  <link rel="canonical" href="https://semcanvas.com/about.html">
+  <meta property="og:title" content="Semantic Canvas - Local-First Visual Thinking Canvas">
+  <meta
+    property="og:description"
+    content="Map ideas, pressure-test decisions, and zoom from overview to full notes. Works 100% offline with no account required. Pay once, own forever."
+  >
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://semcanvas.com/about.html">
+  <meta property="og:image" content="https://semcanvas.com/img/showcase-canvas.webp">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <title>Overview | Semantic Canvas</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f6f4ef;
+      --bg-dark: #11151d;
+      --surface-light: #ffffff;
+      --surface-dark: #181e2a;
+      --surface-soft-light: #efeae0;
+      --surface-soft-dark: #1f2736;
+      --border-light: #d7d2c8;
+      --border-dark: #2c3648;
+      --text-light: #1e1d1a;
+      --text-dark: #e8edf6;
+      --muted-light: #5c5952;
+      --muted-dark: #97a5b8;
+      --accent-light: #b84a1f;
+      --accent-dark: #fb923c;
+      --accent-ink-light: #ffffff;
+      --accent-ink-dark: #1a1008;
+      --code-bg-light: #ece7dc;
+      --code-bg-dark: #212a3a;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-soft: var(--surface-soft-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --accent: var(--accent-light);
+      --accent-ink: var(--accent-ink-light);
+      --code-bg: var(--code-bg-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-soft: var(--surface-soft-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --accent: var(--accent-dark);
+        --accent-ink: var(--accent-ink-dark);
+        --code-bg: var(--code-bg-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-soft: light-dark(var(--surface-soft-light), var(--surface-soft-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+        --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .page {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 36px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.92rem;
+    }
+    a {
+      color: var(--accent);
+      text-underline-offset: 2px;
+    }
+    a:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+    .nav-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .nav-link:hover,
+    .nav-link[aria-current="page"] {
+      color: var(--text);
+    }
+    .btn-primary,
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+      transition: transform 120ms ease, filter 120ms ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .btn-primary:hover {
+      filter: brightness(1.06);
+    }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover {
+      border-color: var(--accent);
+    }
+    .btn-sm {
+      padding: 7px 14px;
+      font-size: 0.88rem;
+    }
+    .hero {
+      text-align: center;
+      max-width: 780px;
+      margin: 0 auto 32px;
+    }
+    .kicker {
+      display: inline-block;
+      margin-bottom: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(2rem, 4.2vw, 2.85rem);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+    }
+    .lead {
+      margin: 0 auto 22px;
+      font-size: 1.08rem;
+      color: var(--muted);
+      max-width: 660px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .trust-line {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .shot-frame {
+      margin: 28px 0 42px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+    }
+    .shot-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .shot-caption {
+      margin: 0;
+      padding: 12px 16px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .section {
+      margin: 44px 0;
+    }
+    .section h2 {
+      margin: 0 0 10px;
+      font-size: 1.55rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .section-intro {
+      margin: 0 0 22px;
+      color: var(--muted);
+      max-width: 700px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.06rem;
+      line-height: 1.3;
+    }
+    .card p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+    .promise-box {
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      padding: 24px 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .promise-copy {
+      max-width: 640px;
+    }
+    .promise-copy h2 {
+      margin: 0 0 6px;
+      font-size: 1.3rem;
+    }
+    .promise-copy p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+    .dev-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .dev-box h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+    }
+    .dev-box p {
+      margin: 0 0 12px;
+      font-size: 0.93rem;
+      color: var(--muted);
+    }
+    .dev-box ul {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 0.92rem;
+    }
+    .dev-box li + li {
+      margin-top: 6px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--code-bg);
+    }
+    footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <a class="brand" href="./">
+        <img src="./icon.png" alt="" width="28" height="28">
+        <span>Semantic Canvas</span>
+      </a>
+      <nav aria-label="Primary">
+        <a class="nav-link" href="./about.html" aria-current="page">Overview</a>
+        <a class="nav-link" href="./pricing.html">Pricing</a>
+        <a class="nav-link" href="./privacy.html">Privacy</a>
+        <a class="btn-primary btn-sm" href="./">Open App</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <span class="kicker">Local-First Visual Thinking &middot; Crafted by Slate &amp; Pulse</span>
+        <h1>Zoom from big-picture ideas to full notes without losing the thread.</h1>
+        <p class="lead">
+          Semantic Canvas turns sprawling notes, proposals, and decisions into a calm spatial board.
+          Zoom out for clean concepts, zoom in for full Markdown details, plot trade-offs on 2D
+          priority grids, and share interactive boards that open offline anywhere.
+        </p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="./">Launch Semantic Canvas (Free)</a>
+          <a class="btn-secondary" href="./pricing.html">See Free vs. Pro ($39 One-Time)</a>
+        </div>
+        <p class="trust-line">
+          No account required. Works 100% offline. Your files never leave your device.
+        </p>
+      </section>
+
+      <figure class="shot-frame">
+        <img
+          src="./img/showcase-canvas.webp"
+          alt="Semantic Canvas in Warm Editorial theme showing grouped architecture cards, grounded reviewer lenses, bridge card, and stress-test tray"
+          width="1440"
+          height="900"
+          fetchpriority="high"
+        >
+        <figcaption class="shot-caption">
+          Optical semantic zoom adapts every card as you zoom: titles and groups when zoomed out,
+          one-sentence summaries in the middle, and full editable Markdown checklists up close.
+        </figcaption>
+      </figure>
+
+      <section class="section">
+        <h2>Built for Real Thinking, Not Endless Chat Scrolling</h2>
+        <p class="section-intro">
+          Long documents and scrolling AI chats bury trade-offs. Semantic Canvas keeps your entire
+          argument visible on one spatial surface so you can restructure, challenge, and present it
+          clearly.
+        </p>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Optical Semantic Zoom</h3>
+            <p>
+              Read the forest or the trees without duplicating notes. Zoom out to scan high-level
+              concepts, or zoom in to edit full checklists and prose right inside each card.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Multi-View 2D Priority Grids</h3>
+            <p>
+              Switch the exact same cards between a Concept Map, an Effort vs. Impact quadrant, or a
+              1D spectrum. Preview arrangements safely before saving a new view.
+            </p>
+          </article>
+          <article class="card">
+            <h3>In-Place Reviewer Lenses</h3>
+            <p>
+              Pressure-test any card through 9 built-in perspectives (Skeptical Reviewer, Systems
+              Thinker, Outside Reader) or your own custom stakeholder personas without cluttering
+              your board.
+            </p>
+          </article>
+          <article class="card">
+            <h3>100% Private &amp; Offline</h3>
+            <p>
+              No sign-up wall, no cloud database, and zero tracking. Install Semantic Canvas locally
+              from your browser or open plain board files directly from your computer.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Optional AI, Under Your Control</h3>
+            <p>
+              Works great with zero AI, offline Demo mode, or your own AI provider (connect your own
+              API key, local model, or GitHub Copilot in VS Code). Prompts go straight from your
+              device to your chosen model.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Shareable Offline Deliverables</h3>
+            <p>
+              Export a single self-contained HTML webpage anyone can pan, zoom, search, and step
+              through offline - with optional white-label branding and client-side password
+              encryption in Pro.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="grid-2">
+          <figure class="shot-frame" style="margin: 0;">
+            <img
+              src="./img/showcase-quadrant.webp"
+              alt="Semantic Canvas in Midnight Slate dark theme displaying an Effort by Impact 2D priority quadrant"
+              width="1440"
+              height="900"
+              loading="lazy"
+            >
+            <figcaption class="shot-caption">
+              Non-destructive Saved Views: plot cards on 2D Effort x Impact grids without losing
+              your original concept map layout.
+            </figcaption>
+          </figure>
+          <figure class="shot-frame" style="margin: 0;">
+            <img
+              src="./img/showcase-export.webp"
+              alt="Semantic Canvas Interactive HTML Export Studio showing White-Label Brand Kits and password-protected offline HTML encryption"
+              width="1440"
+              height="900"
+              loading="lazy"
+            >
+            <figcaption class="shot-caption">
+              Deliver clean offline HTML boards with custom Brand Kits, embedded Presentation
+              Walkthroughs, and optional AES-GCM-256 password encryption.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="promise-box">
+          <div class="promise-copy">
+            <h2>Pay once, own forever. No subscriptions.</h2>
+            <p>
+              Use the full core canvas, optical zoom, 2D grids, 9 built-in lenses, and offline HTML
+              export free forever. Upgrade once for <strong>$39</strong> to unlock Multi-Step
+              Playbooks, unlimited Custom Personas, White-Label Brand Kits, Password-Protected HTML,
+              and unlimited Presentation Walkthroughs across Web, Desktop, and VS Code.
+            </p>
+          </div>
+          <a class="btn-primary" href="./pricing.html">View Pricing &amp; Pro Features</a>
+        </div>
+      </section>
+
+      <section class="section dev-box" aria-labelledby="dev-heading">
+        <h2 id="dev-heading">For Developers &amp; AI Agents</h2>
+        <p>
+          Semantic Canvas stores boards as deterministic, Git-friendly Schema v2 JSON
+          (<code>.semcanvas</code>) so humans and coding agents can co-edit the same visual map.
+        </p>
+        <ul>
+          <li>
+            <strong>IDE Extension:</strong> Open <code>.semcanvas</code> files natively with GitHub
+            Copilot via the
+            <a href="https://marketplace.visualstudio.com/items?itemName=micstn.semantic-canvas" target="_blank" rel="noopener noreferrer">VS Code Marketplace</a>
+            or Open VSX.
+          </li>
+          <li>
+            <strong>CLI &amp; Stdio MCP Server:</strong> Run
+            <code>npx -y semantic-canvas inspect ./board.semcanvas --json</code> or
+            <code>npx -y semantic-canvas mcp --root .</code> to let Claude Code, Codex, Antigravity,
+            and Copilot create, validate, and edit boards cleanly.
+          </li>
+          <li>
+            <strong>Machine-Readable Docs:</strong> Read <a href="./llms.txt"><code>/llms.txt</code></a>,
+            <a href="./schema-v2.json"><code>/schema-v2.json</code></a>, or the
+            <a href="https://github.com/Slate-and-Pulse/semantic-canvas" target="_blank" rel="noopener noreferrer">GitHub repository</a>.
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <span>Crafted by Slate &amp; Pulse &middot; Support: <a href="mailto:contact@semcanvas.com">contact@semcanvas.com</a></span>
+      <div class="footer-links">
+        <a href="./">Open App</a>
+        <a href="./pricing.html">Pricing</a>
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="https://github.com/Slate-and-Pulse/semantic-canvas" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
