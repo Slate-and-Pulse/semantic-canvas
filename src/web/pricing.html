@@ -371,6 +371,21 @@
       gap: 16px;
     }
   </style>
+  <script>
+    (function () {
+      if (location.hostname !== 'semcanvas.com') return;
+      var id = 'G-Y4WXR9LZ86';
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      window.gtag = gtag;
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+      document.head.appendChild(s);
+      gtag('js', new Date());
+      gtag('config', id);
+    })();
+  </script>
 </head>
 <body>
   <div class="page">

@@ -37,7 +37,7 @@
       "featureList": [
         "Instant free browser workspace with 1-click browser install and zero app-store redirect",
         "AI-powered optical semantic zoom across Abstract, Summary, and Detail Markdown tiers",
-        "100% local-first privacy with zero accounts, zero cloud database, and zero tracking",
+        "100% local-first workspace with zero accounts, zero cloud database, and zero in-app telemetry",
         "Arrange Mode and Saved Spatial Views (Concept Maps, 2D Quadrants, 1D Axes, Theme Clusters)",
         "Grounded in-place AI Lenses, Unfold Preview & Pick, and Ask & Debate",
         "Self-contained offline Interactive Single-File HTML export and Markdown synthesis",
@@ -453,6 +453,21 @@
       gap: 16px;
     }
   </style>
+  <script>
+    (function () {
+      if (location.hostname !== 'semcanvas.com') return;
+      var id = 'G-Y4WXR9LZ86';
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      window.gtag = gtag;
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+      document.head.appendChild(s);
+      gtag('js', new Date());
+      gtag('config', id);
+    })();
+  </script>
 </head>
 <body>
   <div class="page">
@@ -610,8 +625,9 @@
           <article class="card">
             <h3>100% Private &amp; Offline</h3>
             <p>
-              No sign-up wall, no cloud database, and zero tracking. Use it straight in the browser,
-              install locally in one click, or open board files directly from your computer.
+              No sign-up wall, no cloud database, and zero in-app telemetry. Use the workspace straight
+              in the browser, install locally in one click, or open board files directly from your
+              computer.
             </p>
           </article>
           <article class="card">

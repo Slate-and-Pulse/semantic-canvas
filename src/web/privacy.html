@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#14171f">
   <meta
     name="description"
-    content="Semantic Canvas Privacy Policy: local-first architecture, zero telemetry, no cloud database, direct user-chosen AI connections, and offline interactive HTML exports."
+    content="Semantic Canvas Privacy Policy: local-first offline app, zero in-app telemetry, no cloud database, direct user-chosen AI connections, and basic website analytics on public overview pages."
   >
   <link rel="canonical" href="https://semcanvas.com/privacy.html">
   <title>Privacy Policy | Semantic Canvas</title>
@@ -123,6 +123,21 @@
       text-align: center;
     }
   </style>
+  <script>
+    (function () {
+      if (location.hostname !== 'semcanvas.com') return;
+      var id = 'G-Y4WXR9LZ86';
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      window.gtag = gtag;
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+      document.head.appendChild(s);
+      gtag('js', new Date());
+      gtag('config', id);
+    })();
+  </script>
 </head>
 <body>
   <div class="page">
@@ -139,12 +154,13 @@
 
     <main>
       <h1>Privacy Policy</h1>
-      <p class="updated">Effective Date: December 11, 2026 &middot; Applies to <code>semcanvas.com</code>, the Semantic Canvas CLI, stdio MCP server, and VS Code / Open VSX extension.</p>
+      <p class="updated">Effective Date: December 12, 2026 &middot; Applies to <code>semcanvas.com</code>, the Semantic Canvas CLI, stdio MCP server, and VS Code / Open VSX extension.</p>
 
       <p>
-        Semantic Canvas is built as a <strong>local-first, zero-telemetry</strong> visual thinking tool.
-        Your boards, notes, cards, links, and <code>.semcanvas</code> files remain on your device unless you
-        explicitly choose to call an external AI provider or share an exported file.
+        The Semantic Canvas app (workspace, CLI, stdio MCP server, and VS Code / Open VSX extension) is built as a
+        <strong>local-first, zero-telemetry</strong> visual thinking tool. Your boards, notes, cards, links, and
+        <code>.semcanvas</code> files remain on your device unless you explicitly choose to call an external AI
+        provider or share an exported file.
       </p>
 
       <h2>1. Zero Cloud Database &amp; Client-Side Processing</h2>
@@ -154,12 +170,11 @@
         <li>Exported single-file Interactive HTML boards work completely offline with zero external runtime dependencies.</li>
       </ul>
 
-      <h2>2. Zero Analytics, Tracking, or Advertising</h2>
-      <p>
-        <code>semcanvas.com</code> does not embed third-party analytics scripts, advertising trackers, session
-        recorders, or behavioral telemetry. Static application files are served as an installable Progressive Web App
-        (PWA) so the canvas continues functioning offline after initial load.
-      </p>
+      <h2>2. App Telemetry vs. Public Website Analytics</h2>
+      <ul>
+        <li><strong>Offline Canvas App, Exports, CLI, MCP &amp; VS Code Extension (Zero Telemetry):</strong> The interactive workspace at <code>/app/</code>, exported single-file Interactive HTML boards, CLI, stdio MCP server, and VS Code / Open VSX extension include zero analytics scripts, zero session recorders, and zero behavioral telemetry. Static app files are cached as a Progressive Web App (PWA) so the canvas works offline after initial load.</li>
+        <li><strong>Public Website Pages (Google Analytics):</strong> Our public informational pages (such as the overview, pricing, and privacy pages) use Google Analytics 4 solely to measure aggregate website traffic (page views, referrers, and outbound link clicks). We do not enable Google Signals or advertising pixels, and Google Analytics never has access to your boards, notes, or workspace activity.</li>
+      </ul>
 
       <h2>3. Local Device Storage</h2>
       <ul>
