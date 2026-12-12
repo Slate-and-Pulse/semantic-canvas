@@ -3805,7 +3805,7 @@ textarea {
 }
 
 #bar .brand-btn {
-  padding: 5px;
+  padding: 2px;
   border-radius: 9px;
   background: var(--card);
   border: 1px solid var(--line);
@@ -3814,15 +3814,20 @@ textarea {
   justify-content: center;
 }
 
+#bar .brand-btn:has(.brand-beta-pill) {
+  padding: 2px 6px 2px 3px;
+  gap: 5px;
+}
+
 #bar .brand-btn img {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   display: block;
 }
 
 #empty .empty-logo {
-  width: 78px;
-  height: 78px;
+  width: 96px;
+  height: 96px;
   margin-bottom: 6px;
 }
 
@@ -3848,8 +3853,8 @@ textarea {
 }
 
 .about-logo {
-  width: 60px;
-  height: 60px;
+  width: 72px;
+  height: 72px;
   flex-shrink: 0;
 }
 
@@ -6492,8 +6497,8 @@ dialog.web-modal-dialog .btn-ghost:hover {
   }
 
   .about-logo {
-    width: 44px;
-    height: 44px;
+    width: 52px;
+    height: 52px;
   }
 
   .about-title-row {
@@ -6651,8 +6656,8 @@ dialog.web-modal-dialog .btn-ghost:hover {
   }
 
   #empty .empty-logo {
-    width: 58px;
-    height: 58px;
+    width: 68px;
+    height: 68px;
   }
 
   .empty-uses {
